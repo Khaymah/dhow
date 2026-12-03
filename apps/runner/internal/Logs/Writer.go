@@ -77,6 +77,6 @@ func (w *Writer) Close() error {
 		return nil
 	}
 	w.closed = true
-	w.buf = append(w.buf, w.ms.Flush()...)
+	w.buf = append(w.buf, w.ms.Close()...)
 	return w.cut(true, true)
 }

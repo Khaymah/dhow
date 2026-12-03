@@ -26,7 +26,14 @@ type automaton struct {
 }
 
 func newAutomaton(patterns [][]byte) *automaton {
-	a := &automaton{edges: [][]edge{nil}, fail: []int32{0}, out: []int32{0}, depth: []int32{0}}
+	total := 1
+	for _, p := range patterns {
+		total += len(p)
+	}
+	a := &automaton{
+		edges: append(make([][]edge, 0, total), nil), fail: append(make([]int32, 0, total), 0),
+		out: append(make([]int32, 0, total), 0), depth: append(make([]int32, 0, total), 0),
+	}
 	for _, p := range patterns {
 		a.insert(p)
 	}
@@ -57,6 +64,7 @@ func (a *automaton) compact() {
 func (a *automaton) child(node int32, b byte) int32 {
 	if a.edges == nil {
 		lo, hi := int(a.starts[node]), int(a.starts[node+1])
+		end := hi
 		for hi-lo > linearEdges {
 			mid := int(uint(lo+hi) >> 1)
 			if a.labels[mid] < b {
@@ -65,7 +73,7 @@ func (a *automaton) child(node int32, b byte) int32 {
 				hi = mid
 			}
 		}
-		for ; lo < hi; lo++ {
+		for ; lo <= hi && lo < end; lo++ {
 			if a.labels[lo] == b {
 				return a.targets[lo]
 			}

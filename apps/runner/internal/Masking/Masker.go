@@ -15,12 +15,13 @@ type compiled struct {
 	ac        *automaton
 	b64       *automaton
 	longPlain *chunkSet
-	longB64   *chunkSet
+	longFold  *chunkSet
+	key       *hashKey
 	gen       uint64
 }
 
 func (c *compiled) idle() bool {
-	return c.ac.empty() && c.b64.empty() && c.longPlain == nil && c.longB64 == nil
+	return c.ac.empty() && c.b64.empty() && c.longPlain == nil && c.longFold == nil
 }
 
 type Masker struct {
@@ -29,13 +30,14 @@ type Masker struct {
 	patterns map[string]bool
 	encoded  map[string]bool
 	plainLng []uint64
-	b64Lng   []uint64
+	foldLng  []uint64
+	key      *hashKey
 	gen      uint64
 	current  atomic.Pointer[compiled]
 }
 
 func New() *Masker {
-	m := &Masker{secrets: map[string]bool{}, patterns: map[string]bool{}, encoded: map[string]bool{}}
+	m := &Masker{secrets: map[string]bool{}, patterns: map[string]bool{}, encoded: map[string]bool{}, key: newHashKey()}
 	m.current.Store(&compiled{ac: newAutomaton(nil), b64: newAutomaton(nil)})
 	return m
 }
@@ -56,15 +58,18 @@ func (m *Masker) AddAll(secrets [][]byte) []bool {
 			continue
 		}
 		m.secrets[string(secret)] = true
-		set := variantSets(secret)
-		for _, v := range set.plain {
+		plain, b64 := variantSets(secret)
+		for _, v := range plain {
 			m.patterns[string(v)] = true
 		}
-		for _, v := range set.b64 {
+		for _, v := range b64 {
 			m.encoded[string(v)] = true
 		}
-		m.plainLng = append(m.plainLng, chunkHashes(set.longPlain)...)
-		m.b64Lng = append(m.b64Lng, chunkHashes(set.longB64)...)
+		if isLongText(secret) {
+			p, f := longHashes(secret, m.key)
+			m.plainLng = append(m.plainLng, p...)
+			m.foldLng = append(m.foldLng, f...)
+		}
 		changed = true
 	}
 	if changed {
@@ -79,7 +84,7 @@ func (m *Masker) Clear() {
 	m.secrets = map[string]bool{}
 	m.patterns = map[string]bool{}
 	m.encoded = map[string]bool{}
-	m.plainLng, m.b64Lng = nil, nil
+	m.plainLng, m.foldLng = nil, nil
 	m.rebuild()
 }
 
@@ -95,14 +100,14 @@ func (m *Masker) rebuild() {
 	m.gen++
 	m.current.Store(&compiled{
 		ac: newAutomaton(patternList(m.patterns)), b64: newAutomaton(patternList(m.encoded)),
-		longPlain: newChunkSet(m.plainLng), longB64: newChunkSet(m.b64Lng), gen: m.gen,
+		longPlain: newChunkSet(m.plainLng), longFold: newChunkSet(m.foldLng), key: m.key, gen: m.gen,
 	})
 }
 
 func (m *Masker) Mask(b []byte) []byte {
 	s := m.Stream()
 	out := s.Write(b)
-	return append(out, s.Flush()...)
+	return append(out, s.Close()...)
 }
 
 func (m *Masker) MaskString(v string) string { return string(m.Mask([]byte(v))) }
@@ -110,6 +115,11 @@ func (m *Masker) MaskString(v string) string { return string(m.Mask([]byte(v))) 
 func (m *Masker) MaxPatternLength() int {
 	c := m.current.Load()
 	return max(c.ac.maxLen, c.b64.maxLen)
+}
+
+func (m *Masker) HeldBound() int {
+	c := m.current.Load()
+	return max(c.ac.maxLen, c.b64.maxLen, longWindow)*(maxSkipRun+1) + maxSkipRun + 1
 }
 
 func (m *Masker) Stream() *Stream {

@@ -4,16 +4,17 @@ type Finder struct {
 	c        *compiled
 	state    int32
 	b64State int32
+	skipRun  int
 	plainRun roller
-	b64Run   roller
+	foldRun  roller
 }
 
 func (m *Masker) Finder() *Finder { return &Finder{c: m.current.Load()} }
 
 func (f *Finder) Reset() {
-	f.state, f.b64State = root, root
+	f.state, f.b64State, f.skipRun = root, root, 0
 	f.plainRun.reset()
-	f.b64Run.reset()
+	f.foldRun.reset()
 }
 
 func (f *Finder) Found(p []byte) bool {
@@ -33,13 +34,19 @@ func (f *Finder) hit(b byte) bool {
 	if f.c.ac.out[f.state] > 0 {
 		return true
 	}
-	if f.c.longPlain != nil && f.plainRun.push(b) && f.c.longPlain.has(f.plainRun.h) {
+	if f.c.longPlain != nil && f.plainRun.push(b, f.c.key) && f.c.longPlain.has(f.plainRun.h, f.c.key) {
 		return true
 	}
-	if isBreak(b) {
+	if isSkip(b) {
+		f.skipRun++
+		if f.skipRun > maxSkipRun {
+			f.b64State = root
+			f.foldRun.reset()
+		}
 		return false
 	}
-	if f.c.longB64 != nil && f.b64Run.push(b) && f.c.longB64.has(f.b64Run.h) {
+	f.skipRun = 0
+	if f.c.longFold != nil && f.foldRun.push(b, f.c.key) && f.c.longFold.has(f.foldRun.h, f.c.key) {
 		return true
 	}
 	f.b64State = f.c.b64.step(f.b64State, b)

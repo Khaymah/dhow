@@ -103,7 +103,7 @@ func TestStreamHoldsBackOnlyAPossibleSecretPrefix(t *testing.T) {
 	assert.Equal(t, "***", string(s.Write([]byte("secret"))))
 	assert.Equal(t, " tip", string(s.Write([]byte(" tip"))))
 	assert.Empty(t, string(s.Write([]byte("tops"))))
-	assert.Equal(t, "tops", string(s.Flush()))
+	assert.Equal(t, "tops", string(s.Close()))
 }
 
 func TestASecretSplitAcrossEveryBoundaryIsMasked(t *testing.T) {
@@ -112,7 +112,7 @@ func TestASecretSplitAcrossEveryBoundaryIsMasked(t *testing.T) {
 	data := "start " + secret + " middle " + base64.StdEncoding.EncodeToString([]byte(secret)) + " end"
 	for cut := 1; cut < len(data); cut++ {
 		s := m.Stream()
-		out := string(s.Write([]byte(data[:cut]))) + string(s.Write([]byte(data[cut:]))) + string(s.Flush())
+		out := string(s.Write([]byte(data[:cut]))) + string(s.Write([]byte(data[cut:]))) + string(s.Close())
 		assert.Equal(t, "start *** middle *** end", out, "cut %d", cut)
 	}
 }
@@ -123,7 +123,7 @@ func TestAddingASecretAppliesToBufferedOutput(t *testing.T) {
 	s := m.Stream()
 	assert.Equal(t, "line ", string(s.Write([]byte("line first-"))))
 	m.Add([]byte("late-value"))
-	out := string(s.Write([]byte("secret late-value\n"))) + string(s.Flush())
+	out := string(s.Write([]byte("secret late-value\n"))) + string(s.Close())
 	assert.Equal(t, "*** ***\n", out)
 }
 

@@ -25,15 +25,15 @@ func FuzzMaskerWrappedBase64(f *testing.F) {
 		if mode&2 != 0 {
 			enc = base64.URLEncoding
 		}
-		eol := "\n"
+		eol := []string{"\n", "\r\n", " \n", "\n  ", "\n\t", "\n\n"}[int(mode>>2)%6]
 		if mode&1 != 0 {
-			eol = "\r\n"
+			eol = "\r" + eol
 		}
 		lead := int(prefix) % 6
 		encoded := enc.EncodeToString(append(bytes.Repeat([]byte("u"), lead), secret...))
 		region := secretRegion(encoded, lead, len(secret))
 		data := wrapAt(encoded, int(width)%80+4, eol)
-		out := streamed(m, []byte(data), int(split))
+		out := streamed(t, m, []byte(data), int(split))
 		if window, found := leaks(string(out), region); found {
 			t.Fatalf("window %q survived in %q", window, out)
 		}
@@ -57,7 +57,7 @@ func FuzzMasker(f *testing.F) {
 		inject := variants[int(form)%len(variants)]
 		data := append(append(append([]byte(nil), prefix...), inject...), suffix...)
 		data = append(data, secret...)
-		out := streamed(m, data, int(split))
+		out := streamed(t, m, data, int(split))
 		for _, v := range variants {
 			if bytes.IndexByte(v, '*') >= 0 {
 				continue
@@ -88,21 +88,24 @@ func FuzzMaskerKeepsCleanText(f *testing.F) {
 				return
 			}
 		}
-		if out := streamed(m, data, int(split)); !bytes.Equal(out, data) {
+		if out := streamed(t, m, data, int(split)); !bytes.Equal(out, data) {
 			t.Fatalf("clean text changed: %q became %q", data, out)
 		}
 	})
 }
 
-func streamed(m *masking.Masker, data []byte, split int) []byte {
+func streamed(t *testing.T, m *masking.Masker, data []byte, split int) []byte {
 	s := m.Stream()
 	step := split%17 + 1
 	var out []byte
 	for len(data) > 0 {
 		n := min(step, len(data))
 		out = append(out, s.Write(data[:n])...)
+		if s.Pending() > m.HeldBound() {
+			t.Fatalf("held %d bytes, over the bound %d", s.Pending(), m.HeldBound())
+		}
 		data = data[n:]
 		step = step*7%13 + 1
 	}
-	return append(out, s.Flush()...)
+	return append(out, s.Close()...)
 }

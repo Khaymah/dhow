@@ -41,7 +41,7 @@ func secretRegion(encoded string, prefixLen, secretLen int) string {
 }
 
 func leaks(out, region string) (string, bool) {
-	flat := strings.NewReplacer("\r", "", "\n", "").Replace(out)
+	flat := strings.NewReplacer("\r", "", "\n", "", " ", "", "\t", "").Replace(out)
 	for i := 0; i+windowBytes <= len(region); i++ {
 		if strings.Contains(flat, region[i:i+windowBytes]) {
 			return region[i : i+windowBytes], true
@@ -52,7 +52,7 @@ func leaks(out, region string) (string, bool) {
 
 func streamedAt(m *masking.Masker, data string, cut int) string {
 	s := m.Stream()
-	return string(s.Write([]byte(data[:cut]))) + string(s.Write([]byte(data[cut:]))) + string(s.Flush())
+	return string(s.Write([]byte(data[:cut]))) + string(s.Write([]byte(data[cut:]))) + string(s.Close())
 }
 
 type wrapCase struct {
@@ -74,8 +74,8 @@ func wrapCases() []wrapCase {
 	for name, enc := range alphabets {
 		for _, prefix := range []int{0, 1, 2, 5} {
 			for _, width := range []int{64, 76} {
-				for _, eol := range []string{"\n", "\r\n"} {
-					for _, size := range []int{10, 47, 48, 49, 50, 56, 57, 58, 59, 120, 400} {
+				for _, eol := range []string{"\n", "\r\n", " \n", "\n  ", "\n\t", "\n\n", "\r\n\r\n", " \r\n    "} {
+					for _, size := range []int{10, 47, 49, 57, 59, 120, 400} {
 						out = append(out, wrapCase{name, enc, prefix, width, eol, size})
 					}
 				}

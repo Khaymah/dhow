@@ -1,17 +1,27 @@
 package masking
 
-func isBreak(b byte) bool { return b == '\n' || b == '\r' }
+const (
+	maxSkipRun       = 16
+	compactThreshold = 1024
+)
+
+func isSkip(b byte) bool { return b == '\n' || b == '\r' || b == ' ' || b == '\t' }
 
 type Stream struct {
 	m        *Masker
 	c        *compiled
 	state    int32
 	b64State int32
+	skipRun  int
 	plainRun roller
-	b64Run   roller
+	foldRun  roller
 	pending  []byte
 	covered  []bool
+	marks    []int64
+	head     int
+	base     int64
 	inMask   bool
+	closed   bool
 }
 
 func (s *Stream) refresh() {
@@ -24,6 +34,7 @@ func (s *Stream) refresh() {
 	old := s.pending
 	oldCovered := s.covered
 	s.pending, s.covered = s.pending[:0:0], s.covered[:0:0]
+	s.marks, s.head, s.base = nil, 0, 0
 	for i, b := range old {
 		s.feed(b)
 		if oldCovered[i] {
@@ -39,9 +50,15 @@ func (s *Stream) feed(b byte) {
 }
 
 func (s *Stream) resetState() {
-	s.state, s.b64State = root, root
+	s.state, s.b64State, s.skipRun = root, root, 0
 	s.plainRun.reset()
-	s.b64Run.reset()
+	s.foldRun.reset()
+}
+
+func (s *Stream) coverPlain(at, n int) {
+	for i := max(at-n+1, 0); i <= at; i++ {
+		s.covered[i] = true
+	}
 }
 
 func (s *Stream) scan(at int, b byte) {
@@ -53,42 +70,47 @@ func (s *Stream) scan(at int, b byte) {
 	}
 	if s.state != root {
 		if n := int(ac.out[s.state]); n > 0 {
-			for i := at - n + 1; i <= at; i++ {
-				s.covered[i] = true
-			}
+			s.coverPlain(at, n)
 		}
 	}
-	if s.c.longPlain != nil && s.plainRun.push(b) && s.c.longPlain.has(s.plainRun.h) {
-		for i := at - longWindow + 1; i <= at; i++ {
-			s.covered[i] = true
-		}
+	if s.c.longPlain != nil && s.plainRun.push(b, s.c.key) && s.c.longPlain.has(s.plainRun.h, s.c.key) {
+		s.coverPlain(at, longWindow)
 	}
-	if isBreak(b) {
+	if isSkip(b) {
+		s.skipRun++
+		if s.skipRun > maxSkipRun {
+			s.b64State = root
+			s.foldRun.reset()
+		}
 		return
 	}
-	if s.c.longB64 != nil && s.b64Run.push(b) && s.c.longB64.has(s.b64Run.h) {
-		s.coverEncoded(at, longWindow)
-	}
+	s.skipRun = 0
 	enc := s.c.b64
 	if s.b64State == root {
 		s.b64State = enc.rootTo[b]
 	} else {
 		s.b64State = enc.step(s.b64State, b)
 	}
+	if s.b64State == root && s.c.longFold == nil {
+		s.marks, s.head = s.marks[:0], 0
+		return
+	}
+	s.marks = append(s.marks, s.base+int64(at))
+	if s.c.longFold != nil && s.foldRun.push(b, s.c.key) && s.c.longFold.has(s.foldRun.h, s.c.key) {
+		s.coverEncoded(longWindow)
+	}
 	if s.b64State == root {
 		return
 	}
 	if n := int(enc.out[s.b64State]); n > 0 {
-		s.coverEncoded(at, n)
+		s.coverEncoded(n)
 	}
 }
 
-func (s *Stream) coverEncoded(at, n int) {
-	for i := at; i >= 0 && n > 0; i-- {
-		if !isBreak(s.pending[i]) {
-			s.covered[i] = true
-			n--
-		}
+func (s *Stream) coverEncoded(n int) {
+	live := s.marks[s.head:]
+	for _, abs := range live[max(len(live)-n, 0):] {
+		s.covered[abs-s.base] = true
 	}
 }
 
@@ -98,20 +120,21 @@ func (s *Stream) holdBack() int {
 		keep = max(keep, min(longWindow-1, len(s.pending)))
 	}
 	left := int(s.c.b64.keep[s.b64State])
-	if s.c.longB64 != nil {
-		left = max(left, longWindow-1)
+	if s.c.longFold != nil {
+		left = max(left, min(longWindow-1, s.foldRun.n))
 	}
-	held := 0
-	for i := len(s.pending) - 1; i >= 0 && left > 0; i-- {
-		held++
-		if !isBreak(s.pending[i]) {
-			left--
-		}
+	live := s.marks[s.head:]
+	if left > 0 && len(live) > 0 {
+		first := live[max(len(live)-left, 0)]
+		keep = max(keep, len(s.pending)-int(first-s.base))
 	}
-	return max(keep, held)
+	return keep
 }
 
 func (s *Stream) Write(p []byte) []byte {
+	if s.closed {
+		return nil
+	}
 	s.refresh()
 	if s.c.idle() && len(s.pending) == 0 {
 		return append([]byte(nil), p...)
@@ -125,14 +148,28 @@ func (s *Stream) Write(p []byte) []byte {
 	return s.emit(len(s.pending) - s.holdBack())
 }
 
-func (s *Stream) Flush() []byte {
+func (s *Stream) Close() []byte {
+	if s.closed {
+		return nil
+	}
 	s.refresh()
 	out := s.emit(len(s.pending))
 	s.resetState()
+	s.closed = true
 	return out
 }
 
 func (s *Stream) Pending() int { return len(s.pending) }
+
+func (s *Stream) trimMarks() {
+	for s.head < len(s.marks) && s.marks[s.head] < s.base {
+		s.head++
+	}
+	if s.head >= compactThreshold && s.head*2 >= len(s.marks) {
+		s.marks = append(s.marks[:0], s.marks[s.head:]...)
+		s.head = 0
+	}
+}
 
 func (s *Stream) emit(n int) []byte {
 	if n <= 0 {
@@ -156,5 +193,7 @@ func (s *Stream) emit(n int) []byte {
 	s.inMask = s.covered[n-1]
 	s.pending = append(s.pending[:0], s.pending[n:]...)
 	s.covered = append(s.covered[:0], s.covered[n:]...)
+	s.base += int64(n)
+	s.trimMarks()
 	return out
 }
