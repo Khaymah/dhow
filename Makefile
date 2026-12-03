@@ -253,6 +253,11 @@ test-action: ## ShellCheck the GitHub Action scripts and test them offline with 
 docs-check: ## Check that the Arabic docs and their English mirror in docs/en have the same files, headings, tables, code and links
 	$(GO) test -count=1 ./deploy/docs-check/
 
+.PHONY: docs-site
+docs-site: ## Build the static documentation site (Arabic and English) into dist/docs-site
+	rm -rf dist/docs-site
+	$(GO) run ./deploy/docs-site -root . -out dist/docs-site
+
 .PHONY: hooks-test
 hooks-test: ## Test the Claude Code project hooks
 	python3 -B -m unittest discover -s .claude/hooks/tests -p "test_*.py"

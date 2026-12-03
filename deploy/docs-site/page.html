@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="{{.L.Lang}}" dir="{{.L.Dir}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<title>{{.Title}} | {{.L.SiteName}}</title>
+<link rel="stylesheet" href="{{.CSSHref}}">
+<link rel="canonical" href="{{.Canonical}}">
+<link rel="alternate" hreflang="{{.AltLang}}" href="{{.AltCanonical}}">
+</head>
+<body>
+<a class="skip" href="#content">{{.L.SkipLabel}}</a>
+<header class="top">
+<a class="brand" href="{{.HomeHref}}">{{.L.SiteName}}</a>
+<a class="switch" lang="{{.AltLang}}" hreflang="{{.AltLang}}" href="{{.SwitchHref}}">{{.L.SwitchLabel}}</a>
+</header>
+<div class="layout">
+<nav aria-label="{{.L.NavLabel}}">
+<a class="home" href="{{.HomeHref}}">{{.L.HomeLabel}}</a>
+{{range .Nav}}<h2>{{.Title}}</h2>
+<ul>
+{{range .Items}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Title}}</a></li>
+{{end}}</ul>
+{{end}}</nav>
+<main id="content" tabindex="-1">
+{{.Body}}
+{{if .SourceHref}}<p class="source"><a href="{{.SourceHref}}" rel="noopener noreferrer">{{.L.SourceLabel}}</a></p>{{end}}
+</main>
+</div>
+</body>
+</html>
