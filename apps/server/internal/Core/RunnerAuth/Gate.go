@@ -107,7 +107,7 @@ func (g *Gate) check(ctx context.Context, table *policy.Table, method, procedure
 			"request_id", middleware.RequestIDFrom(ctx), "procedure", logging.UserValue(procedure))
 		return ctx, PermissionDenied()
 	}
-	if refusal, ok := g.checkProtocol(header); !ok {
+	if refusal, ok := g.checkProtocol(ctx, header); !ok {
 		return ctx, UpgradeRequiredFor(refusal)
 	}
 	if carriesBrowserSession(header) {

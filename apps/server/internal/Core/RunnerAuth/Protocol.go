@@ -1,10 +1,12 @@
 package runnerauth
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	middleware "github.com/Khaymah/dhow/apps/server/internal/Core/Middleware"
 )
 
 type ProtocolRefusal struct {
@@ -33,9 +35,14 @@ func (g *Gate) minProtocol() int {
 	return max(1, g.protocol-config.RunnerProtocolWindow)
 }
 
-func (g *Gate) checkProtocol(header http.Header) (ProtocolRefusal, bool) {
+func (g *Gate) checkProtocol(ctx context.Context, header http.Header) (ProtocolRefusal, bool) {
 	lowest := g.minProtocol()
-	if p, ok := parseProtocol(header.Get(config.RunnerProtocolHeader)); ok && p >= lowest && p <= g.protocol {
+	p, ok := parseProtocol(header.Get(config.RunnerProtocolHeader))
+	if ok && len(header.Values(config.RunnerProtocolHeader)) == 1 && p >= lowest && p <= g.protocol {
+		if p < g.protocol {
+			g.log.InfoContext(ctx, "runner accepted at an older protocol",
+				"request_id", middleware.RequestIDFrom(ctx), "protocol", p, "current", g.protocol)
+		}
 		return ProtocolRefusal{}, true
 	}
 	refusal := ProtocolRefusal{Min: lowest, Current: g.protocol}
