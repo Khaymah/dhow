@@ -107,6 +107,20 @@ With `--in-place` or `--config-target` you tell the command where the files go, 
 
 Restore with this command only. If you run `pg_restore` by hand, the fencing counter does not move, and the runners refuse every new run after you restore a backup older than the last activity. If the command exits with code `101`, do not start Dhow until you run it again and it succeeds.
 
+## How long a restore takes
+
+The restore drill, `deploy/m9-drill/run.sh`, runs every night in the `demo` workflow. It seeds a stack with secrets, an environment, a deploy target, notification channels and audit events, takes a backup, then destroys the database and the config directory. It brings up a new empty database, runs `dhow-server backup restore`, and starts the server on a binary that is already built, as a real install does. The clock starts when the database is gone and stops when `/api/v1/health/ready` answers. After that the drill checks that sign-in works, that every sealed secret opens, that the audit chain verifies, that a new runner registers, and that a deploy passes.
+
+| Step | Time |
+|---|---|
+| A new empty PostgreSQL starts and is healthy, then `backup restore` opens the backup, checks the keyring, restores the database and writes the config directory | 7.9 seconds |
+| The server starts on the restored data and answers ready | 3.5 seconds |
+| The whole time from the lost database to a ready server (RTO of the drill) | 11.4 seconds |
+
+Measured on a virtual machine with 4 CPUs and 16 GiB of memory, kernel 6.18 and Docker 29.9, that other jobs were using at the same time (a load average of 15 to 20). A second run gave 11.0 seconds, with a backup file of 392,094 bytes (the database part is 388 KB). This is the small database that the drill makes, so treat the number as the least time, not as a promise for your data: `pg_restore` takes longer as the database grows. To measure it on your own data without touching the live database, run `dhow-server migrate dry-run --against-backup`, which restores the same file into a temporary database.
+
+The number does not include what happens before the restore starts: noticing the loss, finding the backup file and the backup key, and installing Dhow on a new machine when the whole machine is lost.
+
 ## Try an upgrade on a backup
 
 ```sh
