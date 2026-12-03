@@ -77,6 +77,7 @@ export const RunsAr = {
   'runs.issue.TYPE_MISMATCH': 'نوع القيمة غير المتوقع.',
   'runs.issue.VALUE_INVALID': 'القيمة غير صحيحة.',
   'runs.issue.VERSION_UNSUPPORTED': 'رقم نسخة الملف غير مدعوم.',
+  'runs.issue.VERSION_DEPRECATED': 'نسخة الملف ستتوقف في إصدار قادم. حوّل الملف إلى النسخة الجديدة بأمر الانتقال في سطر الأوامر.',
   'runs.issue.FILE_EMPTY': 'الملف فارغ.',
   'runs.issue.FILE_TOO_LARGE': 'الملف أكبر من الحد المسموح.',
   'runs.issue.TRIGGERS_REQUIRED': 'الملف لا يقول متى يبدأ التنفيذ.',

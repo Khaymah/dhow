@@ -281,15 +281,8 @@ type KeyringStatusResponse struct {
 
 // Meta defines model for Meta.
 type Meta struct {
-	// Commit Example: 2e39188
-	Commit      string       `json:"Commit"`
-	ServerBuild *ServerBuild `json:"ServerBuild,omitempty"`
-
 	// SetupRequired True until the first owner completes setup.
 	SetupRequired bool `json:"SetupRequired"`
-
-	// Version Example: v0.1.0
-	Version string `json:"Version"`
 }
 
 // MetaResponse defines model for MetaResponse.

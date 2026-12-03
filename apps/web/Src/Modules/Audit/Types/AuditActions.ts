@@ -29,6 +29,7 @@ export const AUDIT_ACTIONS: Readonly<Record<string, IAuditAction>> = {
   'auth.identity_unlinked': { Icon: 'user', Bad: true },
   'auth.api_token_created': { Icon: 'key', Bad: false },
   'auth.api_token_revoked': { Icon: 'key', Bad: true },
+  'api.deprecated_used': { Icon: 'alert', Bad: false },
   'identity.organization.created': { Icon: 'building', Bad: false },
   'identity.organization.updated': { Icon: 'building', Bad: false },
   'identity.organization.ownership_transferred': { Icon: 'swap', Bad: true },

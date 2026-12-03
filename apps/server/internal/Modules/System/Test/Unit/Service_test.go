@@ -16,7 +16,6 @@ import (
 	system "github.com/Khaymah/dhow/apps/server/internal/Modules/System"
 	models "github.com/Khaymah/dhow/apps/server/internal/Modules/System/Models"
 	support "github.com/Khaymah/dhow/apps/server/internal/Modules/System/Test/Support"
-	"github.com/Khaymah/dhow/internal/buildinfo"
 )
 
 type deadlinePinger struct{ deadline time.Time }
@@ -125,7 +124,6 @@ func TestReadinessBoundsEachCheck(t *testing.T) {
 }
 
 func TestMetaGet(t *testing.T) {
-	build := buildinfo.Info{Version: "v0.1.0", Commit: "abc123"}
 	completedAt := time.Now()
 	done := sqlc.Instance{SetupCompletedAt: &completedAt}
 	tests := []struct {
@@ -134,13 +132,13 @@ func TestMetaGet(t *testing.T) {
 		want     models.Meta
 		wantCode string
 	}{
-		{"setup required", support.FakeQueries{}, models.Meta{Version: "v0.1.0", Commit: "abc123", Build: models.Build{Version: "v0.1.0", Commit: "abc123"}, SetupRequired: true}, ""},
-		{"setup done", support.FakeQueries{Instance: done}, models.Meta{Version: "v0.1.0", Commit: "abc123", Build: models.Build{Version: "v0.1.0", Commit: "abc123"}}, ""},
+		{"setup required", support.FakeQueries{}, models.Meta{SetupRequired: true}, ""},
+		{"setup done", support.FakeQueries{Instance: done}, models.Meta{}, ""},
 		{"query error becomes internal", support.FakeQueries{Err: errors.New(`relation "Instance" does not exist`)}, models.Meta{}, apperrors.CodeInternal},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			meta, err := system.NewMetaService(tt.queries, build).Get(context.Background())
+			meta, err := system.NewMetaService(tt.queries).Get(context.Background())
 			if tt.wantCode != "" {
 				require.Error(t, err)
 				ae := apperrors.From(err)

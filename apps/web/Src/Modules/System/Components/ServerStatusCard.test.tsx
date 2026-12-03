@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { envelope, META_BODY } from '@/Core/Testing/Fetch';
+import { envelope } from '@/Core/Testing/Fetch';
 import { startBackend } from '@/Core/Testing/Backend';
 import { gate, type TGateMode } from '@/Core/Testing/Gate';
 import { renderWithProviders } from '@/Core/Testing/Render';
@@ -44,14 +44,14 @@ describe('ServerStatusCard', () => {
     expect(await screen.findByText(Ar['home.status.empty'])).toBeInTheDocument();
   });
 
-  it('reuses the status summary, lists the checks and the version, and opens them', async () => {
+  it('reuses the status summary, lists the checks without the version, and opens them', async () => {
     const { user, onOpenCheck, onOpenStatus } = mount('pass', [
       { Name: 'database', Ok: true },
       { Name: 'migrations', Ok: false },
     ]);
     expect(await screen.findByText(Ar['status.summary.bad.title'])).toBeInTheDocument();
     const list = screen.getByRole('list', { name: Ar['status.checks.title'] });
-    expect(within(list).getByText(META_BODY.Data.Version)).toBeInTheDocument();
+    expect(within(list).queryByText(Ar['status.build.version'])).not.toBeInTheDocument();
     await user.click(within(list).getByRole('button', { name: new RegExp(Ar['status.check.migrations']) }));
     expect(onOpenCheck).toHaveBeenCalledWith('migrations');
     await user.click(screen.getByRole('button', { name: Ar['home.status.open'] }));

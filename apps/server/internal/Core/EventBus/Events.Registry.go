@@ -62,6 +62,8 @@ const (
 	AuthApiTokenCreated  = "auth.api_token_created" //nolint:gosec // An audit action name, not a credential.
 	AuthApiTokenRevoked  = "auth.api_token_revoked" //nolint:gosec // An audit action name, not a credential.
 
+	APIDeprecatedUsed = "api.deprecated_used"
+
 	RunnerRegistered               = "runner.registered"
 	RunnerUpdated                  = "runner.updated"
 	RunnerRevoked                  = "runner.revoked"
@@ -210,6 +212,7 @@ func AuditedEvents() []string {
 		AuthIdentityUnlinked,
 		AuthApiTokenCreated,
 		AuthApiTokenRevoked,
+		APIDeprecatedUsed,
 		RunnerRegistered,
 		RunnerUpdated,
 		RunnerRevoked,

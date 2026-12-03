@@ -68,6 +68,7 @@ type Options struct {
 	Webhooks      ratelimit.Limiter
 	Settings      *settings.Service
 	Instance      func() policy.InstanceSettings
+	Deprecations  *middleware.Deprecations
 	Now           func() time.Time
 	Web           http.Handler
 }
@@ -138,7 +139,7 @@ func (o Options) guard() *auth.Guard {
 	}
 	return auth.NewGuard(auth.GuardOptions{
 		Resolver: resolver, Members: members, Tokens: tokenResolver, Projects: projectResolver, APITokens: o.APITokens, CSRF: csrf, PublicURL: o.Config.PublicURL, Log: o.Log, Now: o.Now,
-		Instance: o.Instance,
+		Instance: o.Instance, Deprecations: o.Deprecations,
 	})
 }
 

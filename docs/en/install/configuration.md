@@ -188,6 +188,14 @@ The redirect URI to register at the provider is `<DHOW_PUBLIC_URL>/oidc/callback
 
 The [Compose stack](compose.md) reads a few more variables from `.env` that never reach the server: `POSTGRES_PASSWORD`, `DHOW_PUBLISH` and `DHOW_IMAGE`, described in [its configuration table](compose.md#configuration). The [Traefik file](reverse-proxy.md#traefik-in-the-compose-stack) adds `ACME_EMAIL` and `ACME_CA_SERVER`.
 
+## Variables that changed
+
+When a variable is renamed, the old name keeps working for at least one release, with a warning in the server log at every start. If you set both names to different values, the server stops and names both. After the release that removes the old name, if it is still set the server stops and names the new one, and does not ignore it silently. A variable that changes is listed in this table at least one release before the release that removes it.
+
+| Old name | New name | Changed in | Removed in |
+|---|---|---|---|
+| none | none | none | none |
+
 ## Keeping this page current
 
 A Go test in `apps/server/internal/Config` fails when the config package declares a `DHOW_*` variable that the server, dashboard and development tables on this page do not list, when a table lists one that the code no longer reads, or when the dashboard table and the settings the dashboard can change differ.

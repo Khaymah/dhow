@@ -58,6 +58,8 @@ type Config struct {
 	InstanceID     string
 
 	Keyring Keyring
+
+	Deprecations []DeprecationNotice
 }
 
 func LoadFromEnv() (Config, error) { return Load(os.Getenv) }
@@ -65,6 +67,12 @@ func LoadFromEnv() (Config, error) { return Load(os.Getenv) }
 func Load(getenv func(string) string) (Config, error) {
 	var cfg Config
 	var errs []error
+
+	getenv, notices, deprecationErr := applyBuildDeprecations(getenv)
+	if deprecationErr != nil {
+		errs = append(errs, deprecationErr)
+	}
+	cfg.Deprecations = notices
 
 	dev, err := parseBool(getenv(EnvDev))
 	if err != nil {

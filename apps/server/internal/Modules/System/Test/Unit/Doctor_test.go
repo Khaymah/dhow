@@ -43,7 +43,7 @@ func (c fixedClock) GetDatabaseTime(context.Context) (time.Time, error) { return
 func doctorController(db support.FakeDB, clock system.ClockSource) *system.Controller {
 	log := support.DiscardLogger()
 	health := system.NewHealthService(db, support.FakeMigrations{}, log)
-	return system.NewController(health, system.NewMetaService(support.FakeQueries{}, doctorBuild)).
+	return system.NewController(health, system.NewMetaService(support.FakeQueries{})).
 		WithDoctor(system.NewDoctorService(health, doctorBuild, system.DoctorOptions{
 			Host: fakesys.New(), StateDir: privateStateDir, Clock: clock, Now: func() time.Time { return doctorNow },
 		}))
@@ -164,12 +164,14 @@ func TestDoctorNeverReturnsADetailOrAPath(t *testing.T) {
 	}
 }
 
-func TestMetaCarriesTheServerBuild(t *testing.T) {
+func TestMetaBodyHasNeitherTheVersionNorTheCommit(t *testing.T) {
 	c := doctorController(support.FakeDB{}, nil)
 	res, err := c.GetMeta(context.Background(), gen.GetMetaRequestObject{})
 	require.NoError(t, err)
-	body, ok := res.(gen.GetMeta200JSONResponse)
-	require.True(t, ok)
-	require.NotNil(t, body.Data.ServerBuild)
-	assert.Equal(t, gen.ServerBuild{Version: "v1.2.3", Commit: "abc123", BuiltAt: &builtAt}, *body.Data.ServerBuild)
+	raw, err := json.Marshal(res)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"Success":true,"Message":"system.meta.loaded","Data":{"SetupRequired":true}}`, string(raw))
+	for _, marker := range []string{"Version", "Commit", "ServerBuild", "v1.2.3", "abc123"} {
+		assert.NotContains(t, string(raw), marker, marker)
+	}
 }

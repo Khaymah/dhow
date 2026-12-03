@@ -142,17 +142,17 @@ describe('unknown routes', () => {
 });
 
 describe('system module in the shell', () => {
-  it('opens server status from the Home card and shows the build', async () => {
+  it('opens server status from the Home card and shows the setup state', async () => {
     const { router, user } = await renderApp();
     await user.click(await screen.findByRole('button', { name: Ar['home.status.open'] }));
     expect(await screen.findByRole('heading', { level: 1, name: Ar['status.title'] })).toBeInTheDocument();
-    expect(await screen.findByText('v0.1.0')).toBeInTheDocument();
+    expect(await screen.findByText(Ar['status.build.setupDone'])).toBeInTheDocument();
     expect(router.state.location.href).toBe('/system');
   });
 
   it('opens server status from a deep link', async () => {
     await renderApp('/system');
-    expect(await screen.findByText('2e39188')).toBeInTheDocument();
+    expect(await screen.findByText(Ar['status.build.setupDone'])).toBeInTheDocument();
   });
 
   it('shows the first-time setup banner when the server says setup is pending', async () => {

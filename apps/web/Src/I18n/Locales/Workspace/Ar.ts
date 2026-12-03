@@ -49,7 +49,7 @@ export const WorkspaceAr = {
   'status.retry': 'حاول مرة أخرى',
   'status.refresh': 'حدّث حالة السيرفر',
   'status.refreshing': 'جارٍ تحديث الحالة',
-  'status.build.title': 'النسخة',
+  'status.build.title': 'حالة الإعداد',
   'status.build.version': 'رقم النسخة',
   'status.build.commit': 'رقم التعديل (commit)',
   'status.build.setup': 'الإعداد الأول',

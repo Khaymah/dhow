@@ -53,7 +53,7 @@ export interface paths {
         };
         /**
          * Instance metadata
-         * @description Public information the UI needs before sign-in.
+         * @description Public information the UI needs before sign-in. It never carries the version or the commit of the server: those come back after sign-in, in `ServerBuild` of `GET /system/doctor`.
          */
         get: operations["getMeta"];
         put?: never;
@@ -4233,11 +4233,6 @@ export interface components {
             LastExportedAt?: string;
         };
         Meta: {
-            /** @example v0.1.0 */
-            Version: string;
-            /** @example 2e39188 */
-            Commit: string;
-            ServerBuild?: components["schemas"]["ServerBuild"];
             /** @description True until the first owner completes setup. */
             SetupRequired: boolean;
         };

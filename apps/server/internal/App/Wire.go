@@ -213,6 +213,7 @@ func Build(ctx context.Context, in Infra) (*Wired, error) {
 		Webhooks:      limiter,
 		Settings:      settingsFor(in, store, sessionService, bus, mail, limiter, external.providers),
 		Instance:      store.Instance,
+		Deprecations:  NewDeprecations(bus, in.Log, in.Now),
 		Now:           in.Now,
 		Web:           in.Web,
 	}

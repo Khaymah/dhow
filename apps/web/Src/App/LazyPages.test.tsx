@@ -47,7 +47,7 @@ const approvalRoutes = (): TRouteHandler[] => [approvalsRoute(newApprovalsState(
 configure({ asyncUtilTimeout: 5000 });
 
 const CASES: IPageCase[] = [
-  { url: '/system', title: Ar['status.title'], body: (main) => within(main).findByText('v0.1.0') },
+  { url: '/system', title: Ar['status.title'], body: (main) => within(main).findByText(Ar['status.build.setupDone']) },
   {
     url: '/system/checks/database',
     title: Ar['status.check.database'],

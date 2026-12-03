@@ -79,6 +79,7 @@ export const RunsEn: Record<keyof typeof RunsAr, string> = {
   'runs.issue.TYPE_MISMATCH': 'A value has an unexpected type.',
   'runs.issue.VALUE_INVALID': 'A value is not valid.',
   'runs.issue.VERSION_UNSUPPORTED': 'The file version is not supported.',
+  'runs.issue.VERSION_DEPRECATED': 'The file version will stop working in a coming release. Run dhow migrate.',
   'runs.issue.FILE_EMPTY': 'The file is empty.',
   'runs.issue.FILE_TOO_LARGE': 'The file is larger than the limit.',
   'runs.issue.TRIGGERS_REQUIRED': 'The file does not say when a run starts.',

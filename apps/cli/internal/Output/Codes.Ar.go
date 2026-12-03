@@ -21,6 +21,7 @@ var arCodes = map[string]string{
 	ps.CodeTypeMismatch:           "نوع هذه القيمة غير صحيح",
 	ps.CodeTriggerNotSupported:    "هذا الحدث غير مدعوم بعد (schedule بعد أول إصدار)",
 	ps.CodeVersionUnsupported:     "قيمة version يجب أن تكون 1",
+	ps.CodeVersionDeprecated:      "نسخة الملف ستتوقف في إصدار قادم، شغّل الأمر dhow migrate",
 	ps.CodeNameInvalid:            "الاسم من 1 إلى 100 حرف، دون حروف تحكم",
 	ps.CodeTriggersRequired:       "تحتاج خطوات النشر إلى حدث واحد على الأقل تحت on",
 	ps.CodeJobsRequired:           "تحتاج خطوات النشر إلى تشغيل واحد على الأقل",

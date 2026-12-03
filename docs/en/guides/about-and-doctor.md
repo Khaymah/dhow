@@ -31,7 +31,7 @@ The server never returns a secret value, a setting value, a file path, or a data
 
 ## The reload bar
 
-If the server was updated after you opened the page, a bar appears at the top: **A newer version of Dhow is running** with a **Reload the page** button. The web app compares the version, the commit and the build date it got when it opened with what `GET /api/v1/meta` returns now. It asks once every five minutes only, and stops while the tab is hidden. If the server is down during the update, it retries every ten seconds until the server is back.
+If the server was updated after you opened the page, a bar appears at the top: **A newer version of Dhow is running** with a **Reload the page** button. The web app compares the version, the commit and the build date it got when it opened with what `GET /api/v1/system/doctor` returns now, which needs a signed-in user. It asks once every five minutes only, and stops while the tab is hidden. If the server is down during the update, it retries every ten seconds until the server is back.
 
 ## License
 
@@ -39,4 +39,4 @@ Dhow is free software under AGPL-3.0. The commercial features under the `ee/` fo
 
 ## The API
 
-`GET /api/v1/system/doctor` answers with `ServerBuild` (`Version`, `Commit` and `BuiltAt`) and `Health`, and with a `Checks` field for the instance owner only. The language comes from the `Accept-Language` header. `GET /api/v1/meta` also answers with `ServerBuild`. The build date is the time of the commit the binary was built from, so the build stays reproducible with the same output.
+`GET /api/v1/system/doctor` answers with `ServerBuild` (`Version`, `Commit` and `BuiltAt`) and `Health`, and with a `Checks` field for the instance owner only. The language comes from the `Accept-Language` header. The public `GET /api/v1/meta` answers with neither the version, the commit nor `ServerBuild`, so someone who is not signed in cannot tell which release runs. The build date is the time of the commit the binary was built from, so the build stays reproducible with the same output.

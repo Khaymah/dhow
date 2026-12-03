@@ -9,9 +9,6 @@ type Build struct {
 }
 
 type Meta struct {
-	Version       string
-	Commit        string
-	Build         Build
 	SetupRequired bool
 }
 

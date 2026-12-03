@@ -29,6 +29,7 @@ export const AuditAr = {
   'audit.action.auth.identity_unlinked': 'إلغاء ربط حساب دخول خارجي',
   'audit.action.auth.api_token_created': 'إنشاء مفتاح API',
   'audit.action.auth.api_token_revoked': 'إلغاء مفتاح API',
+  'audit.action.api.deprecated_used': 'استخدام عملية API ستُحذف',
   'audit.action.identity.organization.created': 'إنشاء مؤسسة',
   'audit.action.identity.organization.ownership_transferred': 'نقل الملكية',
   'audit.action.identity.organization.second_factor_changed': 'تغيير قاعدة الخطوة الثانية',

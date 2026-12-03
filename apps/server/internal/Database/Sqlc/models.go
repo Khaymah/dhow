@@ -178,6 +178,16 @@ type CommitStatusReport struct {
 	AbandonedAt    *time.Time
 }
 
+type ConfigImport struct {
+	Id         uuid.UUID
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	IsDeleted  bool
+	Name       string
+	ImportedAt time.Time
+	Version    string
+}
+
 type DataKey struct {
 	Id             uuid.UUID
 	CreatedAt      time.Time

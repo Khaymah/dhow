@@ -137,6 +137,12 @@ bash get.sh --component runner
 
 Upgrade the server first and then the runners, because a runner one version behind works with a newer server, and the other way round works only when a shared version exists. New features an old runner does not know do not raise the protocol version. They are announced in `"RequiredFeatures"` on the job, so a job that needs a feature never reaches a runner that does not know it.
 
+## API and `.dhow.yml` compatibility
+
+Inside `/api/v1` we only add: a new endpoint, an optional field, or a new value in a list. A client must tolerate fields and values it does not know. When we decide to remove an operation, we mark it as going away at least one release before the removal. The answer to that operation carries three headers: `Deprecation` with the time of the announcement, `Sunset` with the date it stops, and `Link` pointing to this page. Dhow records in the audit log every API token that still uses it, once an hour for each token and operation. The removal itself happens in `/api/v2` only.
+
+The server and `dhow lint` accept the current `.dhow.yml` file version and the one before it. A file with the previous version works with the warning `VERSION_DEPRECATED`, and `dhow migrate --check` tells you whether it needs to move. Only version 1 exists today, so the command says the file needs no migration and exits with `0`. The command makes no network call. A file with a version newer than the server is refused with `VERSION_UNSUPPORTED`, so update the server.
+
 ## Notes for particular releases
 
 Ingest tokens made before migration 00078 have no recorded confirmation for protected environments. Dhow refuses the upload of any such token that reaches a protected environment with `403 INGEST_REACH_NOT_ACKNOWLEDGED` until a project admin confirms the reach from the token list. This is intended, because it fails closed. No release was published before this one, so in practice nobody is affected.

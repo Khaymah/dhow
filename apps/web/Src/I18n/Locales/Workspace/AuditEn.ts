@@ -31,6 +31,7 @@ export const AuditEn: Record<keyof typeof AuditAr, string> = {
   'audit.action.auth.identity_unlinked': 'External sign-in account unlinked',
   'audit.action.auth.api_token_created': 'API token created',
   'audit.action.auth.api_token_revoked': 'API token revoked',
+  'audit.action.api.deprecated_used': 'A deprecated API operation was used',
   'audit.action.identity.organization.created': 'Organization created',
   'audit.action.identity.organization.ownership_transferred': 'Ownership transferred',
   'audit.action.identity.organization.second_factor_changed': 'Two-step verification rule changed',

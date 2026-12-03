@@ -50,7 +50,7 @@ export const WorkspaceEn: TWorkspaceMessages = {
   'status.retry': 'Try again',
   'status.refresh': 'Refresh server status',
   'status.refreshing': 'Refreshing the status',
-  'status.build.title': 'Version',
+  'status.build.title': 'Setup status',
   'status.build.version': 'Version number',
   'status.build.commit': 'Commit',
   'status.build.setup': 'First-time setup',

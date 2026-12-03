@@ -96,6 +96,7 @@ fmt
 github.com/Khaymah/dhow/apps/cli/cmd/dhow
 github.com/Khaymah/dhow/apps/cli/internal/App
 github.com/Khaymah/dhow/apps/cli/internal/Lint
+github.com/Khaymah/dhow/apps/cli/internal/Migrate
 github.com/Khaymah/dhow/apps/cli/internal/Output
 github.com/Khaymah/dhow/internal/archive
 github.com/Khaymah/dhow/internal/buildinfo

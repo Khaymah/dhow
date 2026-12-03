@@ -6,6 +6,10 @@ info:
     Public REST API of the Dhow control plane. This file is the source of truth (spec-first):
     change it, run `make gen`, then implement. JSON field names are PascalCase and path segments are kebab-case.
     Every response uses the envelope: Success is required, and Data, Message, Meta and Error are omitted when absent.
+
+    An operation that will be removed carries `deprecated: true`, `x-dhow-deprecated-at` and `x-dhow-sunset` (both
+    `YYYY-MM-DD`) and `externalDocs.url`. The server then answers it with the `Deprecation`, `Sunset` and `Link`
+    headers and records each API token that still calls it. A test keeps this file and `App/Deprecations.go` equal.
   license:
     name: AGPL-3.0-only
     url: https://www.gnu.org/licenses/agpl-3.0.html
@@ -165,7 +169,9 @@ paths:
       operationId: getMeta
       tags: [system]
       summary: Instance metadata
-      description: Public information the UI needs before sign-in.
+      description: >-
+        Public information the UI needs before sign-in. It never carries the version or the commit of the server: those
+        come back after sign-in, in `ServerBuild` of `GET /system/doctor`.
       security: []
       responses:
         "200":
@@ -7105,16 +7111,8 @@ components:
     Meta:
       type: object
       additionalProperties: false
-      required: [Version, Commit, SetupRequired]
+      required: [SetupRequired]
       properties:
-        Version:
-          type: string
-          example: v0.1.0
-        Commit:
-          type: string
-          example: 2e39188
-        ServerBuild:
-          $ref: "#/components/schemas/ServerBuild"
         SetupRequired:
           type: boolean
           description: True until the first owner completes setup.
