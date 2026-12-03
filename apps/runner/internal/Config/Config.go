@@ -58,7 +58,6 @@ type Config struct {
 	CancelGrace         time.Duration
 	EgressAllowPrivate  []netip.Prefix
 	AllowUnpinnedImages bool
-	RunscPath           string
 	CheckoutImage       string
 	LogLevel            slog.Level
 	Dev                 bool
@@ -75,17 +74,17 @@ type Options struct {
 }
 
 var (
-	ErrNotRegistered  = errors.New("this runner is not registered yet; run `dhow-runner register --url <server> --token-file -` first")
-	ErrNeedsURL       = errors.New("is required (the server address, for example https://dhow.example.com)")
-	ErrRelativePath   = errors.New("must be an absolute path")
-	ErrUnknownDriver  = errors.New("must be podman, kubernetes or fake")
-	ErrUnknownDisk    = errors.New("must be tmpfs or directory")
-	ErrDiskUnenforced = errors.New("is directory, which has no enforced disk limit yet, so only tmpfs is accepted (ADR-0056)")
-	ErrAboveMachine   = errors.New("is more than this machine has")
-	ErrOutOfRange     = errors.New("is out of range")
-	ErrCAFileNoCerts  = errors.New("has no PEM certificate")
-	ErrRunscNotBinary = errors.New("must point to an executable file")
-	ErrCheckoutImage  = errors.New("must be a full image reference pinned by digest (registry/name@sha256:...)")
+	ErrNotRegistered     = errors.New("this runner is not registered yet; run `dhow-runner register --url <server> --token-file -` first")
+	ErrNeedsURL          = errors.New("is required (the server address, for example https://dhow.example.com)")
+	ErrRelativePath      = errors.New("must be an absolute path")
+	ErrUnknownDriver     = errors.New("must be podman, kubernetes or fake")
+	ErrUnknownDisk       = errors.New("must be tmpfs or directory")
+	ErrDiskUnenforced    = errors.New("is directory, which has no enforced disk limit yet, so only tmpfs is accepted (ADR-0056)")
+	ErrAboveMachine      = errors.New("is more than this machine has")
+	ErrOutOfRange        = errors.New("is out of range")
+	ErrCAFileNoCerts     = errors.New("has no PEM certificate")
+	ErrGVisorUnsupported = errors.New("gVisor is not supported yet, so this variable must stay unset (ADR-0130)")
+	ErrCheckoutImage     = errors.New("must be a full image reference pinned by digest (registry/name@sha256:...)")
 )
 
 func FromEnv() func(string) string { return os.Getenv }
@@ -139,8 +138,9 @@ func Load(getenv func(string) string, o Options) (Config, error) {
 	add(EnvEgressAllowPrivate, err)
 	cfg.AllowUnpinnedImages, err = parseBool(getenv(EnvAllowUnpinned))
 	add(EnvAllowUnpinned, err)
-	cfg.RunscPath, err = loadRunsc(getenv(EnvRunscPath))
-	add(EnvRunscPath, err)
+	if getenv(EnvRunscPath) != "" {
+		add(EnvRunscPath, ErrGVisorUnsupported)
+	}
 	cfg.LogLevel, err = parseLevel(getenv(EnvLogLevel))
 	add(EnvLogLevel, err)
 	cfg.CheckoutImage, err = loadCheckoutImage(getenv(EnvCheckoutImage), buildinfo.CheckoutImage())
@@ -221,23 +221,6 @@ func loadCredentialsDir(v, invocation string) (string, error) {
 		return "", nil
 	}
 	return dir, nil
-}
-
-func loadRunsc(v string) (string, error) {
-	if v == "" {
-		return "", nil
-	}
-	if !filepath.IsAbs(v) {
-		return "", ErrRelativePath
-	}
-	info, err := os.Stat(v)
-	if err != nil {
-		return "", fmt.Errorf("read %s: %w", v, err)
-	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
-		return "", ErrRunscNotBinary
-	}
-	return filepath.Clean(v), nil
 }
 
 func oneOf(v, def string, bad error, allowed ...string) (string, error) {

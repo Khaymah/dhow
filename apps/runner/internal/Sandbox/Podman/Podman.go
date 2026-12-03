@@ -29,10 +29,11 @@ const (
 )
 
 var (
-	ErrShortImageName = errors.New("the image must start with its registry host, because short names are off")
-	ErrImageID        = errors.New("podman did not return the image ID")
-	ErrDynamicAgent   = errors.New("the runner binary asks for a dynamic loader, which would come from the job's image; build it with CGO_ENABLED=0")
-	imageIDPattern    = regexp.MustCompile(`^[a-f0-9]{64}$`)
+	ErrShortImageName       = errors.New("the image must start with its registry host, because short names are off")
+	ErrImageID              = errors.New("podman did not return the image ID")
+	ErrIsolationUnsupported = errors.New("this runner cannot give the job the isolation level it asks for")
+	ErrDynamicAgent         = errors.New("the runner binary asks for a dynamic loader, which would come from the job's image; build it with CGO_ENABLED=0")
+	imageIDPattern          = regexp.MustCompile(`^[a-f0-9]{64}$`)
 )
 
 type Driver struct {
@@ -141,6 +142,9 @@ func sandboxName(spec sandbox.PrepareSpec) (string, string) {
 }
 
 func (d *Driver) Prepare(ctx context.Context, spec sandbox.PrepareSpec) (sandbox.Sandbox, error) {
+	if spec.Isolation == runnerv1.Isolation_ISOLATION_GVISOR {
+		return nil, fmt.Errorf("%w: gVisor is not built yet", ErrIsolationUnsupported)
+	}
 	r := d.runner()
 	ws, ok := d.slotOf(spec.Workspace)
 	if !ok {

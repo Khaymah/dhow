@@ -100,8 +100,8 @@ A modular monolith shipped as a single binary. The modules are listed below; eac
     - The root filesystem is read-only except `/workspace` and `/tmp`, and no host mounts are allowed.
     - PID 1 is the runner's own agent. It runs the steps, and it exits (killing the container) if the runner goes away.
   - **Network:** always `--network=none`. Egress is opened only through a per-job proxy in the runner, reached through the agent on `127.0.0.1:3128`, with a hostname allowlist from the job definition. There is no DNS inside the sandbox, and private, loopback, link-local and metadata ranges are always denied.
-  - **Hardened (optional):** gVisor (`runsc`) or a Firecracker microVM. Firecracker as the default isolation level is an Enterprise feature; gVisor is available in Community.
-  - **Kubernetes:** the runner creates one restricted Pod per job (optionally with a gVisor `RuntimeClass` on a dedicated node pool) instead of running containers itself (ADR-0048).
+  - **Hardened (optional):** gVisor (`runsc`) or a Firecracker microVM. Both are planned and not supported yet. Firecracker as the default isolation level is an Enterprise feature.
+  - **Kubernetes:** the runner creates one restricted Pod per job (optionally with a gVisor `RuntimeClass` on a dedicated node pool once it is supported) instead of running containers itself (ADR-0048).
   - **Teardown:** the sandbox, its workspace and any injected secrets are destroyed after every job. On restart, the runner removes any container it left behind.
 - **Secrets (ADR-0045).**
   - Secrets arrive once per attempt, sealed with HPKE to the runner's pinned key and bound to the lease and the fencing token.

@@ -24,7 +24,7 @@ Status: **Draft**. Decisions: ADR-0017 to ADR-0020.
 | Capability | Community | Business | Enterprise |
 |---|:-:|:-:|:-:|
 | Users, projects, runners, deployments | Unlimited | Unlimited | Unlimited |
-| Isolated runners (rootless containers, gVisor) | ✅ | ✅ | ✅ |
+| Isolated runners (rootless containers) | ✅ | ✅ | ✅ |
 | Firecracker microVM isolation | — | — | ✅ |
 | `.dhow.yml` + visual editor, matrix, artifacts, cache | ✅ | ✅ | ✅ |
 | All targets (SSH, Docker, Kubernetes, Static/CDN/SFTP) | ✅ | ✅ | ✅ |
