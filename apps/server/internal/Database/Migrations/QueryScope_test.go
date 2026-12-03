@@ -17,8 +17,9 @@ import (
 
 var (
 	reQueryName   = regexp.MustCompile(`(?m)^-- name: (\w+)`)
-	reUpdateTable = regexp.MustCompile(`(?is)\bUPDATE\s+(?:ONLY\s+)?"(\w+)"(.*)$`)
-	reWhere       = regexp.MustCompile(`(?is)\bWHERE\b(.*)$`)
+	reUpdateTable = regexp.MustCompile(`(?is)\bUPDATE\s+(?:ONLY\s+)?(?:"\w+"\s*\.\s*)?"(\w+)"`)
+	reWhere       = regexp.MustCompile(`(?is)\bWHERE\b(.*?)(?:\bRETURNING\b|$)`)
+	reScoped      = regexp.MustCompile(`"OrganizationId"\s*=\s*(?:@\w+|sqlc\.n?arg\(\s*'?\w+'?\s*\))`)
 )
 
 var scopedModules = []string{"Jobs", "Pipelines", "Notifications"}
@@ -31,6 +32,7 @@ var systemWideUpdates = map[string]string{
 	"PurgeNotificationInbox":            "the retention worker purges the inbox of every organization by age",
 	"MarkAllNotificationInboxRead":      "the inbox belongs to one user across organizations, and UserId is its scope",
 	"MarkNotificationInboxReadIfUnread": "the inbox belongs to one user across organizations, and UserId is its scope",
+	"MarkNotificationInboxRead":         "the inbox belongs to one user across organizations, and UserId is its scope",
 	"ReplaceNotificationConfigs":        "the key rotation rewrites the sealed configs of every organization and matches the exact old ciphertext",
 }
 
@@ -51,21 +53,49 @@ func organizationTables(t *testing.T) map[string]bool {
 	return out
 }
 
+func queryModules(t *testing.T) []string {
+	t.Helper()
+	dirs := make([]string, 0, len(scopedModules))
+	for _, module := range scopedModules {
+		dirs = append(dirs, filepath.Join("..", "..", "Modules", module, "Queries"))
+	}
+	return dirs
+}
+
 func unscopedUpdates(t *testing.T, tables map[string]bool) []string {
 	t.Helper()
 	var found []string
-	for _, module := range scopedModules {
-		files, err := filepath.Glob(filepath.Join("..", "..", "Modules", module, "Queries", "*.sql"))
+	for _, dir := range queryModules(t) {
+		files, err := filepath.Glob(filepath.Join(dir, "*.sql"))
 		require.NoError(t, err)
-		require.NotEmpty(t, files, module)
+		require.NotEmpty(t, files, dir)
 		for _, file := range files {
 			body, err := os.ReadFile(file)
 			require.NoError(t, err)
-			found = append(found, scanFile(string(body), tables, filepath.Base(file))...)
+			found = append(found, scanFile(string(body), tables, filepath.Base(filepath.Dir(filepath.Dir(file)))+"/"+filepath.Base(file))...)
 		}
 	}
 	sort.Strings(found)
 	return found
+}
+
+func unscopedTables(stmt string, tables map[string]bool) []string {
+	var out []string
+	locs := reUpdateTable.FindAllStringSubmatchIndex(stmt, -1)
+	for i, loc := range locs {
+		end := len(stmt)
+		if i+1 < len(locs) {
+			end = locs[i+1][0]
+		}
+		if !tables[stmt[loc[2]:loc[3]]] {
+			continue
+		}
+		where := reWhere.FindStringSubmatch(stmt[loc[1]:end])
+		if where == nil || !reScoped.MatchString(where[1]) {
+			out = append(out, stmt[loc[2]:loc[3]])
+		}
+	}
+	return out
 }
 
 func scanFile(body string, tables map[string]bool, file string) []string {
@@ -76,17 +106,40 @@ func scanFile(body string, tables map[string]bool, file string) []string {
 		if i+1 < len(locs) {
 			end = locs[i+1][0]
 		}
-		name, stmt := body[loc[2]:loc[3]], body[loc[1]:end]
-		m := reUpdateTable.FindStringSubmatch(stmt)
-		if m == nil || !tables[m[1]] {
-			continue
-		}
-		where := reWhere.FindStringSubmatch(m[2])
-		if where == nil || !strings.Contains(where[1], `"OrganizationId"`) {
-			out = append(out, name+" ("+file+")")
+		if len(unscopedTables(body[loc[1]:end], tables)) > 0 {
+			out = append(out, body[loc[2]:loc[3]]+" ("+file+")")
 		}
 	}
 	return out
+}
+
+func TestTheScopeCheckerCatchesEveryBypass(t *testing.T) {
+	tables := map[string]bool{"Jobs": true, "Leases": true}
+	for _, c := range []struct {
+		name string
+		sql  string
+		want []string
+	}{
+		{"scoped by a named parameter", `UPDATE "Jobs" SET "State" = 'x' WHERE "OrganizationId" = @organization_id AND "Id" = @id`, nil},
+		{"scoped by sqlc.arg", `UPDATE "Jobs" SET "State" = 'x' WHERE "Id" = @id AND "OrganizationId" = sqlc.arg(org)`, nil},
+		{"scoped through an alias", `UPDATE "Jobs" j SET "State" = 'x' WHERE j."OrganizationId" = @organization_id`, nil},
+		{"by id only", `UPDATE "Jobs" SET "State" = 'x' WHERE "Id" = @id`, []string{"Jobs"}},
+		{"no where at all", `UPDATE "Jobs" SET "State" = 'x'`, []string{"Jobs"}},
+		{"the column only in returning", `UPDATE "Jobs" SET "State" = 'x' WHERE "Id" = @id RETURNING "OrganizationId" = @organization_id, *`, []string{"Jobs"}},
+		{"the column only in the set list", `UPDATE "Jobs" SET "OrganizationId" = @organization_id WHERE "Id" = @id`, []string{"Jobs"}},
+		{"compared to a column, not a parameter", `UPDATE "Jobs" SET "State" = 'x' WHERE "OrganizationId" = "Id"`, []string{"Jobs"}},
+		{"a schema qualified table", `UPDATE "public"."Jobs" SET "State" = 'x' WHERE "Id" = @id`, []string{"Jobs"}},
+		{"a schema qualified table, scoped", `UPDATE "public"."Jobs" SET "State" = 'x' WHERE "OrganizationId" = @organization_id`, nil},
+		{"a second update in a CTE", `WITH a AS (UPDATE "Jobs" SET "State" = 'x' WHERE "OrganizationId" = @organization_id RETURNING 1)
+			UPDATE "Leases" SET "State" = 'y' WHERE "Id" = @id`, []string{"Leases"}},
+		{"both updates of a CTE unscoped", `WITH a AS (UPDATE "Jobs" SET "State" = 'x' WHERE "Id" = @id RETURNING 1) UPDATE "Leases" SET "State" = 'y' WHERE "Id" = @id`, []string{"Jobs", "Leases"}},
+		{"an upsert is not an update of a table", `INSERT INTO "Jobs" ("Id") VALUES (@id) ON CONFLICT ("Id") DO UPDATE SET "State" = 'x'`, nil},
+		{"a table without the column", `UPDATE "Elsewhere" SET "State" = 'x' WHERE "Id" = @id`, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, unscopedTables(c.sql, tables))
+		})
+	}
 }
 
 func TestEveryUpdateOfAnOrganizationTableFiltersByTheOrganization(t *testing.T) {
