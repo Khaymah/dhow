@@ -99,7 +99,11 @@ func (s *Service) disableChannel(ctx context.Context, ch sqlc.NotificationChanne
 }
 
 func (s *Service) Settled(ctx context.Context, item outbox.Item, res outbox.Result, _ bool) {
-	if item.ChannelID == nil || item.OrganizationID == nil || item.EventName == EventTest && res.OK() {
+	if item.ChannelID == nil || item.EventName == EventTest && res.OK() {
+		return
+	}
+	if item.OrganizationID == nil {
+		s.log.WarnContext(ctx, "notification channel health was not saved because the item has no organization", "item_id", item.ID.String())
 		return
 	}
 	q := s.queries()
