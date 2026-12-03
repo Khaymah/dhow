@@ -50,7 +50,7 @@ func TestALongSecretIsMaskedAsWrappedBase64AtEveryShift(t *testing.T) {
 			data := "head\n" + wrapAt(encoded, width, "\r\n") + "tail\n"
 			region := secretRegion(encoded, prefix, len(value))
 			for _, cut := range []int{0, 1, 31, 32, 33, 1000, len(data) / 2, len(data) - 33, len(data) - 1, len(data)} {
-				out := streamedAt(m, data, cut)
+				out := streamedAt(t, m, data, cut)
 				window, found := leaks(out, region)
 				require.False(t, found, "prefix %d width %d cut %d: %q survived", prefix, width, cut, window)
 				require.True(t, strings.HasPrefix(out, "head\n") && strings.HasSuffix(out, "tail\n"))

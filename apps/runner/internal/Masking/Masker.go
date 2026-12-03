@@ -106,7 +106,7 @@ func (m *Masker) rebuild() {
 
 func (m *Masker) Mask(b []byte) []byte {
 	s := m.Stream()
-	out := s.Write(b)
+	out, _ := s.Write(b)
 	return append(out, s.Close()...)
 }
 
@@ -119,7 +119,7 @@ func (m *Masker) MaxPatternLength() int {
 
 func (m *Masker) HeldBound() int {
 	c := m.current.Load()
-	return max(c.ac.maxLen, c.b64.maxLen, longWindow)*(maxSkipRun+1) + maxSkipRun + 1
+	return max(c.ac.maxLen, MaxHeldBytes)
 }
 
 func (m *Masker) Stream() *Stream {

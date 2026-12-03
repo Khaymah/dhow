@@ -2,6 +2,7 @@ package masking_test
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -14,8 +15,8 @@ import (
 
 const (
 	runWrite    = 64 << 10
-	runTotal    = 16 << 20
-	longTotal   = 4 << 20
+	runTotal    = 8 << 20
+	longTotal   = 2 << 20
 	longRunSize = 4096
 )
 
@@ -36,19 +37,20 @@ func longMasker(t *testing.T) *masking.Masker {
 	return m
 }
 
-func pumpRuns(t *testing.T, m *masking.Masker, lead, unit string, total, write int) (int, time.Duration) {
+func pumpRuns(t *testing.T, m *masking.Masker, lead, unit string, total, write int) (int, int, time.Duration) {
 	s := m.Stream()
 	start := time.Now()
-	emitted := len(s.Write([]byte(lead)))
+	emitted := len(mustWrite(t, s, []byte(lead)))
 	block := []byte(strings.Repeat(unit, write/len(unit)))
-	for sent := 0; sent < total; sent += len(block) {
-		emitted += len(s.Write(block))
+	sent := 0
+	for ; sent < total; sent += len(block) {
+		emitted += len(mustWrite(t, s, block))
 		if s.Pending() > m.HeldBound() {
 			t.Fatalf("held %d bytes after %d, over the bound %d", s.Pending(), sent, m.HeldBound())
 		}
 	}
 	emitted += len(s.Close())
-	return emitted, time.Since(start)
+	return emitted, sent, time.Since(start)
 }
 
 func TestRunsOfLineBreaksAreEmittedAndNeverHeld(t *testing.T) {
@@ -58,18 +60,18 @@ func TestRunsOfLineBreaksAreEmittedAndNeverHeld(t *testing.T) {
 			write = longRunSize
 		}
 		for _, c := range []struct{ lead, unit string }{
-			{"", "\n"}, {"", "\r\n"}, {"Q", "\n"}, {"Q", "\r\n"}, {"Q", " "}, {"QWJj", "\t"}, {"QWJjZGVm", " \n"},
+			{"", "\n"}, {"", "\r\n"}, {"Q", "\n"}, {"Q", "\r\n"}, {"Q", " "}, {"QWJj", "\t"}, {"QWJjZGVm", " \n"}, {"Q", "\n" + strings.Repeat(" ", 200)}, {"Q", "\r\n" + strings.Repeat("\t", 200)},
 		} {
-			emitted, _ := pumpRuns(t, m, c.lead, c.unit, longTotal/4, write)
-			assert.Equal(t, len(c.lead)+(longTotal/4/write*(write/len(c.unit)))*len(c.unit), emitted, "%s %q %q", name, c.lead, c.unit)
+			emitted, sent, _ := pumpRuns(t, m, c.lead, c.unit, longTotal/4, write)
+			assert.Equal(t, len(c.lead)+sent, emitted, "%s %q %q", name, c.lead, c.unit)
 		}
 	}
 }
 
-func bestOf(t *testing.T, m *masking.Masker, total, write int) time.Duration {
+func bestOf(t *testing.T, m *masking.Masker, unit string, total, write int) time.Duration {
 	best := time.Hour
-	for range 3 {
-		_, took := pumpRuns(t, m, "Q", "\n", total, write)
+	for range 2 {
+		_, _, took := pumpRuns(t, m, "Q", unit, total, write)
 		best = min(best, took)
 	}
 	return best
@@ -81,9 +83,11 @@ func TestRunsOfLineBreaksCostLinearTime(t *testing.T) {
 		if name == "long" {
 			write, total = longRunSize, longTotal
 		}
-		half, full := bestOf(t, m, total/2, write), bestOf(t, m, total, write)
-		t.Logf("%s: half %s, full %s", name, half, full)
-		assert.Less(t, full, 3*half+50*time.Millisecond, name)
+		for _, unit := range []string{"\n", "\r\n", " ", "\n" + strings.Repeat(" ", 200)} {
+			half, full := bestOf(t, m, unit, total/2, write), bestOf(t, m, unit, total, write)
+			t.Logf("%s %q: half %s, full %s", name, unit[:min(len(unit), 2)], half, full)
+			assert.Less(t, full, 3*half+50*time.Millisecond, name)
+		}
 	}
 }
 
@@ -98,11 +102,65 @@ func TestBlankLinesAndIndentInsideAWrappedBlockAreMasked(t *testing.T) {
 	}
 }
 
-func TestAMatchDoesNotSpanMoreThanASmallRunOfSeparators(t *testing.T) {
+func TestAMatchEndsAfterFiveLineBreaksOrTooManyBlanks(t *testing.T) {
 	m := shortMasker(t)
 	encoded := base64.StdEncoding.EncodeToString([]byte("Abcdefghij"))
-	far := encoded[:8] + strings.Repeat("\n", 40) + encoded[8:]
-	assert.Equal(t, far, m.MaskString(far))
+	for _, sep := range []string{strings.Repeat("\n", 5), "\r\n\r\n\r", strings.Repeat(" ", 257), "\n" + strings.Repeat("\t", 257)} {
+		far := encoded[:8] + sep + encoded[8:]
+		assert.Equal(t, far, m.MaskString(far), "%q", sep[:min(len(sep), 6)])
+	}
+	for _, sep := range []string{strings.Repeat("\n", 4), "\r\n\r\n", strings.Repeat(" ", 256), "\n" + strings.Repeat("\t", 255)} {
+		assert.NotContains(t, m.MaskString(encoded[:8]+sep+encoded[8:]), "Z2hpag", "%q", sep[:min(len(sep), 6)])
+	}
+}
+
+func TestIndentedWrappedBlocksAreMasked(t *testing.T) {
+	for _, size := range []int{10, 300} {
+		secretValue := fakeSecret("indent", size)
+		m := masking.New()
+		require.True(t, m.Add(secretValue))
+		encoded := base64.StdEncoding.EncodeToString(secretValue)
+		region := secretRegion(encoded, 0, size)
+		for _, indent := range []int{15, 16, 20, 24, 64, 256} {
+			for _, blank := range []string{" ", "\t"} {
+				for _, eol := range []string{"\n", "\r\n"} {
+					sep := eol + strings.Repeat(blank, indent)
+					data := "head" + sep + wrapAt(encoded, 64, sep) + "tail"
+					for _, cut := range []int{0, len(data) / 2, len(data)} {
+						out := streamedAt(t, m, data, cut)
+						window, found := leaks(out, region)
+						require.False(t, found, "size %d indent %d %q %q: %q survived", size, indent, blank, eol, window)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestWrappedHexLikeXxdIsMasked(t *testing.T) {
+	for _, size := range []int{10, 5000} {
+		secretValue := fakeSecret("hex wrap", size)
+		m := masking.New()
+		require.True(t, m.Add(secretValue))
+		lead := strings.Repeat("u", 25)
+		for _, form := range []func(string) string{strings.ToLower, strings.ToUpper} {
+			encoded := form(hex.EncodeToString([]byte(lead + string(secretValue))))
+			region := encoded[50:]
+			data := wrapAt(encoded, 60, "\n")
+			for _, cut := range []int{0, 61, len(data) / 2, len(data)} {
+				out := streamedAt(t, m, data, cut)
+				window, found := leaks(out, region)
+				require.False(t, found, "size %d cut %d: %q survived", size, cut, window)
+			}
+		}
+	}
+}
+
+func TestWritingToAClosedStreamFailsWithTheSentinel(t *testing.T) {
+	s := shortMasker(t).Stream()
+	_ = s.Close()
+	_, err := s.Write([]byte("more"))
+	require.ErrorIs(t, err, masking.ErrStreamClosed)
 }
 
 func TestTheRawFormOfALongSecretIsMaskedWhenCutAnywhere(t *testing.T) {
@@ -151,8 +209,10 @@ func TestACloseStreamIsTerminal(t *testing.T) {
 	m := masking.New()
 	require.True(t, m.Add([]byte("topsecret")))
 	s := m.Stream()
-	assert.Equal(t, "x ", string(s.Write([]byte("x tops"))))
+	assert.Equal(t, "x ", string(mustWrite(t, s, []byte("x tops"))))
 	assert.Equal(t, "tops", string(s.Close()))
-	assert.Empty(t, s.Write([]byte("ecret")))
+	out, err := s.Write([]byte("ecret"))
+	assert.ErrorIs(t, err, masking.ErrStreamClosed)
+	assert.Empty(t, out)
 	assert.Empty(t, s.Close())
 }

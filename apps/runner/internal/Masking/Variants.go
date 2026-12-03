@@ -84,8 +84,8 @@ func encodings(v []byte, c sink) {
 	}
 	c.addPlain([]byte(url.QueryEscape(string(v))))
 	c.addPlain([]byte(url.PathEscape(string(v))))
-	c.addPlain([]byte(hex.EncodeToString(v)))
-	c.addPlain([]byte(strings.ToUpper(hex.EncodeToString(v))))
+	c.addBase64([]byte(hex.EncodeToString(v)))
+	c.addBase64([]byte(strings.ToUpper(hex.EncodeToString(v))))
 	for _, j := range jsonForms(v) {
 		c.addPlain(j)
 	}

@@ -42,7 +42,7 @@ func BenchmarkStreamCleanShortSecrets(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		s := m.Stream()
-		_ = s.Write(data)
+		_, _ = s.Write(data)
 		_ = s.Close()
 	}
 }
@@ -56,7 +56,7 @@ func BenchmarkStreamHitShortSecrets(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		s := m.Stream()
-		_ = s.Write(data)
+		_, _ = s.Write(data)
 		_ = s.Close()
 	}
 }
@@ -89,7 +89,7 @@ func BenchmarkStreamCleanLongSecrets(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		s := m.Stream()
-		_ = s.Write(data)
+		_, _ = s.Write(data)
 		_ = s.Close()
 	}
 }

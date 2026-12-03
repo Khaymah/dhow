@@ -1,18 +1,27 @@
 package masking
 
+import "errors"
+
 const (
-	maxSkipRun       = 16
+	maxBreakRun      = 4
+	maxBlankRun      = 256
+	MaxHeldBytes     = 256 << 10
 	compactThreshold = 1024
 )
 
-func isSkip(b byte) bool { return b == '\n' || b == '\r' || b == ' ' || b == '\t' }
+var ErrStreamClosed = errors.New("the masking stream is closed")
+
+func isBreak(b byte) bool { return b == '\n' || b == '\r' }
+
+func isSkip(b byte) bool { return isBreak(b) || b == ' ' || b == '\t' }
 
 type Stream struct {
 	m        *Masker
 	c        *compiled
 	state    int32
 	b64State int32
-	skipRun  int
+	breaks   int
+	blanks   int
 	plainRun roller
 	foldRun  roller
 	pending  []byte
@@ -50,7 +59,7 @@ func (s *Stream) feed(b byte) {
 }
 
 func (s *Stream) resetState() {
-	s.state, s.b64State, s.skipRun = root, root, 0
+	s.state, s.b64State, s.breaks, s.blanks = root, root, 0, 0
 	s.plainRun.reset()
 	s.foldRun.reset()
 }
@@ -77,14 +86,17 @@ func (s *Stream) scan(at int, b byte) {
 		s.coverPlain(at, longWindow)
 	}
 	if isSkip(b) {
-		s.skipRun++
-		if s.skipRun > maxSkipRun {
-			s.b64State = root
-			s.foldRun.reset()
+		if isBreak(b) {
+			s.breaks++
+		} else {
+			s.blanks++
+		}
+		if s.breaks > maxBreakRun || s.blanks > maxBlankRun {
+			s.endEncodedMatch()
 		}
 		return
 	}
-	s.skipRun = 0
+	s.breaks, s.blanks = 0, 0
 	enc := s.c.b64
 	if s.b64State == root {
 		s.b64State = enc.rootTo[b]
@@ -107,6 +119,11 @@ func (s *Stream) scan(at int, b byte) {
 	}
 }
 
+func (s *Stream) endEncodedMatch() {
+	s.b64State = root
+	s.foldRun.reset()
+}
+
 func (s *Stream) coverEncoded(n int) {
 	live := s.marks[s.head:]
 	for _, abs := range live[max(len(live)-n, 0):] {
@@ -126,18 +143,23 @@ func (s *Stream) holdBack() int {
 	live := s.marks[s.head:]
 	if left > 0 && len(live) > 0 {
 		first := live[max(len(live)-left, 0)]
-		keep = max(keep, len(s.pending)-int(first-s.base))
+		span := len(s.pending) - int(first-s.base)
+		if span > MaxHeldBytes {
+			s.endEncodedMatch()
+			span = 0
+		}
+		keep = max(keep, span)
 	}
 	return keep
 }
 
-func (s *Stream) Write(p []byte) []byte {
+func (s *Stream) Write(p []byte) ([]byte, error) {
 	if s.closed {
-		return nil
+		return nil, ErrStreamClosed
 	}
 	s.refresh()
 	if s.c.idle() && len(s.pending) == 0 {
-		return append([]byte(nil), p...)
+		return append([]byte(nil), p...), nil
 	}
 	base := len(s.pending)
 	s.pending = append(s.pending, p...)
@@ -145,7 +167,7 @@ func (s *Stream) Write(p []byte) []byte {
 	for i, b := range p {
 		s.scan(base+i, b)
 	}
-	return s.emit(len(s.pending) - s.holdBack())
+	return s.emit(len(s.pending) - s.holdBack()), nil
 }
 
 func (s *Stream) Close() []byte {

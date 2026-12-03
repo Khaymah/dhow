@@ -100,7 +100,7 @@ func streamed(t *testing.T, m *masking.Masker, data []byte, split int) []byte {
 	var out []byte
 	for len(data) > 0 {
 		n := min(step, len(data))
-		out = append(out, s.Write(data[:n])...)
+		out = append(out, mustWrite(t, s, data[:n])...)
 		if s.Pending() > m.HeldBound() {
 			t.Fatalf("held %d bytes, over the bound %d", s.Pending(), m.HeldBound())
 		}

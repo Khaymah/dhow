@@ -50,9 +50,18 @@ func leaks(out, region string) (string, bool) {
 	return "", false
 }
 
-func streamedAt(m *masking.Masker, data string, cut int) string {
+func mustWrite(t testing.TB, s *masking.Stream, p []byte) []byte {
+	t.Helper()
+	out, err := s.Write(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func streamedAt(t testing.TB, m *masking.Masker, data string, cut int) string {
 	s := m.Stream()
-	return string(s.Write([]byte(data[:cut]))) + string(s.Write([]byte(data[cut:]))) + string(s.Close())
+	return string(mustWrite(t, s, []byte(data[:cut]))) + string(mustWrite(t, s, []byte(data[cut:]))) + string(s.Close())
 }
 
 type wrapCase struct {
@@ -95,7 +104,7 @@ func TestWrappedBase64IsMaskedOnEveryLineAtEveryShiftWidthAndSplit(t *testing.T)
 		region := secretRegion(encoded, c.prefix, c.size)
 		data := "head\n" + wrapAt(encoded, c.width, c.eol) + "tail\n"
 		for cut := 0; cut <= len(data); cut++ {
-			out := streamedAt(m, data, cut)
+			out := streamedAt(t, m, data, cut)
 			if window, found := leaks(out, region); found {
 				t.Fatalf("%s cut %d: window %q survived in %q", c, cut, window, out)
 			}

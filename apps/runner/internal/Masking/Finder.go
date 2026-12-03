@@ -4,7 +4,8 @@ type Finder struct {
 	c        *compiled
 	state    int32
 	b64State int32
-	skipRun  int
+	breaks   int
+	blanks   int
 	plainRun roller
 	foldRun  roller
 }
@@ -12,7 +13,7 @@ type Finder struct {
 func (m *Masker) Finder() *Finder { return &Finder{c: m.current.Load()} }
 
 func (f *Finder) Reset() {
-	f.state, f.b64State, f.skipRun = root, root, 0
+	f.state, f.b64State, f.breaks, f.blanks = root, root, 0, 0
 	f.plainRun.reset()
 	f.foldRun.reset()
 }
@@ -38,14 +39,18 @@ func (f *Finder) hit(b byte) bool {
 		return true
 	}
 	if isSkip(b) {
-		f.skipRun++
-		if f.skipRun > maxSkipRun {
+		if isBreak(b) {
+			f.breaks++
+		} else {
+			f.blanks++
+		}
+		if f.breaks > maxBreakRun || f.blanks > maxBlankRun {
 			f.b64State = root
 			f.foldRun.reset()
 		}
 		return false
 	}
-	f.skipRun = 0
+	f.breaks, f.blanks = 0, 0
 	if f.c.longFold != nil && f.foldRun.push(b, f.c.key) && f.c.longFold.has(f.foldRun.h, f.c.key) {
 		return true
 	}
