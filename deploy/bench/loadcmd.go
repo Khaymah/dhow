@@ -26,7 +26,7 @@ const (
 
 type loadOptions struct {
 	Server, Runner, DatabaseURL, Scenarios, Scale, Out, Work string
-	Port                                                     int
+	Port, Runners, OutboxItems, LoginWave                    int
 }
 
 type loadScale struct {
@@ -124,14 +124,20 @@ func parseLoadFlags(args []string) (loadOptions, error) {
 	fs := flag.NewFlagSet("load", flag.ContinueOnError)
 	fs.StringVar(&o.Server, "server", "bin/dhow-server", "the dhow-server binary to start")
 	fs.StringVar(&o.Runner, "runner", "bin/dhow-runner", "a dhow-runner built with -tags dhowtest, for the logs scenario")
-	fs.StringVar(&o.DatabaseURL, "database-url", os.Getenv(envLoadDatabase), "an empty PostgreSQL 18 database whose name ends in _test or _load; the run empties it ("+envLoadDatabase+")")
+	fs.StringVar(&o.DatabaseURL, "database-url", "", "an empty PostgreSQL 18 database whose name ends in _test or _load; the run empties it ("+envLoadDatabase+")")
 	fs.StringVar(&o.Scenarios, "scenarios", "all", "a comma list of sse, logs, webhooks, artifacts, outbox, runners and login")
 	fs.StringVar(&o.Scale, "scale", scaleFull, "full (the numbers in docs/requirements.md) or small (a few minutes, to prove the scenarios work)")
 	fs.StringVar(&o.Out, "out", "bin/load/results.json", "where to write the results")
 	fs.StringVar(&o.Work, "work", "bin/load/work", "a work directory")
 	fs.IntVar(&o.Port, "port", 18400, "the port for the server")
+	fs.IntVar(&o.Runners, "runners", 0, "fake runners in the runners scenario, instead of the scale's number")
+	fs.IntVar(&o.OutboxItems, "outbox-items", 0, "notifications per receiver in the outbox scenario, instead of the scale's number")
+	fs.IntVar(&o.LoginWave, "login-wave", 0, "sign-ins in the login wave, instead of the scale's number")
 	if err := fs.Parse(args); err != nil {
 		return o, err
+	}
+	if o.DatabaseURL == "" {
+		o.DatabaseURL = os.Getenv(envLoadDatabase)
 	}
 	if o.DatabaseURL == "" {
 		return o, errors.New("-database-url or " + envLoadDatabase + " is required")
@@ -151,6 +157,15 @@ func runLoad(ctx context.Context, args []string) error {
 	scale, err := scaleFor(o.Scale)
 	if err != nil {
 		return err
+	}
+	if o.Runners > 0 {
+		scale.RunnerCount = o.Runners
+	}
+	if o.OutboxItems > 0 {
+		scale.OutboxItems = o.OutboxItems
+	}
+	if o.LoginWave > 0 {
+		scale.LoginWave = o.LoginWave
 	}
 	chosen, err := selectScenarios(o.Scenarios)
 	if err != nil {

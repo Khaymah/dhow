@@ -334,7 +334,7 @@ func judgeRunners(res *ScenarioResult, st *leaseStats, ids []string, states map[
 	case hot.Throttled == 0 && rate > hotRunnerBucket:
 		res.Note("one runner made %.0f Lease calls a second and none was throttled, so no per-runner token bucket is enforced (ADR-0042 lists 50 a second with a burst of 100)", rate)
 	case hot.Throttled > 0:
-		res.Note("one runner was throttled after %d calls: a per-runner limit is enforced", hot.Calls-hot.Throttled)
+		res.Note("one runner made %d Lease calls and %d were answered RESOURCE_EXHAUSTED: a per-runner limit is enforced", hot.Calls, hot.Throttled)
 	default:
 		res.Note("one runner made %.0f Lease calls a second, under the 50 a second of ADR-0042, so this machine could not show whether a limit exists", rate)
 	}

@@ -12,6 +12,7 @@ import (
 const (
 	outboxChannelConcurrency = 2
 	outboxBreakerFailures    = 10
+	outboxDrainFactor        = 4
 	outboxSampleEvery        = time.Second
 	outboxInsert             = `INSERT INTO "NotificationOutbox" ("OrganizationId", "ChannelId", "Kind", "EventId", "EventName", "Payload", "NextAttemptAt")
 SELECT $1::uuid, $2::uuid, 'webhook', e.id, 'run.finished',
@@ -96,7 +97,11 @@ func runOutbox(ctx context.Context, w *loadWorld, res *ScenarioResult) {
 			return
 		}
 		inserted += w.Scale.OutboxItems
-		obs, err := observeOutbox(ctx, conn, channel, w.Scale.OutboxWindow)
+		window := w.Scale.OutboxWindow
+		if mode.Path == "/ok" {
+			window *= outboxDrainFactor
+		}
+		obs, err := observeOutbox(ctx, conn, channel, window)
 		if err != nil {
 			res.Problem = err.Error()
 			return
