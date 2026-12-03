@@ -101,6 +101,27 @@ func TestEnvRoundTrip(t *testing.T) {
 	assert.Equal(t, "A=9\nB=two words\n", string(out))
 }
 
+func TestRenderEnvQuotesWhatTheBareFormWouldChange(t *testing.T) {
+	for name, value := range map[string]string{
+		"empty": "", "plain": "abc", "quoted": `"q"`, "single quoted": `'q'`, "inner quote": `a"b`, "escaped quote": `a\"b`,
+		"backslash": `a\b`, "trailing backslash": `x\`, "hash": "#c", "equals": "a=b=c", "leading space": "  a", "trailing space": "a  ",
+		"only spaces": "   ", "dollar": "$HOME", "backtick": "`x`", "lone quote": `"`, "arabic": "مرحبا",
+	} {
+		t.Run(name, func(t *testing.T) {
+			entries := []installer.EnvEntry{{Key: "K", Value: value}}
+			require.NoError(t, installer.CheckEnv(entries))
+			assert.Equal(t, entries, installer.ParseEnv(installer.RenderEnv(entries, nil)))
+		})
+	}
+	for name, value := range map[string]string{"newline": "a\nb", "carriage return": "a\rb", "nul": "a\x00b"} {
+		t.Run(name, func(t *testing.T) {
+			require.ErrorIs(t, installer.CheckEnv([]installer.EnvEntry{{Key: "K", Value: value}}), installer.ErrEnvEntry)
+		})
+	}
+	require.ErrorIs(t, installer.CheckEnv([]installer.EnvEntry{{Key: "A=B", Value: "x"}}), installer.ErrEnvEntry)
+	assert.Equal(t, "K=plain\n", string(installer.RenderEnv([]installer.EnvEntry{{Key: "K", Value: "plain"}}, nil)))
+}
+
 func TestExecuteSkipsDoneStepsAndRollsBackAFailure(t *testing.T) {
 	f := fakesys.New()
 	f.Put("/etc/old.conf", "old", 0o644)

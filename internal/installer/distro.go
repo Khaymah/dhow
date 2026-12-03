@@ -64,10 +64,24 @@ func ParseOSRelease(data []byte) OSRelease {
 }
 
 func Unquote(v string) string {
-	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
+	if len(v) >= 2 && v[0] == '"' && v[len(v)-1] == '"' {
+		return unescapeDouble(v[1 : len(v)-1])
+	}
+	if len(v) >= 2 && v[0] == '\'' && v[len(v)-1] == '\'' {
 		v = v[1 : len(v)-1]
 	}
 	return strings.ReplaceAll(v, `\"`, `"`)
+}
+
+func unescapeDouble(v string) string {
+	var b strings.Builder
+	for i := 0; i < len(v); i++ {
+		if v[i] == '\\' && i+1 < len(v) && strings.IndexByte("\\\"$`", v[i+1]) >= 0 {
+			i++
+		}
+		b.WriteByte(v[i])
+	}
+	return b.String()
 }
 
 func MajorVersion(v string) int {

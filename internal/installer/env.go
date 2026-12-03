@@ -3,8 +3,12 @@ package installer
 import (
 	"bufio"
 	"bytes"
+	"errors"
+	"fmt"
 	"strings"
 )
+
+var ErrEnvEntry = errors.New("cannot be written to an env file")
 
 type EnvEntry struct {
 	Key   string
@@ -37,19 +41,37 @@ func EnvValue(entries []EnvEntry, key string) string {
 	return ""
 }
 
+func CheckEnv(entries ...[]EnvEntry) error {
+	for _, list := range entries {
+		for _, e := range list {
+			if e.Key == "" || strings.TrimSpace(e.Key) != e.Key || strings.ContainsAny(e.Key, "= \t\r\n\x00") || strings.HasPrefix(e.Key, "#") || strings.ContainsAny(e.Value, "\r\n\x00") {
+				return fmt.Errorf("entry %q %w", e.Key, ErrEnvEntry)
+			}
+		}
+	}
+	return nil
+}
+
+func renderValue(v string) string {
+	if Unquote(strings.TrimSpace(v)) == v {
+		return v
+	}
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(v) + `"`
+}
+
 func RenderEnv(managed, existing []EnvEntry) []byte {
 	var b bytes.Buffer
 	seen := map[string]bool{}
 	for _, e := range managed {
 		seen[e.Key] = true
-		b.WriteString(e.Key + "=" + e.Value + "\n")
+		b.WriteString(e.Key + "=" + renderValue(e.Value) + "\n")
 	}
 	for _, e := range existing {
 		if seen[e.Key] {
 			continue
 		}
 		seen[e.Key] = true
-		b.WriteString(e.Key + "=" + e.Value + "\n")
+		b.WriteString(e.Key + "=" + renderValue(e.Value) + "\n")
 	}
 	return b.Bytes()
 }

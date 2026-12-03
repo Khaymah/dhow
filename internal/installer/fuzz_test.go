@@ -33,14 +33,25 @@ func FuzzParseEnv(f *testing.F) {
 				t.Fatalf("a key holds the separator: %q", e.Key)
 			}
 		}
-		for _, e := range entries {
-			if strings.ContainsAny(e.Value, "\"'") {
-				return
-			}
-		}
 		rendered := installer.RenderEnv(nil, entries)
 		if again := installer.RenderEnv(nil, installer.ParseEnv(rendered)); !bytes.Equal(again, rendered) {
 			t.Fatalf("a rendered env file changes when it is read and rendered again: %q then %q", rendered, again)
+		}
+	})
+}
+
+func FuzzRenderEnvRoundTrip(f *testing.F) {
+	for _, s := range []string{"", "plain", `"q"`, `'q'`, `a"b`, `a\"b`, `\`, `x\`, " lead", "trail ", "a=b", "#c", `"`, `""`, "$HOME", "`x`", "مرحبا"} {
+		f.Add("K", s)
+	}
+	f.Fuzz(func(t *testing.T, key, value string) {
+		entries := []installer.EnvEntry{{Key: key, Value: value}}
+		if err := installer.CheckEnv(entries); err != nil {
+			return
+		}
+		got := installer.ParseEnv(installer.RenderEnv(entries, nil))
+		if len(got) != 1 || got[0] != entries[0] {
+			t.Fatalf("an entry changes when it is written and read back: %q then %q", entries, got)
 		}
 	})
 }
