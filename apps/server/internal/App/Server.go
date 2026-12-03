@@ -13,6 +13,7 @@ import (
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
 	keys "github.com/Khaymah/dhow/apps/server/internal/Core/Keys"
 	migrations "github.com/Khaymah/dhow/apps/server/internal/Database/Migrations"
+	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 	"github.com/Khaymah/dhow/internal/buildinfo"
 )
 
@@ -68,6 +69,7 @@ func Run(ctx context.Context) error {
 		return err
 	}
 	defer wired.Close()
+	ReportComposeProjectDuplicates(ctx, sqlc.New(pool), log)
 	stopSettings := StartSettings(ctx, wired.Settings)
 	defer stopSettings()
 	setupURL, created, err := wired.Identity.EnsureSetupToken(ctx)

@@ -107,6 +107,7 @@ var enFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"REF_HEAD_UNKNOWN":                     "Push once to this branch or tag so the webhook arrives, then run again.",
 	"TARGET_EXISTS":                        "Type another name for the target.",
 	"TARGET_DUPLICATE":                     "Choose another deploy path, or use the target that already has this server.",
+	"COMPOSE_PROJECT_TAKEN":                "Type another project name in the target settings, or use the target that already runs this project.",
 	"TARGET_VERSION_CONFLICT":              "Open the target again, check the new settings, then make your change again.",
 	"TARGET_HOST_BLOCKED":                  "Paste the server key by hand instead of fetching it, or ask your server admin to allow the range.",
 	"TARGET_HOST_UNREACHABLE":              "Check that the server is on, the address and port are right, and the firewall allows Dhow.",

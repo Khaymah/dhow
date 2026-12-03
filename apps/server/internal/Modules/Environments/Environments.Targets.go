@@ -42,6 +42,8 @@ func asTargetConflict(err error) error {
 		return apperrors.TargetExists()
 	case constraintHostAddress, constraintHostPath:
 		return apperrors.TargetDuplicate()
+	case constraintHostProject:
+		return apperrors.ComposeProjectTaken()
 	default:
 		return err
 	}
@@ -237,33 +239,6 @@ func settingsJSON(st models.TargetSettings) ([]byte, error) {
 
 func textOf(v string) pgtype.Text { return pgtype.Text{String: v, Valid: v != ""} }
 
-func (s *Service) validateHostInputs(hosts []models.HostInput) ([]string, []int, error) {
-	if len(hosts) < 1 || len(hosts) > models.MaxTargetHosts {
-		return nil, nil, apperrors.ValidationFailed(invalid(fieldHosts))
-	}
-	names, ports := make([]string, 0, len(hosts)), make([]int, 0, len(hosts))
-	for i, h := range hosts {
-		host, ae := normalizeHost(h.Host, hostField(i, fieldHost))
-		if ae != nil {
-			return nil, nil, ae
-		}
-		port := models.DefaultSSHPort
-		if h.Port != nil {
-			port = *h.Port
-		}
-		if !validPort(port) {
-			return nil, nil, apperrors.ValidationFailed(invalid(hostField(i, fieldPort)))
-		}
-		for j := range names {
-			if names[j] == host && ports[j] == port {
-				return nil, nil, apperrors.TargetDuplicate()
-			}
-		}
-		names, ports = append(names, host), append(ports, port)
-	}
-	return names, ports, nil
-}
-
 func (s *Service) CreateTarget(ctx context.Context, org, project uuid.UUID, envName string, in models.CreateTargetInput, factor auth.Factor) (models.Target, error) {
 	p, err := principalOf(ctx)
 	if err != nil {
@@ -297,7 +272,8 @@ func (s *Service) CreateTarget(ctx context.Context, org, project uuid.UUID, envN
 	if err := s.confirm(ctx, p, factor); err != nil {
 		return models.Target{}, err
 	}
-	settings, err := settingsJSON(normalizeSettings(in.Kind, in.Name, fields.settings))
+	normalized := normalizeSettings(in.Kind, in.Name, fields.settings)
+	settings, err := settingsJSON(normalized)
 	if err != nil {
 		return models.Target{}, err
 	}
@@ -325,13 +301,19 @@ func (s *Service) CreateTarget(ctx context.Context, org, project uuid.UUID, envN
 		if err != nil {
 			return asTargetConflict(err)
 		}
+		inserted := make([]sqlc.DeployTargetHost, 0, len(names))
 		for i := range names {
-			if _, err := q.InsertDeployTargetHost(ctx, sqlc.InsertDeployTargetHostParams{
+			host, err := q.InsertDeployTargetHost(ctx, sqlc.InsertDeployTargetHostParams{
 				OrganizationID: org, TargetID: row.Id, Position: int32(i + 1), Host: names[i], Port: int32(ports[i]), //nolint:gosec // validated ranges.
 				DeployPath: in.DeployPath, Now: now,
-			}); err != nil {
+			})
+			if err != nil {
 				return asTargetConflict(err)
 			}
+			inserted = append(inserted, host)
+		}
+		if err := s.claimComposeProject(ctx, q, row, normalized, inserted); err != nil {
+			return err
 		}
 		if out, err = s.oneTarget(ctx, q, row); err != nil {
 			return err
@@ -446,6 +428,15 @@ func (s *Service) saveTarget(ctx context.Context, q *sqlc.Queries, locked locked
 	})
 	if err != nil {
 		return models.Target{}, asTargetConflict(err)
+	}
+	if slices.Contains(changed, fieldSettings) && projectChanged(row.Kind, locked.target.Settings, next.Settings) {
+		hosts, err := s.targetHosts(ctx, q, row)
+		if err != nil {
+			return models.Target{}, err
+		}
+		if err := s.claimComposeProject(ctx, q, row, next.Settings, hosts); err != nil {
+			return models.Target{}, err
+		}
 	}
 	if slices.Contains(changed, fieldDeployPath) {
 		if err := q.SyncDeployTargetHostPaths(ctx, sqlc.SyncDeployTargetHostPathsParams{

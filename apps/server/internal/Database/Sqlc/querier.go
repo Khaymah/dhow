@@ -42,6 +42,7 @@ type Querier interface {
 	CloseApproval(ctx context.Context, arg CloseApprovalParams) (int64, error)
 	CompleteInstanceSetup(ctx context.Context, completedAt time.Time) error
 	CompleteOutbox(ctx context.Context, arg CompleteOutboxParams) (int64, error)
+	ComposeProjectTaken(ctx context.Context, arg ComposeProjectTakenParams) (bool, error)
 	ConfirmDeployTargetHostKey(ctx context.Context, arg ConfirmDeployTargetHostKeyParams) (DeployTargetHost, error)
 	ConfirmTotpFactor(ctx context.Context, arg ConfirmTotpFactorParams) error
 	ConsumeRecoveryCode(ctx context.Context, arg ConsumeRecoveryCodeParams) (int64, error)
@@ -403,6 +404,7 @@ type Querier interface {
 	ListTeamBindings(ctx context.Context, arg ListTeamBindingsParams) ([]ListTeamBindingsRow, error)
 	ListTeamMembers(ctx context.Context, arg ListTeamMembersParams) ([]ListTeamMembersRow, error)
 	ListTeams(ctx context.Context, organizationID uuid.UUID) ([]ListTeamsRow, error)
+	ListUnenforcedComposeProjects(ctx context.Context) ([]ListUnenforcedComposeProjectsRow, error)
 	ListUnsettledRuns(ctx context.Context, arg ListUnsettledRunsParams) ([]uuid.UUID, error)
 	ListUserIdentities(ctx context.Context, userID uuid.UUID) ([]ListUserIdentitiesRow, error)
 	ListUserMemberships(ctx context.Context, userID uuid.UUID) ([]ListUserMembershipsRow, error)
@@ -684,6 +686,7 @@ type Querier interface {
 	SupersedeOlderPending(ctx context.Context, arg SupersedeOlderPendingParams) ([]SupersedeOlderPendingRow, error)
 	SupersedeSecretVersions(ctx context.Context, arg SupersedeSecretVersionsParams) error
 	SyncDeployTargetHostPaths(ctx context.Context, arg SyncDeployTargetHostPathsParams) error
+	SyncDeployTargetHostProjects(ctx context.Context, arg SyncDeployTargetHostProjectsParams) error
 	TakeOidcFlow(ctx context.Context, arg TakeOidcFlowParams) (TakeOidcFlowRow, error)
 	TakeRateLimit(ctx context.Context, arg TakeRateLimitParams) (TakeRateLimitRow, error)
 	TakeWebauthnChallenge(ctx context.Context, arg TakeWebauthnChallengeParams) ([]byte, error)

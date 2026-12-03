@@ -170,6 +170,7 @@ var docsRefs = map[string]docsRef{
 	"REF_HEAD_UNKNOWN":                     refProjectManual,
 	"TARGET_EXISTS":                        refTargets,
 	"TARGET_DUPLICATE":                     refTargets,
+	"COMPOSE_PROJECT_TAKEN":                refTargets,
 	"TARGET_VERSION_CONFLICT":              refTargets,
 	"TARGET_HOST_BLOCKED":                  refPinKey,
 	"TARGET_HOST_UNREACHABLE":              refPinKey,

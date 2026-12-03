@@ -231,6 +231,7 @@ type DeployTargetHost struct {
 	HostKeyConfirmedBy *uuid.UUID
 	PendingHostKey     pgtype.Text
 	PendingFingerprint pgtype.Text
+	ComposeProject     pgtype.Text
 }
 
 type Deployment struct {

@@ -1825,7 +1825,7 @@ export interface paths {
         put?: never;
         /**
          * Create a deploy target
-         * @description Needs `environment.manage` on the project and a fresh `CurrentFactor`. A target has 1 to 10 hosts in deploy order. A host key is pinned later, per host, by `confirm-host-key`; a target with an unpinned host is not `Ready`. `KeySecretName` names a secret of this environment (422 `TARGET_KEY_NOT_FOUND` if it is missing); leave it out and use `generate-key` instead. A bad field is 422 `VALIDATION_FAILED`, a forbidden path is 422 `DEPLOY_PATH_INVALID`, an address Dhow never connects to is 422 `TARGET_HOST_BLOCKED`, a name used twice in the environment is 409 `TARGET_EXISTS`, and the same host, port and path in another target of the organization is 409 `TARGET_DUPLICATE`.
+         * @description Needs `environment.manage` on the project and a fresh `CurrentFactor`. A target has 1 to 10 hosts in deploy order. A host key is pinned later, per host, by `confirm-host-key`; a target with an unpinned host is not `Ready`. `KeySecretName` names a secret of this environment (422 `TARGET_KEY_NOT_FOUND` if it is missing); leave it out and use `generate-key` instead. A bad field is 422 `VALIDATION_FAILED`, a forbidden path is 422 `DEPLOY_PATH_INVALID`, an address Dhow never connects to is 422 `TARGET_HOST_BLOCKED`, a name used twice in the environment is 409 `TARGET_EXISTS`, and the same host, port and path in another target of the organization is 409 `TARGET_DUPLICATE`. A Compose target whose project name is already used by another Compose target on the same host and port of the organization is 409 `COMPOSE_PROJECT_TAKEN`.
          */
         post: operations["createDeployTarget"];
         delete?: never;
@@ -1856,7 +1856,7 @@ export interface paths {
         get: operations["getDeployTarget"];
         /**
          * Change a deploy target
-         * @description Needs `environment.manage` and a fresh `CurrentFactor`. Changes only the fields that are sent. `Version` is the one the caller read: an older one is 409 `TARGET_VERSION_CONFLICT` and changes nothing. The name and the kind never change.
+         * @description Needs `environment.manage` and a fresh `CurrentFactor`. Changes only the fields that are sent. `Version` is the one the caller read: an older one is 409 `TARGET_VERSION_CONFLICT` and changes nothing. The name and the kind never change. A new Compose `ProjectName` that another Compose target of the organization already uses on one of the hosts is 409 `COMPOSE_PROJECT_TAKEN`.
          */
         put: operations["updateDeployTarget"];
         post?: never;
@@ -1981,7 +1981,7 @@ export interface paths {
         put?: never;
         /**
          * Add a host to a target
-         * @description Needs `environment.manage`, a fresh `CurrentFactor` and the `Version` the caller read. The host goes last. A target has at most 10 hosts: the 11th is 422 `VALIDATION_FAILED` on `Hosts`.
+         * @description Needs `environment.manage`, a fresh `CurrentFactor` and the `Version` the caller read. The host goes last. A target has at most 10 hosts: the 11th is 422 `VALIDATION_FAILED` on `Hosts`. A host where another Compose target of the organization already runs the same project name is 409 `COMPOSE_PROJECT_TAKEN`.
          */
         post: operations["addDeployTargetHost"];
         delete?: never;
@@ -2020,7 +2020,7 @@ export interface paths {
         get?: never;
         /**
          * Change the address of a host
-         * @description Needs `environment.manage`, a fresh `CurrentFactor` and the `Version`. A new `Host` or `Port` drops the pinned host key and the pending one, because they belong to the old address.
+         * @description Needs `environment.manage`, a fresh `CurrentFactor` and the `Version`. A new `Host` or `Port` drops the pinned host key and the pending one, because they belong to the old address. A new address where another Compose target of the organization already runs the same project name is 409 `COMPOSE_PROJECT_TAKEN`.
          */
         put: operations["updateDeployTargetHost"];
         post?: never;
@@ -3971,7 +3971,7 @@ export interface components {
         };
         ErrorDetail: {
             /**
-             * @description Stable machine-readable UPPER_SNAKE code: `INTERNAL`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `BAD_REQUEST`, `VALIDATION_FAILED`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `UNAUTHENTICATED`, `FORBIDDEN`, `CSRF_FAILED`, `INVALID_CREDENTIALS`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_BREACHED`, `SETUP_COMPLETED`, `SETUP_TOKEN_INVALID`, `CONFLICT`, `MFA_CHALLENGE_EXPIRED`, `INVALID_MFA_CODE`, `INVALID_CURRENT_FACTOR`, `ENROLLMENT_EXPIRED`, `PASSKEY_REJECTED`, `LAST_OWNER`, `ROLE_NOT_ALLOWED`, `ALREADY_MEMBER`, `INVITATION_PENDING`, `INVITATION_INVALID`, `INVITATION_EMAIL_MISMATCH`, `INVITATION_ACCOUNT_EXISTS`, `SECOND_FACTOR_REQUIRED`, `SETTING_LOCKED_BY_ENV`, `SETTING_CHANGED`, `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`, `OIDC_PROVIDER_LINKED`, `OIDC_PROVIDER_ONLY_SIGN_IN`, `PROJECT_ARCHIVED`, `FORK_POLICY_NOT_ALLOWED`, `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`, `TARGET_VERSION_CONFLICT`, `TARGET_HOST_BLOCKED`, `TARGET_HOST_UNREACHABLE`, `TARGET_KEY_NOT_FOUND`, `DEPLOY_PATH_INVALID`, `TARGET_KEY_NAME_TAKEN`, `TARGET_KEY_NEEDS_FACTOR`, `HOST_KEY_NOT_PENDING` or `HOST_KEY_FINGERPRINT_MISMATCH`.
+             * @description Stable machine-readable UPPER_SNAKE code: `INTERNAL`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `BAD_REQUEST`, `VALIDATION_FAILED`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `UNAUTHENTICATED`, `FORBIDDEN`, `CSRF_FAILED`, `INVALID_CREDENTIALS`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_BREACHED`, `SETUP_COMPLETED`, `SETUP_TOKEN_INVALID`, `CONFLICT`, `MFA_CHALLENGE_EXPIRED`, `INVALID_MFA_CODE`, `INVALID_CURRENT_FACTOR`, `ENROLLMENT_EXPIRED`, `PASSKEY_REJECTED`, `LAST_OWNER`, `ROLE_NOT_ALLOWED`, `ALREADY_MEMBER`, `INVITATION_PENDING`, `INVITATION_INVALID`, `INVITATION_EMAIL_MISMATCH`, `INVITATION_ACCOUNT_EXISTS`, `SECOND_FACTOR_REQUIRED`, `SETTING_LOCKED_BY_ENV`, `SETTING_CHANGED`, `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`, `OIDC_PROVIDER_LINKED`, `OIDC_PROVIDER_ONLY_SIGN_IN`, `PROJECT_ARCHIVED`, `FORK_POLICY_NOT_ALLOWED`, `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`, `COMPOSE_PROJECT_TAKEN`, `TARGET_VERSION_CONFLICT`, `TARGET_HOST_BLOCKED`, `TARGET_HOST_UNREACHABLE`, `TARGET_KEY_NOT_FOUND`, `DEPLOY_PATH_INVALID`, `TARGET_KEY_NAME_TAKEN`, `TARGET_KEY_NEEDS_FACTOR`, `HOST_KEY_NOT_PENDING` or `HOST_KEY_FINGERPRINT_MISMATCH`.
              * @example INTERNAL
              */
             Code: string;

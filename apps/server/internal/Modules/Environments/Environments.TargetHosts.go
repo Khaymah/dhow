@@ -88,6 +88,9 @@ func (s *Service) AddHost(ctx context.Context, org, project uuid.UUID, envName, 
 		if err != nil {
 			return asTargetConflict(err)
 		}
+		if err := s.claimComposeProject(ctx, q, locked.row, locked.target.Settings, []sqlc.DeployTargetHost{row}); err != nil {
+			return err
+		}
 		if out, err = s.bumpAfterHostChange(ctx, q, locked); err != nil {
 			return err
 		}
@@ -152,10 +155,14 @@ func (s *Service) UpdateHost(ctx context.Context, org, project uuid.UUID, envNam
 		if nextHost == current.Host && nextPort == current.Port {
 			return nil
 		}
-		if _, err := q.UpdateDeployTargetHostAddress(ctx, sqlc.UpdateDeployTargetHostAddressParams{
+		moved, err := q.UpdateDeployTargetHostAddress(ctx, sqlc.UpdateDeployTargetHostAddressParams{
 			ID: hostID, OrganizationID: org, Host: nextHost, Port: int32(nextPort), Now: s.now(), //nolint:gosec // validated range.
-		}); err != nil {
+		})
+		if err != nil {
 			return asTargetConflict(err)
+		}
+		if err := s.claimComposeProject(ctx, q, locked.row, locked.target.Settings, []sqlc.DeployTargetHost{moved}); err != nil {
+			return err
 		}
 		if out, err = s.bumpAfterHostChange(ctx, q, locked); err != nil {
 			return err

@@ -2858,7 +2858,8 @@ paths:
         environment (422 `TARGET_KEY_NOT_FOUND` if it is missing); leave it out and use `generate-key` instead. A bad field is 422
         `VALIDATION_FAILED`, a forbidden path is 422 `DEPLOY_PATH_INVALID`, an address Dhow never connects to is 422
         `TARGET_HOST_BLOCKED`, a name used twice in the environment is 409 `TARGET_EXISTS`, and the same host, port and path in another
-        target of the organization is 409 `TARGET_DUPLICATE`.
+        target of the organization is 409 `TARGET_DUPLICATE`. A Compose target whose project name is already used by another
+        Compose target on the same host and port of the organization is 409 `COMPOSE_PROJECT_TAKEN`.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -2946,7 +2947,8 @@ paths:
       summary: Change a deploy target
       description: >-
         Needs `environment.manage` and a fresh `CurrentFactor`. Changes only the fields that are sent. `Version` is the one the caller read:
-        an older one is 409 `TARGET_VERSION_CONFLICT` and changes nothing. The name and the kind never change.
+        an older one is 409 `TARGET_VERSION_CONFLICT` and changes nothing. The name and the kind never change. A new Compose `ProjectName`
+        that another Compose target of the organization already uses on one of the hosts is 409 `COMPOSE_PROJECT_TAKEN`.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -3163,7 +3165,8 @@ paths:
       summary: Add a host to a target
       description: >-
         Needs `environment.manage`, a fresh `CurrentFactor` and the `Version` the caller read. The host goes last. A target has at most 10
-        hosts: the 11th is 422 `VALIDATION_FAILED` on `Hosts`.
+        hosts: the 11th is 422 `VALIDATION_FAILED` on `Hosts`. A host where another Compose target of the organization already
+        runs the same project name is 409 `COMPOSE_PROJECT_TAKEN`.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -3224,7 +3227,8 @@ paths:
       summary: Change the address of a host
       description: >-
         Needs `environment.manage`, a fresh `CurrentFactor` and the `Version`. A new `Host` or `Port` drops the pinned host key and the
-        pending one, because they belong to the old address.
+        pending one, because they belong to the old address. A new address where another Compose target of the organization
+        already runs the same project name is 409 `COMPOSE_PROJECT_TAKEN`.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -6734,7 +6738,7 @@ components:
             `INVITATION_ACCOUNT_EXISTS`, `SECOND_FACTOR_REQUIRED`, `SETTING_LOCKED_BY_ENV`, `SETTING_CHANGED`,
             `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`,
             `OIDC_PROVIDER_LINKED`, `OIDC_PROVIDER_ONLY_SIGN_IN`, `PROJECT_ARCHIVED`, `FORK_POLICY_NOT_ALLOWED`,
-            `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`,
+            `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`, `COMPOSE_PROJECT_TAKEN`,
             `TARGET_VERSION_CONFLICT`, `TARGET_HOST_BLOCKED`, `TARGET_HOST_UNREACHABLE`, `TARGET_KEY_NOT_FOUND`,
             `DEPLOY_PATH_INVALID`, `TARGET_KEY_NAME_TAKEN`, `TARGET_KEY_NEEDS_FACTOR`, `HOST_KEY_NOT_PENDING` or `HOST_KEY_FINGERPRINT_MISMATCH`.
           example: INTERNAL
