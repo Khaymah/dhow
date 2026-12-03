@@ -307,6 +307,12 @@ func liveHost(base *fakeSys) *fakeSys {
 			svc.active = true
 			f.ok["systemctl is-active --quiet dhow"] = true
 			f.ok["systemctl is-enabled --quiet dhow"] = true
+		case s == "systemctl enable --now dhow-backup.timer":
+			f.ok["systemctl is-active --quiet dhow-backup.timer"] = true
+			f.ok["systemctl is-enabled --quiet dhow-backup.timer"] = true
+		case s == "systemctl disable --now dhow-backup.timer":
+			delete(f.ok, "systemctl is-active --quiet dhow-backup.timer")
+			delete(f.ok, "systemctl is-enabled --quiet dhow-backup.timer")
 		case strings.HasPrefix(s, "systemctl enable --now postgresql"):
 			pgUp = true
 			f.ok["systemctl is-active --quiet postgresql"] = true

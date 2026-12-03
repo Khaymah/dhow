@@ -65,6 +65,7 @@ expect "the smoke stack runs with low rate limits" grep -q '^DHOW_RATE_LIMIT_PUB
 expect ".env is mode 600" test "$(stat -c %a "$work/.env")" = 600
 expect "init.sh refuses to overwrite .env" bash -c '! "$1" >/dev/null 2>&1' _ "$work/init.sh"
 expect "the keyring is mode 600 and belongs to the container user" test "$(stat -c '%a %u' "$work/secrets/dhow-keyring")" = "600 65532"
+expect "the backup key is mode 600 and belongs to the user that ran init.sh" test "$(stat -c '%a %u' "$work/secrets/dhow-backup-key")" = "600 $(id -u)"
 
 printf 'The image refuses to start without configuration\n'
 set +e

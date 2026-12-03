@@ -41,10 +41,10 @@ func ReadKeyFile(path string) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %s: %w", ErrKeyFile, path, err)
 	}
 	defer clear(data)
-	return parseKey(data, path)
+	return ParseKey(data, path)
 }
 
-func parseKey(data []byte, path string) ([]byte, error) {
+func ParseKey(data []byte, path string) ([]byte, error) {
 	if len(data) > keyFileMaxBytes {
 		return nil, fmt.Errorf("%w: %s is larger than %d bytes", ErrKeyFile, path, keyFileMaxBytes)
 	}

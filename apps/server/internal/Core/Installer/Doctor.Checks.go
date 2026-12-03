@@ -64,6 +64,7 @@ func (d Doctor) permissions() Finding {
 		{SecretKeyPath, modeRootPrivate.Perm},
 		{DatabaseURLPath, modeRootPrivate.Perm},
 		{KeyringPath, modeRootPrivate.Perm},
+		{BackupKeyPath, modeRootPrivate.Perm},
 		{EnvFilePath, modeRootPrivate.Perm},
 		{AnswersPath, modeRootPrivate.Perm},
 		{UnitPath, modeRootPublic.Perm},

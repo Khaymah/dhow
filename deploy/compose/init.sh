@@ -6,6 +6,7 @@ dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 env_file="$dir/.env"
 secrets_dir="$dir/secrets"
 keyring="$secrets_dir/dhow-keyring"
+backup_key="$secrets_dir/dhow-backup-key"
 container_uid="${DHOW_CONTAINER_UID:-65532}"
 public_url="${1:-${DHOW_PUBLIC_URL:-https://dhow.localhost}}"
 
@@ -39,6 +40,9 @@ give_to_container() {
   command -v sudo >/dev/null 2>&1 && sudo chown "$container_uid:$container_uid" "$keyring"
 }
 
+if [[ -L "$backup_key" ]]; then
+  fail "$backup_key is a symbolic link; the backup command refuses it. Remove it first."
+fi
 secret_key=$(openssl rand -hex 32)
 postgres_password=$(openssl rand -hex 24)
 kek=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')
@@ -55,6 +59,14 @@ if ! give_to_container; then
   fail "the dhow container runs as user $container_uid and must own $keyring, but chown needs root. Run ./init.sh again with sudo, or as root."
 fi
 
+if [[ ! -e "$backup_key" ]]; then
+  (
+    set -o noclobber
+    openssl rand -hex 32 >"$backup_key"
+  )
+  chmod 600 "$backup_key"
+fi
+
 (
   set -o noclobber
   {
@@ -67,6 +79,7 @@ chmod 600 "$env_file"
 
 printf 'Wrote %s (mode 600).\n' "$env_file"
 printf 'Wrote the keyring %s (mode 600, owned by the container user %s).\n' "$keyring" "$container_uid"
+printf 'Wrote the backup key %s (mode 600). Copy it away from this machine: a backup cannot be opened without it.\n' "$backup_key"
 printf 'Public URL: %s\n' "$public_url"
 printf 'Back up .env and secrets/ together: without them the stored secrets cannot be decrypted.\n'
 printf 'Export the keyring and keep the copy off this machine: docker compose run --rm --no-deps -T dhow keys export --recipient age1... --out - > dhow-keyring.age\n'

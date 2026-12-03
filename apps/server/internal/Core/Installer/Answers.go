@@ -60,6 +60,7 @@ type Answers struct {
 	Proxy                 ProxyAnswers    `yaml:"proxy"`
 	Firewall              bool            `yaml:"firewall"`
 	InstallPackages       bool            `yaml:"install_packages"`
+	DailyBackup           bool            `yaml:"daily_backup,omitempty"`
 	BreachedPasswordCheck *bool           `yaml:"breached_password_check,omitempty"`
 }
 
@@ -132,6 +133,9 @@ func (a Answers) Validate() error {
 	}
 	errs = append(errs, a.validateDatabase()...)
 	errs = append(errs, a.validateProxy()...)
+	if a.DailyBackup && a.Mode != ModeNative {
+		add("daily_backup", "the daily backup timer only applies to mode native; for compose, schedule dhow-server backup create with cron")
+	}
 	if len(errs) > 0 {
 		return fmt.Errorf("%w:\n%w", ErrInvalidAnswers, errors.Join(errs...))
 	}

@@ -7,12 +7,13 @@ import (
 )
 
 const (
-	ServiceName      = "dhow"
-	ServiceUser      = "dhow"
-	RequiredPostgres = 18
-	DefaultListen    = "127.0.0.1:8080"
-	DatabaseName     = "dhow"
-	DatabaseRole     = "dhow"
+	ServiceName       = "dhow"
+	ServiceUser       = "dhow"
+	BackupServiceName = "dhow-backup"
+	RequiredPostgres  = 18
+	DefaultListen     = "127.0.0.1:8080"
+	DatabaseName      = "dhow"
+	DatabaseRole      = "dhow"
 )
 
 const (
@@ -25,6 +26,10 @@ const (
 	SecretKeyPath   = CredentialsDir + "/" + config.CredentialSecretKey
 	DatabaseURLPath = CredentialsDir + "/" + config.CredentialDatabaseURL
 	KeyringPath     = CredentialsDir + "/" + config.CredentialKeyring
+	BackupKeyPath   = CredentialsDir + "/" + config.CredentialBackupKey
+	BackupUnitPath  = "/etc/systemd/system/" + BackupServiceName + ".service"
+	BackupTimerPath = "/etc/systemd/system/" + BackupServiceName + ".timer"
+	BackupDir       = config.DefaultBackupDir
 	UnitPath        = "/etc/systemd/system/" + ServiceName + ".service"
 	StateDir        = "/var/lib/dhow"
 	ComposeDir      = ConfigDir + "/compose"
@@ -32,6 +37,7 @@ const (
 	ComposeEnvPath  = ComposeDir + "/.env"
 	ComposeSecrets  = ComposeDir + "/secrets"
 	ComposeKeyring  = ComposeSecrets + "/" + config.CredentialKeyring
+	ComposeBackup   = ComposeSecrets + "/" + config.CredentialBackupKey
 	PostgresSocket  = "/var/run/postgresql"
 )
 
@@ -66,6 +72,10 @@ const (
 var (
 	//go:embed Assets/dhow.service
 	UnitFile []byte
+	//go:embed Assets/dhow-backup.service
+	BackupUnitFile []byte
+	//go:embed Assets/dhow-backup.timer
+	BackupTimerFile []byte
 	//go:embed Assets/compose.yaml
 	ComposeFile []byte
 	//go:embed Assets/proxy/nginx.conf

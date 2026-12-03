@@ -17,8 +17,10 @@ const repoRoot = "../../../../../"
 
 func TestEmbeddedAssetsMatchTheDeployFiles(t *testing.T) {
 	for embedded, path := range map[string]string{
-		string(UnitFile):    "deploy/systemd/dhow.service",
-		string(ComposeFile): "deploy/compose/compose.yaml",
+		string(UnitFile):        "deploy/systemd/dhow.service",
+		string(ComposeFile):     "deploy/compose/compose.yaml",
+		string(BackupUnitFile):  "deploy/systemd/dhow-backup.service",
+		string(BackupTimerFile): "deploy/systemd/dhow-backup.timer",
 	} {
 		want, err := os.ReadFile(repoRoot + path)
 		require.NoError(t, err)
@@ -39,6 +41,47 @@ func TestUnitUsesTheInstallerPaths(t *testing.T) {
 	}
 	assert.NotContains(t, unit, "Environment=DHOW_SECRET_KEY")
 	assert.NotContains(t, unit, "DHOW_KEYRING")
+}
+
+func sandboxLines(unit string) []string {
+	var out []string
+	for _, line := range strings.Split(unit, "\n") {
+		if strings.Contains(line, "=") && !strings.HasPrefix(line, "[") {
+			key := strings.SplitN(line, "=", 2)[0]
+			if strings.HasPrefix(key, "Protect") || strings.HasPrefix(key, "Private") || strings.HasPrefix(key, "Restrict") ||
+				strings.HasPrefix(key, "System") || strings.HasPrefix(key, "Capability") || strings.HasPrefix(key, "Ambient") ||
+				key == "NoNewPrivileges" || key == "LockPersonality" || key == "MemoryDenyWriteExecute" || key == "ProcSubset" {
+				out = append(out, line)
+			}
+		}
+	}
+	return out
+}
+
+func TestBackupUnitKeepsTheSandboxOfTheServiceUnit(t *testing.T) {
+	unit := string(BackupUnitFile)
+	assert.Equal(t, sandboxLines(string(UnitFile)), sandboxLines(unit), "the backup unit is as sandboxed as dhow.service")
+	for _, want := range []string{
+		"Type=oneshot", "ExecStart=" + BinaryPath + " backup create --config " + ConfigDir + "\n",
+		"LoadCredential=dhow-backup-key:" + BackupKeyPath, "LoadCredential=dhow-database-url:" + DatabaseURLPath,
+		"Environment=DHOW_KEYRING_FILE=" + KeyringPath + "\n", "Environment=DHOW_BACKUP_KEEP=7\n",
+		"StateDirectory=dhow-update dhow-update/backups", "StateDirectoryMode=0700", "UMask=0077", "CapabilityBoundingSet=\n",
+	} {
+		assert.Contains(t, unit, want)
+	}
+	assert.NotContains(t, unit, "--key-file", "the key reaches the command as a systemd credential, never as an argument")
+	assert.NotContains(t, unit, "dhow-keyring:", "the keyring must stay a path inside the config root the backup archives")
+	assert.NotContains(t, string(UnitFile), "dhow-backup-key", "the server itself never gets the backup key")
+	assert.Equal(t, BackupDir+"/", "/var/lib/dhow-update/backups/")
+}
+
+func TestBackupTimerIsDailyAndPersistent(t *testing.T) {
+	timer := string(BackupTimerFile)
+	for _, want := range []string{"OnCalendar=*-*-* 03:00:00", "Persistent=true", "Unit=dhow-backup.service", "WantedBy=timers.target", "RandomizedDelaySec="} {
+		assert.Contains(t, timer, want)
+	}
+	assert.Equal(t, "dhow-backup.timer", backupTimerName)
+	assert.Equal(t, "/etc/systemd/system/dhow-backup.timer", BackupTimerPath)
 }
 
 func TestComposeMountsTheKeyringAsASecret(t *testing.T) {

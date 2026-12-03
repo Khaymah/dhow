@@ -62,7 +62,7 @@ func TestPrompter(t *testing.T) {
 
 func TestInterviewInArabicWithoutATerminal(t *testing.T) {
 	det := Detect(context.Background(), debianHost())
-	in := "dhow.example.com\n1\n1\n\n\n"
+	in := "dhow.example.com\n1\n1\n\n\n\n"
 	var out bytes.Buffer
 	m := NewMessages(LangAr)
 	iv := Interview{P: NewPrompter(strings.NewReader(in), &out, -1, m), M: m, Det: det, Out: &out}

@@ -119,6 +119,7 @@ func (d Doctor) nativeChecks(ctx context.Context) []Finding {
 	}
 	out = append(out, d.unitDrift(), d.permissions(), d.secrets())
 	out = append(out, d.keyring(ctx)...)
+	out = append(out, d.backupKey())
 	out = append(out, d.service(ctx))
 	return append(out, d.health(ctx)...)
 }
@@ -132,6 +133,7 @@ func (d Doctor) composeChecks(ctx context.Context) []Finding {
 		{ConfigDir, modeRootDir.Perm}, {ComposeDir, modeRootDir.Perm}, {ComposeEnvPath, modeRootPrivate.Perm},
 	}))
 	out = append(out, d.keyring(ctx)...)
+	out = append(out, d.backupKey())
 	res, err := d.Sys.Run(ctx, composeCmd("ps", "--status", "running", "--services"))
 	running := err == nil && bytes.Contains(res.Stdout, []byte("dhow")) && bytes.Contains(res.Stdout, []byte("postgres"))
 	if running {

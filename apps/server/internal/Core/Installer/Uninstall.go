@@ -120,12 +120,11 @@ func (u uninstaller) nativeSteps() []Step {
 		_, err := run(ctx, u.sys, Cmd("systemctl", "daemon-reload"))
 		return err
 	}
-	return []Step{
-		stop,
-		unit,
+	steps := append(backupTimerOffSteps(u.sys, u.m), stop, unit)
+	return append(steps,
 		u.removeStep(u.m.T(KeyStepRemoveBinary), BinaryPath),
 		u.removeStep(u.m.T(KeyStepRemoveConfig), EnvFilePath),
-	}
+	)
 }
 
 func (u uninstaller) composeSteps(purge bool) []Step {
