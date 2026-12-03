@@ -18,7 +18,10 @@ const (
 
 var errWorkDir = errors.New("the work or output directory is not private")
 
-var reStagingName = regexp.MustCompile(`^\.staging-[0-9]+$`)
+var (
+	reStagingName = regexp.MustCompile(`^\.staging-[0-9]+$`)
+	reHalfBackup  = regexp.MustCompile(`^dhow-backup-[A-Za-z0-9._-]+-\d{8}T\d{6}Z\.dhowbak` + regexp.QuoteMeta(partialSuffix) + `$`)
+)
 
 func sweepStaging(host backupHost, dir string) error {
 	entries, err := os.ReadDir(dir)
@@ -31,18 +34,26 @@ func sweepStaging(host backupHost, dir string) error {
 		return l.err
 	}
 	for _, e := range entries {
-		if !e.IsDir() || !reStagingName.MatchString(e.Name()) {
+		staging := e.IsDir() && reStagingName.MatchString(e.Name())
+		half := e.Type().IsRegular() && reHalfBackup.MatchString(e.Name())
+		if !staging && !half {
 			continue
 		}
 		info, err := e.Info()
 		if err != nil || host.Now().Sub(info.ModTime()) < staleStagingAge {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil { //nolint:gosec // Only a directory of this tool, matched by name and age, in the directory the operator chose.
-			l.printf("Warning: %v", errors.Join(errors.New("could not remove an old staging directory"), err))
+		path := filepath.Join(dir, e.Name())
+		if staging {
+			err = os.RemoveAll(path) //nolint:gosec // Only a directory of this tool, matched by name and age, in the directory the operator chose.
+		} else {
+			err = os.Remove(path) //nolint:gosec // Only a regular file of this tool, matched by name and age, in the directory the operator chose.
+		}
+		if err != nil {
+			l.printf("Warning: %v", errors.Join(errors.New("could not remove an old unfinished file"), err))
 			continue
 		}
-		l.printf("Removed an old staging directory: %s", e.Name())
+		l.printf("Removed an old unfinished file: %s", e.Name())
 	}
 	return l.err
 }
