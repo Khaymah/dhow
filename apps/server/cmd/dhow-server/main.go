@@ -70,6 +70,13 @@ func run(ctx context.Context, args []string) error {
 func runMigrate(ctx context.Context, args []string) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	opts, handled, err := parseAgainstBackup(args)
+	if handled {
+		if err != nil {
+			return err
+		}
+		return runMigrateAgainstBackup(ctx, opts)
+	}
 	return app.RunMigrate(ctx, args, os.Stdout)
 }
 

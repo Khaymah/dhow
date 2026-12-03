@@ -61,6 +61,7 @@ type backupEnv struct {
 	out         *bytes.Buffer
 	freeBytes   func(string) (uint64, error)
 	extraEnv    map[string]string
+	migrator    migratorFactory
 	now         time.Time
 }
 

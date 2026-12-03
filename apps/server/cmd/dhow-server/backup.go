@@ -195,6 +195,12 @@ func asBackupError(err error) error {
 		return &backupError{code: exitRestoreRefused, err: err}
 	case errors.Is(err, errBackupHasNoKR):
 		return &backupError{code: exitNoKeyring, err: err}
+	case errors.Is(err, errDryRunCreate), errors.Is(err, errDryRunSameName), errors.Is(err, errDryRunAdminURL):
+		return &backupError{code: exitDryRunCreate, err: err}
+	case errors.Is(err, errDryRunRestore):
+		return &backupError{code: exitDryRunRestore, err: err}
+	case errors.Is(err, errDryRunMigrate):
+		return &backupError{code: exitDryRunMigrate, err: err}
 	case errors.Is(err, errTooLarge):
 		return &backupError{code: exitTooLarge, err: err}
 	case errors.Is(err, errPruneFailed):
