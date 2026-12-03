@@ -173,7 +173,7 @@ export const slideAllowed = (id: TSlideId, role: TRole | undefined, projectRole?
   const decision = decisionTargetOf(id);
   if (decision !== null) return decision.Decision === 'bypass' ? canBypassDeployments(role) : canApproveDeployments(role);
   const acting = scope === 'organization' ? role : (projectRole ?? role);
-  if (SECRET_SLIDES.some((slide) => slide === id)) return SECRET_GATES[scope](acting);
+  if (SECRET_SLIDES.some((slide) => slide === id) || secretsTargetOf(id) !== null) return SECRET_GATES[scope](acting);
   const gate = isStaticSlide(id) ? SLIDE_GATES[id] : undefined;
   return gate === undefined || gate(id === 'ingest-token-new' || id === 'notification-channel-new' ? (projectRole ?? role) : acting);
 };
