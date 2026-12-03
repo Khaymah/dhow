@@ -55,8 +55,15 @@ func sweepTempDatabases(ctx context.Context, conn *pgx.Conn, l *lines, now time.
 		return l.err
 	}
 	for _, c := range found {
+		if !reTempDatabase.MatchString(c.name) {
+			continue
+		}
 		age, ok := tempDatabaseAge(c.comment, now)
-		if !reTempDatabase.MatchString(c.name) || !ok || age < staleTempDatabaseAge {
+		if !ok {
+			l.printf("Left alone: %s is a leftover temporary database without a creation date, so its age is unknown. If no dry run is running, drop it with: DROP DATABASE %q WITH (FORCE)", c.name, c.name)
+			continue
+		}
+		if age < staleTempDatabaseAge {
 			continue
 		}
 		if _, err := conn.Exec(ctx, "DROP DATABASE IF EXISTS "+pgx.Identifier{c.name}.Sanitize()+" WITH (FORCE)"); err != nil {

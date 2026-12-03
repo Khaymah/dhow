@@ -82,6 +82,10 @@ func TestADryRunDropsOnlyOldLeftoverDatabasesAndStampsItsOwn(t *testing.T) {
 
 	assert.Contains(t, e.out.String(), "Dropped an old temporary database: "+old)
 	assert.NotContains(t, e.out.String(), fresh)
+	assert.Contains(t, e.out.String(), "Left alone: "+unstamped+" is a leftover temporary database without a creation date")
+	assert.Contains(t, e.out.String(), "DROP DATABASE \""+unstamped+"\" WITH (FORCE)")
+	assert.NotContains(t, e.out.String(), "Left alone: "+fresh)
+	assert.NotContains(t, e.out.String(), foreign, "a name that is not ours is never mentioned")
 	assert.ElementsMatch(t, []string{fresh, unstamped, foreign}, e.tempDatabases(), "only the old stamped database was dropped")
 	assert.Equal(t, tempDatabaseStamp+e.now.Format(time.RFC3339), comment, "the copy is stamped when it is created")
 }
