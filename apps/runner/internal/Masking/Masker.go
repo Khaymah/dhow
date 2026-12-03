@@ -17,6 +17,7 @@ type compiled struct {
 	longPlain *chunkSet
 	longFold  *chunkSet
 	key       *hashKey
+	heldCap   int
 	gen       uint64
 }
 
@@ -32,13 +33,14 @@ type Masker struct {
 	plainLng []uint64
 	foldLng  []uint64
 	key      *hashKey
+	heldCap  int
 	gen      uint64
 	current  atomic.Pointer[compiled]
 }
 
 func New() *Masker {
-	m := &Masker{secrets: map[string]bool{}, patterns: map[string]bool{}, encoded: map[string]bool{}, key: newHashKey()}
-	m.current.Store(&compiled{ac: newAutomaton(nil), b64: newAutomaton(nil)})
+	m := &Masker{secrets: map[string]bool{}, patterns: map[string]bool{}, encoded: map[string]bool{}, key: newHashKey(), heldCap: MaxHeldBytes}
+	m.current.Store(&compiled{ac: newAutomaton(nil), b64: newAutomaton(nil), heldCap: MaxHeldBytes})
 	return m
 }
 
@@ -100,7 +102,7 @@ func (m *Masker) rebuild() {
 	m.gen++
 	m.current.Store(&compiled{
 		ac: newAutomaton(patternList(m.patterns)), b64: newAutomaton(patternList(m.encoded)),
-		longPlain: newChunkSet(m.plainLng), longFold: newChunkSet(m.foldLng), key: m.key, gen: m.gen,
+		longPlain: newChunkSet(m.plainLng), longFold: newChunkSet(m.foldLng), key: m.key, heldCap: m.heldCap, gen: m.gen,
 	})
 }
 
@@ -119,7 +121,7 @@ func (m *Masker) MaxPatternLength() int {
 
 func (m *Masker) HeldBound() int {
 	c := m.current.Load()
-	return max(c.ac.maxLen, MaxHeldBytes)
+	return max(c.ac.maxLen, c.heldCap+maxBreakRun+maxBlankRun+2)
 }
 
 func (m *Masker) Stream() *Stream {

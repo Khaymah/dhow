@@ -83,7 +83,7 @@ func wrapCases() []wrapCase {
 	for name, enc := range alphabets {
 		for _, prefix := range []int{0, 1, 2, 5} {
 			for _, width := range []int{64, 76} {
-				for _, eol := range []string{"\n", "\r\n", " \n", "\n  ", "\n\t", "\n\n", "\r\n\r\n", " \r\n    "} {
+				for _, eol := range []string{"\n", "\r\n", " \n", "\n  ", "\n\t", "\n\n", "\r\n\r\n", " \r\n    ", "\n\n\n\n\n", "\r\n\r\n\r\n", "\r\n\r\n\r\n    "} {
 					for _, size := range []int{10, 47, 49, 57, 59, 120, 400} {
 						out = append(out, wrapCase{name, enc, prefix, width, eol, size})
 					}

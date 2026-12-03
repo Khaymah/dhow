@@ -102,14 +102,14 @@ func TestBlankLinesAndIndentInsideAWrappedBlockAreMasked(t *testing.T) {
 	}
 }
 
-func TestAMatchEndsAfterFiveLineBreaksOrTooManyBlanks(t *testing.T) {
+func TestAMatchEndsAfterSeventeenLineBreakBytesOrTooManyBlanks(t *testing.T) {
 	m := shortMasker(t)
 	encoded := base64.StdEncoding.EncodeToString([]byte("Abcdefghij"))
-	for _, sep := range []string{strings.Repeat("\n", 5), "\r\n\r\n\r", strings.Repeat(" ", 257), "\n" + strings.Repeat("\t", 257)} {
+	for _, sep := range []string{strings.Repeat("\n", 17), strings.Repeat("\r\n", 8) + "\r", strings.Repeat(" ", 257), "\n" + strings.Repeat("\t", 257)} {
 		far := encoded[:8] + sep + encoded[8:]
 		assert.Equal(t, far, m.MaskString(far), "%q", sep[:min(len(sep), 6)])
 	}
-	for _, sep := range []string{strings.Repeat("\n", 4), "\r\n\r\n", strings.Repeat(" ", 256), "\n" + strings.Repeat("\t", 255)} {
+	for _, sep := range []string{strings.Repeat("\n", 16), strings.Repeat("\r\n", 8), strings.Repeat(" ", 256), "\n" + strings.Repeat("\t", 255)} {
 		assert.NotContains(t, m.MaskString(encoded[:8]+sep+encoded[8:]), "Z2hpag", "%q", sep[:min(len(sep), 6)])
 	}
 }
@@ -215,4 +215,73 @@ func TestACloseStreamIsTerminal(t *testing.T) {
 	assert.ErrorIs(t, err, masking.ErrStreamClosed)
 	assert.Empty(t, out)
 	assert.Empty(t, s.Close())
+}
+
+func spreadSecret() (secretValue []byte, input string) {
+	secretValue = fakeSecret("spread", 1000)
+	var b strings.Builder
+	b.WriteString("start ")
+	for _, c := range base64.StdEncoding.EncodeToString(secretValue) {
+		b.WriteRune(c)
+		b.WriteString(strings.Repeat(" ", 256))
+	}
+	return secretValue, b.String()
+}
+
+func chunked(t *testing.T, m *masking.Masker, data string, size int) string {
+	s := m.Stream()
+	var out strings.Builder
+	for i := 0; i < len(data); i += size {
+		out.Write(mustWrite(t, s, []byte(data[i:min(i+size, len(data))])))
+	}
+	out.Write(s.Close())
+	return out.String()
+}
+
+func TestTheHeldCapGivesTheSameOutputForEveryChunking(t *testing.T) {
+	secretValue, input := spreadSecret()
+	require.Greater(t, len(input), masking.MaxHeldBytes)
+	m := masking.New()
+	require.True(t, m.Add(secretValue))
+	want := m.MaskString(input)
+	assert.Contains(t, want, masking.Replacement)
+	flat := strings.ReplaceAll(want, " ", "")
+	encoded := base64.StdEncoding.EncodeToString(secretValue)
+	assert.NotContains(t, flat, encoded[:12])
+	assert.NotContains(t, flat, encoded[400:412])
+	for _, size := range []int{1, 7, 4096, 65536, len(input)} {
+		assert.Equal(t, want, chunked(t, m, input, size), "chunk %d", size)
+	}
+	assert.True(t, m.Finder().Found([]byte(input)))
+}
+
+func TestAfterTheCapTheNextEncodedSecretIsMaskedNormally(t *testing.T) {
+	secretValue, input := spreadSecret()
+	m := masking.New()
+	require.True(t, m.Add(secretValue))
+	require.True(t, m.Add([]byte("Abcdefghij")))
+	out := m.MaskString(input + " " + base64.StdEncoding.EncodeToString([]byte("Abcdefghij")))
+	assert.True(t, strings.HasSuffix(out, " ***"), out[len(out)-20:])
+}
+
+func TestAReducedCapGivesTheSameOutputForEveryChunking(t *testing.T) {
+	secretValue := fakeSecret("reduced", 200)
+	m := masking.New()
+	require.True(t, m.Add(secretValue))
+	m.SetHeldCap(512)
+	var b strings.Builder
+	for _, c := range base64.StdEncoding.EncodeToString(secretValue) {
+		b.WriteRune(c)
+		b.WriteString(strings.Repeat(" ", 7))
+	}
+	input := "x " + b.String() + " y"
+	want := m.MaskString(input)
+	for _, size := range []int{1, 3, 7, 64, len(input)} {
+		assert.Equal(t, want, chunked(t, m, input, size), "chunk %d", size)
+	}
+	s := m.Stream()
+	for i := 0; i < len(input); i++ {
+		mustWrite(t, s, []byte{input[i]})
+		require.LessOrEqual(t, s.Pending(), m.HeldBound())
+	}
 }
