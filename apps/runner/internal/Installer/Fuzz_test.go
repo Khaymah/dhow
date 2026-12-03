@@ -23,6 +23,7 @@ func FuzzParseAnswers(f *testing.F) {
 		"url: https://dhow.example.com\nunknown: 1\n",
 		"url: \"https://dhow.example.com /\"\n",
 		"url: https://dhow.example.com\nserver_origin: \"https://dhow.example.com /\"\n",
+		"url: https://dhow.example.com\nenv:\n  DHOW_RUNNER_MAX_CPU: 0DHOW_RUNNER_URL=\n",
 		"",
 	} {
 		f.Add(s)
@@ -57,7 +58,13 @@ func FuzzParseAnswers(f *testing.F) {
 		if get("OTHER") != "1" {
 			t.Fatal("an unmanaged entry was lost")
 		}
-		if strings.Count(string(rendered), config.EnvURL+"=") != 1 {
+		addressLines := 0
+		for line := range strings.SplitSeq(string(rendered), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), config.EnvURL+"=") {
+				addressLines++
+			}
+		}
+		if addressLines != 1 {
 			t.Fatalf("the address is set more than once: %q", rendered)
 		}
 		out, err := a.Marshal()
