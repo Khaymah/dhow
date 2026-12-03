@@ -71,7 +71,7 @@ func (s *site) load() error {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		raw, err := os.ReadFile(p)
+		raw, err := os.ReadFile(p) //nolint:gosec // The path comes from walking the docs folder of this repository.
 		if err != nil {
 			return fmt.Errorf("read %s: %w", rel, err)
 		}

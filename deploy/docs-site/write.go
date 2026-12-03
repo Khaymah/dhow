@@ -58,7 +58,7 @@ func (s *site) pageData(lang, out, title string, body string) pageData {
 	return pageData{
 		L:            labelsByLang[lang],
 		Title:        title,
-		Body:         template.HTML(body), //nolint:gosec
+		Body:         template.HTML(body), //nolint:gosec // The renderer escapes every text node and attribute it writes.
 		Nav:          s.navFor(lang, out),
 		CSSHref:      relHref(out, cssOut),
 		HomeHref:     relHref(out, path.Join(lang, homeOut)),

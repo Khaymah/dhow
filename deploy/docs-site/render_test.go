@@ -5,9 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Khaymah/dhow/deploy/docs-check/docsmd"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Khaymah/dhow/deploy/docs-check/docsmd"
 )
 
 var errRefused = errors.New("refused")
@@ -54,14 +55,14 @@ func TestSiteResolverRefusesUnsafeSchemes(t *testing.T) {
 
 func TestBlocks(t *testing.T) {
 	cases := map[string]string{
-		"- a\n  - b\n- c\n":                       "<ul>\n<li>a\n<ul>\n<li>b</li>\n</ul></li>\n<li>c</li>\n</ul>\n",
-		"3. a\n4. b\n":                            "<ol start=\"3\">\n<li>a</li>\n<li>b</li>\n</ol>\n",
+		"- a\n  - b\n- c\n": "<ul>\n<li>a\n<ul>\n<li>b</li>\n</ul></li>\n<li>c</li>\n</ul>\n",
+		"3. a\n4. b\n":      "<ol start=\"3\">\n<li>a</li>\n<li>b</li>\n</ol>\n",
 		"| a | b |\n|---|---|\n| `x\\|y` | 2 |\n": "<div class=\"table-wrap\"><table>\n<thead>\n<tr><th>a</th><th>b</th></tr>\n</thead>\n<tbody>\n<tr><td><code>x|y</code></td><td>2</td></tr>\n</tbody>\n</table></div>\n",
-		"> quote\n":                              "<blockquote>\n<p>quote</p>\n</blockquote>\n",
-		"one\ntwo\n":                              "<p>one\ntwo</p>\n",
+		"> quote\n":  "<blockquote>\n<p>quote</p>\n</blockquote>\n",
+		"one\ntwo\n": "<p>one\ntwo</p>\n",
 		"**bold** and *it* and DHOW_SECRET_KEY\n": "<p><strong>bold</strong> and <em>it</em> and DHOW_SECRET_KEY</p>\n",
 		"2 * 3 and a_b_c\n":                       "<p>2 * 3 and a_b_c</p>\n",
-		"- a\n\n  ```sh\n  x < y\n  ```\n":       "<ul>\n<li><p>a</p>\n<pre dir=\"ltr\"><code class=\"language-sh\">x &lt; y</code></pre></li>\n</ul>\n",
+		"- a\n\n  ```sh\n  x < y\n  ```\n":        "<ul>\n<li><p>a</p>\n<pre dir=\"ltr\"><code class=\"language-sh\">x &lt; y</code></pre></li>\n</ul>\n",
 	}
 	for in, want := range cases {
 		got, r := renderText(in)

@@ -33,11 +33,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if err := build(*root, *out, *base); err != nil {
-		fmt.Fprintf(stderr, "docs-site: %v\n", err)
+		return report(stderr, 1, "docs-site: %v\n", err)
+	}
+	return report(stdout, 0, "docs-site: wrote %s\n", *out)
+}
+
+func report(w io.Writer, code int, format string, args ...any) int {
+	if _, err := fmt.Fprintf(w, format, args...); err != nil {
 		return 1
 	}
-	fmt.Fprintf(stdout, "docs-site: wrote %s\n", *out)
-	return 0
+	return code
 }
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }

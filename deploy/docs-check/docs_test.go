@@ -10,9 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Khaymah/dhow/deploy/docs-check/docsmd"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Khaymah/dhow/deploy/docs-check/docsmd"
 )
 
 const root = "../.."

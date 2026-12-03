@@ -12,7 +12,6 @@ audit_before=0
 runner_service=runner
 state_volumes=(runner-state runner-dev)
 sandbox=1
-registration_factor=''
 container_uid=65532
 pg_dump_tool='docker compose exec -T -e PGPASSWORD db pg_dump'
 pg_restore_tool='docker compose exec -T -e PGPASSWORD db pg_restore'
@@ -25,7 +24,7 @@ seconds_between() {
   printf '%d.%03d' $((ms / 1000)) $((ms % 1000))
 }
 
-registration_body() { printf '{"Labels":["pool=dev"]%s}' "$registration_factor"; }
+registration_body() { printf '{"Labels":["pool=dev"],"CurrentFactor":{"Method":"password","Password":"%s"}}' "$password"; }
 
 register() {
   local service=$1 status
