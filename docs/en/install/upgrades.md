@@ -63,7 +63,7 @@ The binary has three commands that read the database and change nothing. They ne
 
 Run them **with the new release** before you replace the current one, so it knows the new migrations.
 
-**Warning:** `dry-run` runs on the live database while Dhow uses it, and takes the same locks the real migration takes. Users may wait until it finishes or reaches its deadline. Run it at a quiet time. For large changes, try it on a restored copy of the database rather than on the live one (U5 will add the `--against-backup` option for that).
+**Warning:** `dry-run` runs on the live database while Dhow uses it, and takes the same locks the real migration takes. Users may wait until it finishes or reaches its deadline. Run it at a quiet time. For large changes, try it on a backup rather than on the live database, with the `--against-backup` option described in [Try an upgrade on a backup](backup.md#try-an-upgrade-on-a-backup).
 
 With the binary and systemd, put the new file next to the old one and run it with the service's own settings:
 

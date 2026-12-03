@@ -108,25 +108,11 @@ Database migrations run automatically when Dhow starts, under a lock, so only on
 
 ## Back up and restore
 
-Back up the database, `.env` and the `./secrets/` directory. The database dump is useless without `DHOW_SECRET_KEY` and the keyring.
+Take one encrypted backup that holds the database, `.env` and the `./secrets/` directory, with the `dhow-server backup` command that runs on the host. The database dump is useless without `DHOW_SECRET_KEY` and the keyring, and both are inside the backup. `./init.sh` creates the backup key at `secrets/dhow-backup-key` and never changes it when it exists. Keep a copy of it away from this host, because the backups cannot be opened without it.
 
-```sh
-docker compose exec -T postgres pg_dump -U dhow -d dhow --format=custom > dhow-$(date +%F).dump
-cp .env dhow-env-$(date +%F).backup
-sudo tar -czf dhow-secrets-$(date +%F).tar.gz secrets
-chmod 600 dhow-env-*.backup
-```
+The full commands, with `--pg-dump` and `--pg-restore` to run `pg_dump` and `pg_restore` inside the PostgreSQL container, and the exit code table, are in [Backup and restore](backup.md#with-compose). The restored files belong to the user who ran the command, which is root, while the keyring in Compose needs the owner `65532`. `dhow-server doctor` prints the right `chown` command.
 
-To restore into the running stack, stop Dhow so nothing writes during the restore, empty the schema so the result matches the dump exactly, then load the dump. The `DROP SCHEMA` step deletes everything in the database:
-
-```sh
-docker compose stop dhow
-docker compose exec -T postgres psql -U dhow -d dhow -c 'DROP SCHEMA public CASCADE' -c 'CREATE SCHEMA public'
-docker compose exec -T postgres pg_restore -U dhow -d dhow --no-owner < dhow-2026-01-01.dump
-docker compose start dhow
-```
-
-To restore on a new host, run `./init.sh`, replace the generated `DHOW_SECRET_KEY` in `.env` with the one from your backup, and replace `./secrets/dhow-keyring` with the keyring from the backup (owner `65532`, mode `0600`). Then start only PostgreSQL with `docker compose up -d postgres`, run the `pg_restore` command, and run `docker compose up -d`. When the keyring does not fit the restored database, Dhow stops with a message that names the version, and never runs on broken data.
+To restore on a new host, run `./init.sh`, put the old backup key file in place of the new one, then run `backup restore` with `--in-place` and `--in-place-root`. `DHOW_SECRET_KEY` and the keyring come back from the backup. When the keyring does not fit the restored database, Dhow stops with a message that names the version, and never runs on broken data.
 
 ## Verify an image
 

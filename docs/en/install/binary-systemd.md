@@ -143,12 +143,10 @@ Migrations run when Dhow starts, under a lock, so only one process migrates at a
 ## Back up and restore
 
 ```sh
-runuser -u postgres -- pg_dump -d dhow --format=custom > /root/dhow-$(date +%F).dump
-tar -C /etc -czf /root/dhow-etc-$(date +%F).tar.gz dhow
-chmod 600 /root/dhow-*
+sudo CREDENTIALS_DIRECTORY=/etc/dhow/credentials dhow-server backup create
 ```
 
-Copy both files somewhere other than this host. The copy of `/etc/dhow` holds the keyring. To restore, stop Dhow, restore the database with `pg_restore --clean --if-exists --no-owner -d dhow` as a superuser, put `/etc/dhow` back with the same secret key and the same keyring, and start Dhow again. At start, Dhow compares the check values in the database with the keyring and stops when they do not match.
+The backup is encrypted and holds the database and `/etc/dhow` with the keyring. The installer creates the backup key at `/etc/dhow/credentials/dhow-backup-key` and never changes it when it exists. Copy the key and the backup somewhere other than this host, and do not store them together. To restore, stop Dhow, run `dhow-server backup restore FILE --key-file /etc/dhow/credentials/dhow-backup-key --in-place --force --confirm replace-dhow`, then start Dhow. At start, Dhow compares the check values in the database with the keyring and stops when they do not match. The options, the limit, the number of kept backups, the daily backup and the exit codes are in [Backup and restore](backup.md).
 
 ## Uninstall
 

@@ -108,25 +108,11 @@ docker compose up -d
 
 ## النسخ الاحتياطي والاسترجاع
 
-خذ نسخة من قاعدة البيانات ومن `.env` ومن المجلد `./secrets/`. نسخة قاعدة البيانات لا فائدة منها بدون `DHOW_SECRET_KEY` وسلسلة المفاتيح.
+خذ نسخة مشفّرة واحدة تضم قاعدة البيانات و`.env` والمجلد `./secrets/`، بأمر `dhow-server backup` الذي يعمل على الجهاز المضيف. نسخة قاعدة البيانات لا فائدة منها بدون `DHOW_SECRET_KEY` وسلسلة المفاتيح، وهي داخل النسخة. يصنع `./init.sh` مفتاح النسخ في `secrets/dhow-backup-key`، ولا يغيّره إذا وُجد. احفظ نسخة منه خارج هذا الجهاز، فلا تُفتح النسخ بدونه.
 
-```sh
-docker compose exec -T postgres pg_dump -U dhow -d dhow --format=custom > dhow-$(date +%F).dump
-cp .env dhow-env-$(date +%F).backup
-sudo tar -czf dhow-secrets-$(date +%F).tar.gz secrets
-chmod 600 dhow-env-*.backup
-```
+الأوامر كاملة، مع `--pg-dump` و`--pg-restore` لتشغيل `pg_dump` و`pg_restore` داخل حاوية PostgreSQL، وجدول رموز الخروج، في [النسخ الاحتياطي والاسترجاع](backup.md#مع-compose). الملفات المسترجعة تكون ملكًا لمن شغّل الأمر، وهو root، بينما تحتاج سلسلة المفاتيح في Compose إلى المالك `65532`. يطبع `dhow-server doctor` أمر `chown` المناسب.
 
-للاسترجاع في الحزمة التي تعمل: أوقف داو حتى لا يكتب شيء أثناء الاسترجاع، ثم أفرغ الـ schema حتى تطابق النتيجة النسخة تمامًا، ثم حمّل النسخة. خطوة `DROP SCHEMA` تحذف كل شيء في قاعدة البيانات:
-
-```sh
-docker compose stop dhow
-docker compose exec -T postgres psql -U dhow -d dhow -c 'DROP SCHEMA public CASCADE' -c 'CREATE SCHEMA public'
-docker compose exec -T postgres pg_restore -U dhow -d dhow --no-owner < dhow-2026-01-01.dump
-docker compose start dhow
-```
-
-للاسترجاع على جهاز جديد: شغّل `./init.sh`، واستبدل `DHOW_SECRET_KEY` المولَّد في `.env` بالمفتاح من نسختك الاحتياطية، واستبدل `./secrets/dhow-keyring` بالسلسلة من النسخة (بالمالك `65532` والصلاحية `0600`). ثم شغّل PostgreSQL وحده بـ `docker compose up -d postgres`، وشغّل أمر `pg_restore`، ثم شغّل `docker compose up -d`. إذا لم تطابق السلسلةُ القاعدةَ المسترجعة، يتوقف داو برسالة فيها رقم الإصدار، ولا يعمل ببيانات تالفة.
+للاسترجاع على جهاز جديد: شغّل `./init.sh`، وضع ملف مفتاح النسخ القديم مكان الملف الجديد، ثم شغّل `backup restore` بالخيارين `--in-place` و`--in-place-root`. تعود `DHOW_SECRET_KEY` وسلسلة المفاتيح من النسخة. إذا لم تطابق السلسلةُ القاعدةَ المسترجعة، يتوقف داو برسالة فيها رقم الإصدار، ولا يعمل ببيانات تالفة.
 
 ## تحقق من صورة
 

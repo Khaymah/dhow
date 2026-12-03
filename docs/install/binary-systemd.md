@@ -143,12 +143,10 @@ journalctl -u dhow | grep setup_url
 ## النسخ الاحتياطي والاسترجاع
 
 ```sh
-runuser -u postgres -- pg_dump -d dhow --format=custom > /root/dhow-$(date +%F).dump
-tar -C /etc -czf /root/dhow-etc-$(date +%F).tar.gz dhow
-chmod 600 /root/dhow-*
+sudo CREDENTIALS_DIRECTORY=/etc/dhow/credentials dhow-server backup create
 ```
 
-انسخ الملفين إلى مكان غير هذا الجهاز. نسخة `/etc/dhow` فيها سلسلة المفاتيح. للاسترجاع: أوقف داو، واسترجع قاعدة البيانات بـ `pg_restore --clean --if-exists --no-owner -d dhow` كمستخدم superuser، وأعد `/etc/dhow` بالمفتاح السري نفسه وسلسلة المفاتيح نفسها، ثم شغّل داو مرة أخرى. عند البدء يقارن داو قيم الفحص في القاعدة بالسلسلة، ويتوقف إذا لم تتطابق.
+النسخة مشفّرة وتضم قاعدة البيانات و`/etc/dhow` بسلسلة المفاتيح. ينشئ المثبّت مفتاح النسخ في `/etc/dhow/credentials/dhow-backup-key`، ولا يغيّره إذا وُجد. انسخ المفتاح والنسخة إلى مكان غير هذا الجهاز، ولا تحفظهما معًا. للاسترجاع: أوقف داو، ثم شغّل `dhow-server backup restore FILE --key-file /etc/dhow/credentials/dhow-backup-key --in-place --force --confirm replace-dhow`، ثم شغّل داو. عند البدء يقارن داو قيم الفحص في القاعدة بالسلسلة، ويتوقف إذا لم تتطابق. الخيارات والحد وعدد النسخ المحفوظة والنسخة اليومية ورموز الخروج في [النسخ الاحتياطي والاسترجاع](backup.md).
 
 ## إزالة التثبيت
 
