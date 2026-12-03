@@ -6,6 +6,12 @@ const (
 	APIPrefix               = "/runner-api"
 	ProtocolHeader          = "Dhow-Protocol"
 	ProtocolVersion         = "1"
+	ProtocolMin             = 1
+	ProtocolMax             = 1
+	ProtocolMaxHeader       = "Dhow-Protocol-Max"
+	ProtocolSelectedHeader  = "Dhow-Protocol-Selected"
+	ProtocolMinHeader       = "Dhow-Protocol-Min"
+	ProtocolCurrentHeader   = "Dhow-Protocol-Current"
 	VersionHeader           = "Dhow-Runner-Version"
 	AccessTokenPrefix       = "dhow_rat_"
 	RegistrationTokenPrefix = "dhow_rrt_" //nolint:gosec // A token prefix, not a credential.
