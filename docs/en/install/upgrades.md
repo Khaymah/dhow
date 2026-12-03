@@ -121,6 +121,22 @@ Every server records itself in the `"ServerInstances"` table when it starts: its
 
 Because of the `expand` and `contract` rule, the old and the new release can run side by side during an upgrade: upgrade one server, check that it is healthy, then upgrade the rest.
 
+## Runners after a server upgrade
+
+The server and the runner speak a version of the runner protocol, a number the runner sends in the `Dhow-Protocol` header. The current version is `1`. The server accepts the current version N and the one before it, N-1, and refuses anything else. So an older runner does not stop the moment you upgrade the server: a runner on N-1 keeps taking jobs, and you can upgrade it after the server, when it suits you.
+
+- **A runner on N or N-1:** works as usual.
+- **A runner older than N-1:** the server answers `RUNNER_UPGRADE_REQUIRED`, and the answer carries the oldest version the server accepts. The runner stops and writes the required version to its log, and takes no jobs until you update it.
+- **A runner newer than the server:** the runner sends the highest version it knows in the `Dhow-Protocol-Max` header. The server answers with the highest shared version in the `Dhow-Protocol-Selected` header, so the runner steps down to it and carries on. If there is no shared version, the runner stops with a message saying the server needs an upgrade.
+
+To update a stopped runner, run this on its machine:
+
+```
+bash get.sh --component runner
+```
+
+Upgrade the server first and then the runners, because a runner one version behind works with a newer server, and the other way round works only when a shared version exists. New features an old runner does not know do not raise the protocol version. They are announced in `"RequiredFeatures"` on the job, so a job that needs a feature never reaches a runner that does not know it.
+
 ## Notes for particular releases
 
 Ingest tokens made before migration 00078 have no recorded confirmation for protected environments. Dhow refuses the upload of any such token that reaches a protected environment with `403 INGEST_REACH_NOT_ACKNOWLEDGED` until a project admin confirms the reach from the token list. This is intended, because it fails closed. No release was published before this one, so in practice nobody is affected.
