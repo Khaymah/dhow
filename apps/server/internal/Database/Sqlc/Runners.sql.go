@@ -13,6 +13,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearRunnerThrottle = `-- name: ClearRunnerThrottle :exec
+UPDATE "RunnerThrottles"
+SET "Failures" = 0, "LockedUntil" = NULL, "UpdatedAt" = $1
+WHERE "Key" = $2 AND "Failures" > 0
+`
+
+type ClearRunnerThrottleParams struct {
+	Now time.Time
+	Key string
+}
+
+func (q *Queries) ClearRunnerThrottle(ctx context.Context, arg ClearRunnerThrottleParams) error {
+	_, err := q.db.Exec(ctx, clearRunnerThrottle, arg.Now, arg.Key)
+	return err
+}
+
 const consumeRegistrationToken = `-- name: ConsumeRegistrationToken :one
 UPDATE "RunnerRegistrationTokens" t
 SET "Uses" = t."Uses" + 1, "LastUsedAt" = $1::timestamptz, "UpdatedAt" = $1
@@ -241,6 +257,19 @@ func (q *Queries) GetRunnerIdentity(ctx context.Context, id uuid.UUID) (GetRunne
 		&i.KeyVersion,
 	)
 	return i, err
+}
+
+const getRunnerThrottleLock = `-- name: GetRunnerThrottleLock :one
+SELECT "LockedUntil"
+FROM "RunnerThrottles"
+WHERE "Key" = $1
+`
+
+func (q *Queries) GetRunnerThrottleLock(ctx context.Context, key string) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, getRunnerThrottleLock, key)
+	var LockedUntil *time.Time
+	err := row.Scan(&LockedUntil)
+	return LockedUntil, err
 }
 
 const insertRegistrationToken = `-- name: InsertRegistrationToken :one

@@ -36,6 +36,7 @@ type Querier interface {
 	ClaimUpload(ctx context.Context, arg ClaimUploadParams) (uuid.UUID, error)
 	ClearDataKeyUnreadable(ctx context.Context) (int64, error)
 	ClearMfaReset(ctx context.Context, arg ClearMfaResetParams) error
+	ClearRunnerThrottle(ctx context.Context, arg ClearRunnerThrottleParams) error
 	ClearSecretProjectAccess(ctx context.Context, arg ClearSecretProjectAccessParams) error
 	CloseApproval(ctx context.Context, arg CloseApprovalParams) (int64, error)
 	CompleteInstanceSetup(ctx context.Context, completedAt time.Time) error
@@ -219,6 +220,7 @@ type Querier interface {
 	GetRunner(ctx context.Context, arg GetRunnerParams) (Runner, error)
 	GetRunnerIdentity(ctx context.Context, id uuid.UUID) (GetRunnerIdentityRow, error)
 	GetRunnerNames(ctx context.Context, arg GetRunnerNamesParams) ([]GetRunnerNamesRow, error)
+	GetRunnerThrottleLock(ctx context.Context, key string) (*time.Time, error)
 	GetRunningReleaseOfTarget(ctx context.Context, arg GetRunningReleaseOfTargetParams) (DeploymentRelease, error)
 	GetSchemaFloor(ctx context.Context) (string, error)
 	GetSecretForUpdate(ctx context.Context, arg GetSecretForUpdateParams) (Secret, error)

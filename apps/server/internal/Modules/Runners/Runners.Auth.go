@@ -75,38 +75,66 @@ func identityError(state, reason string) error {
 	}
 }
 
-func (s *Service) Authenticate(ctx context.Context, in models.AuthenticateInput) (string, error) {
-	meta := runnerauth.RequestMetaFrom(ctx)
-	now := s.now()
-	key := authenticateKey(meta.IPString())
-	wait, err := s.reserve(ctx, now, key)
+func (s *Service) failBeforeProof(ctx context.Context, now time.Time, ip string) error {
+	wait, err := s.charge(ctx, now, authenticateAddressKey(ip))
 	if err != nil {
-		return "", err
+		return err
 	}
-	if wait > 0 {
-		return "", runnerauth.InvalidRunnerCredentials(wait)
+	return runnerauth.InvalidRunnerCredentials(wait)
+}
+
+func (s *Service) failProof(ctx context.Context, now time.Time, runnerID uuid.UUID, ip string) error {
+	key := authenticateRunnerKey(runnerID)
+	wait, err := s.lockedFor(ctx, now, key)
+	if err != nil || wait > 0 {
+		return failure(wait, err)
 	}
+	if _, err := s.lockedFor(ctx, now, authenticateAddressKey(ip)); err != nil {
+		return err
+	}
+	wait, err = s.reserve(ctx, now, key)
+	return failure(wait, err)
+}
+
+func (s *Service) failUnknown(ctx context.Context, now time.Time, runnerID uuid.UUID, ip string) error {
+	if _, err := s.lockedFor(ctx, now, authenticateRunnerKey(runnerID)); err != nil {
+		return err
+	}
+	return s.failBeforeProof(ctx, now, ip)
+}
+
+func failure(wait time.Duration, err error) error {
+	if err != nil {
+		return err
+	}
+	return runnerauth.InvalidRunnerCredentials(wait)
+}
+
+func (s *Service) Authenticate(ctx context.Context, in models.AuthenticateInput) (string, error) {
+	ip := runnerauth.RequestMetaFrom(ctx).IPString()
+	now := s.now()
 	runnerID, nonce, ok := s.openChallenge(in, now)
 	if !ok {
-		return "", runnerauth.InvalidRunnerCredentials(0)
+		return "", s.failBeforeProof(ctx, now, ip)
 	}
 	ident, err := s.queries().GetRunnerIdentity(ctx, runnerID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", runnerauth.InvalidRunnerCredentials(0)
+		runnersig.Verify(s.keys.SigningPublicKey(), in.ChallengeBytes, in.Signature)
+		return "", s.failUnknown(ctx, now, runnerID, ip)
 	}
 	if err != nil {
 		return "", err
 	}
 	features, err := runnersig.FeatureNames(in.Features)
 	if err != nil {
-		return "", runnerauth.InvalidRunnerCredentials(0)
+		return "", s.failBeforeProof(ctx, now, ip)
 	}
 	message := runnersig.AuthMessage(s.origin, s.keys.SigningKeyVersion(), in.ChallengeBytes)
 	if len(features) > 0 {
 		message = runnersig.AuthFeaturesMessage(s.origin, s.keys.SigningKeyVersion(), in.ChallengeBytes, features)
 	}
 	if !runnersig.Verify(ident.SigningPublicKey, message, in.Signature) {
-		return "", runnerauth.InvalidRunnerCredentials(0)
+		return "", s.failProof(ctx, now, runnerID, ip)
 	}
 	if err := identityError(ident.State, ident.DisabledReason); err != nil {
 		return "", err
@@ -122,7 +150,7 @@ func (s *Service) Authenticate(ctx context.Context, in models.AuthenticateInput)
 	if err != nil {
 		return "", err
 	}
-	s.refund(ctx, now, key)
+	s.clear(ctx, now, authenticateRunnerKey(runnerID))
 	return token, nil
 }
 
