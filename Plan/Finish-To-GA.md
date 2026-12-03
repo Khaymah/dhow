@@ -17,7 +17,7 @@
 - [x] `M11-GA.md` (خطة + أسئلة)
 - [x] `FuzzCloneUrl` الليلي: السبب والإصلاح
 - [x] بوابة الدور لشرائح `secret-edit-*` و`variable-edit-*` و`registry-edit-*`
-- [ ] إجابات Sabry على أسئلة الخطط التلاتة (8 و8 و7)
+- [x] إجابات Sabry على أسئلة الخطط التلاتة (القسم «إجابات Sabry» في كل خطة، و[ADR-0120](ADR/0120-internal-security-review-only.md))
 - [ ] PR للموجة 1 ودمجه
 
 ## الموجة 2: تنفيذ M9 (بعد إجابات Sabry على أسئلة الخطة)
@@ -29,7 +29,7 @@
 - [ ] M10.1: اختبار الترقية في الـ CI (U3)
 - [ ] M11.2: نافذة بروتوكول الـ runner N وN-1
 - [ ] M11.6أ: قناة الإعلانات الأمنية والقوالب
-- [ ] بعدهم بالترتيب: M9.2 وM9.3، وM9.7 (خارجي)، وM9.8 وM9.9
+- [ ] بعدهم بالترتيب: M9.2 وM9.3، وM9.7 (مراجعة داخلية مستقلة)، وM9.8 وM9.9
 
 ## الموجة 3: M10 ثم M11
 
@@ -39,9 +39,10 @@
 ## واقف على Sabry أو طرف خارجي
 
 - [ ] حسابات اختبار GitHub وGitLab (M4.5 وM4.6): الخطوات في [`Provider-Test-Accounts.md`](Provider-Test-Accounts.md)
-- [ ] اختبار اختراق خارجي ومراجعة خارجية لمسارات الدخول (M9)
+- [x] ~~اختبار اختراق خارجي ومراجعة خارجية لمسارات الدخول (M9)~~: اتلغى بقرار Sabry (ADR-0120)
 - [ ] توقيع `A11y-Manual-Checklist.md` ومراجعة `M7-Arabic-Copy-Review.md`
-- [ ] تشغيل `deploy/m6-demo/run.sh` على VPS نضيف بـ Debian 13
+- [ ] تشغيل `deploy/m6-demo/run.sh` على VPS نضيف بـ Debian 13: اتأجّل لبعد أول فرق (قرار 8 في M10)
+- [ ] تفعيل GitHub Pages وGitHub Discussions من إعدادات الريبو (M10.6 وM10.10)
 - [ ] مستودع `Khaymah/dhow-action` والسر `DHOW_ACTION_DEPLOY_KEY`
 - [ ] تشغيل «No AI attribution» يدوي مرة من Actions
 - [ ] طلبات Dependabot المفتوحة: دمج الجاهز وقفل #168
