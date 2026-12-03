@@ -105,11 +105,49 @@ func TestWhateverTheParserMissedFailsClosedAfterInterpolation(t *testing.T) {
 		},
 		"an external volume":  func(m, _ map[string]any) { m["volumes"] = map[string]any{"data": map[string]any{"external": true}} },
 		"an external network": func(m, _ map[string]any) { m["networks"] = map[string]any{"n": map[string]any{"external": true}} },
+		"userns host":         func(_, web map[string]any) { web["userns_mode"] = "host" },
+		"cgroup host":         func(_, web map[string]any) { web["cgroup"] = "host" },
+		"a cgroup parent":     func(_, web map[string]any) { web["cgroup_parent"] = "/system.slice" },
+		"a runtime":           func(_, web map[string]any) { web["runtime"] = "runc" },
+		"sysctls":             func(_, web map[string]any) { web["sysctls"] = map[string]any{"net.ipv4.ip_forward": "1"} },
+		"group_add":           func(_, web map[string]any) { web["group_add"] = []any{"docker"} },
+		"extra_hosts":         func(_, web map[string]any) { web["extra_hosts"] = []any{"db=10.0.0.1"} },
+		"a logging driver":    func(_, web map[string]any) { web["logging"] = map[string]any{"driver": "syslog"} },
+		"a privileged hook": func(_, web map[string]any) {
+			web["post_start"] = []any{map[string]any{"command": []any{"true"}, "privileged": true}}
+		},
+		"a secret outside the release": func(m, _ map[string]any) {
+			m["secrets"] = map[string]any{"key": map[string]any{"name": "shop_key", "file": "/etc/shadow"}}
+		},
+		"a secret that climbs out": func(m, _ map[string]any) {
+			m["secrets"] = map[string]any{"key": map[string]any{"name": "shop_key", "file": release + "/../../etc/shadow"}}
+		},
+		"a secret from the environment": func(m, _ map[string]any) {
+			m["secrets"] = map[string]any{"key": map[string]any{"name": "shop_key", "environment": "HOME"}}
+		},
+		"an external secret": func(m, _ map[string]any) {
+			m["secrets"] = map[string]any{"key": map[string]any{"name": "key", "external": true}}
+		},
+		"a config outside the release": func(m, _ map[string]any) {
+			m["configs"] = map[string]any{"conf": map[string]any{"name": "shop_conf", "file": "/root/.ssh/id_ed25519"}}
+		},
+		"a config with inline content": func(m, _ map[string]any) {
+			m["configs"] = map[string]any{"conf": map[string]any{"name": "shop_conf", "content": "x"}}
+		},
+		"a config that is not a mapping": func(m, _ map[string]any) { m["configs"] = map[string]any{"conf": "x"} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, resolved.Code, code(t, resolved.Check(model(edit), expect())))
 		})
 	}
+}
+
+func TestASecretOrAConfigFromAFileOfTheReleasePasses(t *testing.T) {
+	out := model(func(m, _ map[string]any) {
+		m["secrets"] = map[string]any{"key": map[string]any{"name": "shop_key", "file": release + "/conf/key"}}
+		m["configs"] = map[string]any{"conf": map[string]any{"name": "shop_conf", "file": release + "/conf/app.toml", "x-note": "kept"}}
+	})
+	require.NoError(t, resolved.Check(out, expect()))
 }
 
 func TestTheAdministratorOptionRelaxesTheSecurityFieldsButNotTheImagesTheProjectOrTheVolumes(t *testing.T) {
@@ -118,6 +156,8 @@ func TestTheAdministratorOptionRelaxesTheSecurityFieldsButNotTheImagesTheProject
 	for name, edit := range map[string]func(m, web map[string]any){
 		"privileged":   func(_, web map[string]any) { web["privileged"] = true },
 		"network host": func(_, web map[string]any) { web["network_mode"] = "host" },
+		"userns host":  func(_, web map[string]any) { web["userns_mode"] = "host" },
+		"sysctls":      func(_, web map[string]any) { web["sysctls"] = map[string]any{"net.ipv4.ip_forward": "1"} },
 		"a writable bind": func(_, web map[string]any) {
 			web["volumes"] = []any{map[string]any{"type": "bind", "source": "/srv/shop/shared/uploads", "read_only": false}}
 		},
@@ -129,6 +169,9 @@ func TestTheAdministratorOptionRelaxesTheSecurityFieldsButNotTheImagesTheProject
 		"another image":   func(_, web map[string]any) { web["image"] = "x@sha256:" + image[len(image)-64:] },
 		"a volume driver": func(m, _ map[string]any) { m["volumes"] = map[string]any{"data": map[string]any{"driver": "nfs"}} },
 		"a relative bind": func(_, web map[string]any) { web["volumes"] = []any{map[string]any{"type": "bind", "source": "conf"}} },
+		"a secret outside the release": func(m, _ map[string]any) {
+			m["secrets"] = map[string]any{"key": map[string]any{"name": "shop_key", "file": "/etc/shadow"}}
+		},
 	} {
 		assert.Equal(t, resolved.Code, code(t, resolved.Check(model(edit), e)), name)
 	}
@@ -162,6 +205,7 @@ func TestRealComposeOutputOfAcceptedFilesPassesAndOfDangerousFilesDoesNot(t *tes
 		"services:\n  web:\n    image: " + image + "\n    volumes:\n      - ./conf:/conf:ro\n      - data:/data\n    networks: [back]\n    environment:\n      - A=${A:-x}\n    ports: ['8080:80']\n    labels:\n      traefik.enable: 'true'\nnetworks:\n  back: {}\nvolumes:\n  data: {}\n",
 		"services:\n  web:\n    image: " + image + "\n    read_only: true\n    tmpfs: [/tmp]\n    command: ['run', '$$HOME']\n    healthcheck:\n      test: ['CMD', 'true']\n    init: true\n    volumes:\n      - /cache\n",
 		"name: shop\nservices:\n  web:\n    image: " + image + "\n    volumes:\n      - type: bind\n        source: ./conf\n        target: /conf\n        read_only: true\n",
+		"services:\n  web:\n    image: " + image + "\n    secrets: [key]\n    configs: [app]\n    logging:\n      driver: json-file\n      options:\n        max-size: 10m\nsecrets:\n  key:\n    file: ./conf/key\nconfigs:\n  app:\n    file: ./conf/app.toml\n",
 	}
 	for i, file := range accepted {
 		dir := t.TempDir()
@@ -176,11 +220,19 @@ func TestRealComposeOutputOfAcceptedFilesPassesAndOfDangerousFilesDoesNot(t *tes
 	}
 
 	dangerous := map[string]string{
-		"privileged":      "    privileged: true\n",
-		"network host":    "    network_mode: host\n",
-		"cap_add":         "    cap_add: [SYS_ADMIN]\n",
-		"pid host":        "    pid: host\n",
-		"a writable bind": "    volumes:\n      - ./conf:/conf\n",
+		"privileged":                    "    privileged: true\n",
+		"network host":                  "    network_mode: host\n",
+		"cap_add":                       "    cap_add: [SYS_ADMIN]\n",
+		"pid host":                      "    pid: host\n",
+		"a writable bind":               "    volumes:\n      - ./conf:/conf\n",
+		"userns host":                   "    userns_mode: host\n",
+		"cgroup host":                   "    cgroup: host\n",
+		"sysctls":                       "    sysctls:\n      net.ipv4.ip_forward: 1\n",
+		"group_add":                     "    group_add: [docker]\n",
+		"a runtime":                     "    runtime: runc\n",
+		"a cgroup parent":               "    cgroup_parent: /system.slice\n",
+		"a secret outside":              "    secrets: [key]\nsecrets:\n  key:\n    file: /etc/hostname\n",
+		"a secret from the environment": "    secrets: [key]\nsecrets:\n  key:\n    environment: HOME\n",
 	}
 	for name, extra := range dangerous {
 		dir := t.TempDir()

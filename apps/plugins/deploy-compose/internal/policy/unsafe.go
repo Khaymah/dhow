@@ -22,11 +22,18 @@ func (c *checker) top(doc map[string]any) error {
 	return nil
 }
 
-func (c *checker) unsafe(name string, svc map[string]any) error {
+func UnsafeRule(svc map[string]any) string {
 	for _, r := range rules {
 		if r.hit(svc) {
-			return &Violation{Code: unsafePrefix + r.name, Service: name}
+			return r.name
 		}
+	}
+	return ""
+}
+
+func (c *checker) unsafe(name string, svc map[string]any) error {
+	if rule := UnsafeRule(svc); rule != "" {
+		return &Violation{Code: unsafePrefix + rule, Service: name}
 	}
 	return nil
 }
