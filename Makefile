@@ -287,7 +287,8 @@ FUZZ_TARGETS += \
 	internal/sshhostkey:FuzzParse internal/runnersig:FuzzMessagesAreUnambiguous internal/runnersig:FuzzParseKeys \
 	$(addprefix $(SERVER_FUZZ_DIR)/,Config/Settings:FuzzParseSettings Core/RunnerAuth:FuzzRunnerTokens Core/Response:FuzzETagMatches Core/Response:FuzzETagOf \
 	Core/Installer:FuzzParseAnswers Core/Mail:FuzzBuildMessage Core/Keys:FuzzParseRecipient \
-	Modules/Notifications/Test/Edge:FuzzNotificationPayload Modules/Notifications/Test/Edge:FuzzNotificationSignature)
+	Modules/Notifications/Test/Edge:FuzzNotificationPayload Modules/Notifications/Test/Edge:FuzzNotificationSignature) \
+	internal/jobspec:FuzzParseTargetStep apps/plugins/deploy-compose/internal/resolved:FuzzResolvedCheck
 
 define fuzz_listed
 	@found=$$(grep -rhoE '^func Fuzz[A-Za-z0-9]+' $(1) --include='*_test.go' | sed 's/^func //' | sort); \
@@ -387,6 +388,10 @@ runner-chaos: ## Run the chaos scenarios: the real server and runner on Podman, 
 RUNNER_FUZZ := $(addprefix apps/runner/internal/,Masking:FuzzMasker Masking:FuzzMaskerKeepsCleanText Logs:FuzzChunker \
 	Logs:FuzzSpillRecords Journal:FuzzJournalOpen Executor:FuzzVerifyGrant Sandbox/Wire:FuzzDecode Executor/Plugin:FuzzManifest \
 	Executor/Plugin:FuzzOutputs Egress:FuzzProxyRequest Egress:FuzzExactEndpoints Executor:FuzzReportLine)
+
+RUNNER_FUZZ += \
+	$(addprefix apps/runner/internal/,Config:FuzzParseServerURL Config:FuzzParseSize Config:FuzzLoad Installer:FuzzParseAnswers \
+	Agent/Checkout:FuzzParsePlan Agent:FuzzSecretFileNames)
 
 .PHONY: fuzz-runner
 fuzz-runner: ## Fuzz every runner target for FUZZTIME each (default 10s; the M3.5 bar is 60s, the nightly run 30m)
