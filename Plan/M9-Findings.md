@@ -1,0 +1,161 @@
+# نتائج المراجعات الأمنية في M9
+
+**بدأ:** 2026-12-03 · **القاعدة ([ADR-0120](ADR/0120-internal-security-review-only.md)):** Critical وHigh يتصلّحوا دايمًا ومعاهم اختبار regression. Medium يتصلّح أو يتقبل بـ ADR بموافقة Sabry. Low في الـ backlog. وخطورة المراجع مابتتنزّلش إلا بـ ADR.
+
+المراجعات كلها داخلية ومستقلة (مراجع بسياق نضيف ما كتبش الكود)، ومفيش تدقيق خارجي. الخطة في [`M9-Hardening.md`](M9-Hardening.md).
+
+## الجدول
+
+| الرقم | المنطقة | الخطورة | الحالة | الـ PR | الاختبار |
+|---|---|---|---|---|---|
+| M7R-1 | الإشعارات: البريد | Low | اتقفل | #173 | `TestAMemberRemovedBeforeTheWorkerRunsGetsNoChannelEmailAndTheRowIsNotRetried` في `apps/server/internal/Modules/Notifications/Test/E2E/Routing_test.go` |
+| M7R-2 | الإشعارات: الـ inbox | Low | مش ثغرة دلوقتي، ملاحظة تصميم | — | — |
+| M7R-3 | تنزيل السجل | Low | خطر مقبول موثّق | — | — |
+| M112-1 | بروتوكول الـ runner: النزول لنسخة أقدم | Low (Medium لما يبقى فيه بروتوكول 2) | اتقفل | #173 | `TestForgedSelectedIsNeverFollowedBlindly` في `apps/runner/internal/Client/Downgrade_test.go` |
+| M112-2 | بروتوكول الـ runner: النزول مابيترجعش | Low | اتقفل | #173 | `TestStepDownIsLoggedAndExpires` في نفس الملف |
+| M112-3 | بروتوكول الـ runner: اختبارات ناقصة | Low | اتقفل | #173 | `TestProtocolHeaderShapes` و`TestProtocolIsCheckedBeforeCredentials` في السيرفر، و`TestBlobPathNegotiates` في الـ runner |
+| M112-4 | بروتوكول الـ runner: الأرقام المقبولة ظاهرة قبل الدخول | Info | مقبول ومكتوب في ADR-0126 | — | — |
+| M94-1 | دخول الـ runners: الحد لكل عنوان بيرفض runners سليمة لما تبدأ مع بعض | Low | مفتوح، في M9.8 | — | — |
+| M94-2 | حد `Lease` لكل runner أشد من المكتوب في ADR-0042 | Info | مفتوح، يتراجع في M9.8 | — | — |
+| M94-3 | الـ outbox: قاطع الدايرة بيحوّل الباقي لـ `dead` | Info | سلوك مقصود، يتوثّق | — | — |
+| M95-1 | النشر بـ Compose: فحص الملف بعد الحل ناقص مفاتيح | Medium | اتقفل | #173 | `TestWhateverTheParserMissedFailsClosedAfterInterpolation` و`TestRealComposeOutputOfAcceptedFilesPassesAndOfDangerousFilesDoesNot` في `apps/plugins/deploy-compose/internal/resolved/resolved_test.go` |
+| M95-2 | إعدادات البريد: الـ host بيقبل NUL وحروف تحكم | Low | اتقفل | #173 | `TestTheSMTPHostRefusesControlCharacters` في `apps/server/internal/Config/Settings/Mail_test.go` |
+| M95-3 | الـ runner: عنوان سيرفر فيه port من غير host بيتقبل | Low | اتقفل | #173 | `TestAServerAddressWithoutAHostIsRefused` في `apps/runner/internal/Config/ServerUrl_test.go` |
+| M95-4 | الـ runner: `RenderEnv` بيكتب القيمة من غير علامات التنصيص | Low | اتقفل | #173 | `TestRenderEnvQuotesWhatTheBareFormWouldChange` و`FuzzRenderEnvRoundTrip` في `internal/installer`، و`TestParseEnvFileReadsWhatTheInstallerWrites` في `apps/runner/internal/Config/Owner_test.go` |
+| M91-1 | النسخ الاحتياطي: فشل بعد مسح القاعدة مابيتقالش عليه | Medium | اتقفل | #173 | `TestRestoreThatFailsAfterTheWipeSaysTheDatabaseIsEmpty` و`TestRestoreChecksTheDumpIsReadableBeforeItWipesAnything` في `apps/server/cmd/dhow-server/backup_hardening_test.go` |
+| M91-2 | النسخ الاحتياطي: نسخة من غير جزء القاعدة أو الإعدادات بتتقبل | Medium | اتقفل | #173 | `TestABackupWithoutADatabasePartIsRefusedEverywhere` في نفس الملف |
+| M91-3 | النسخ الاحتياطي: الاسترجاع بيكتب في مسار من الـ manifest | Medium | اتقفل (قايمة سماح بعد ما قايمة المنع طلعت ناقصة) | #173 | `TestAForgedConfigRootCannotAimTheRestoreAtASystemPath` و`TestInPlaceAcceptsOnlyTheConfigDirectoryAndTheRootsTheOperatorNames` و`TestInPlaceRefusesASymbolicLinkInAnAncestor` في نفس الملف |
+| M91-4 | النسخ الاحتياطي: كتابة الإعدادات مابتتفحصش قبل مسح القاعدة، والفشل بعدها برسالة عامة | Low | اتقفل | #173 | `TestPlanningStopsOnWhatCannotBeWrittenBeforeTheDatabaseIsTouched` و`TestAConfigWriteThatFailsAfterTheDatabaseIsRestoredIsReportedWithThePaths` |
+| M91-5 | النسخ الاحتياطي: خطأ `pg_restore` ممكن يشيل قيمة صف | Low | اتقفل | #173 | `TestToolErrorsNeverCarryRowData` |
+| M91-6 | النسخ الاحتياطي: رمز الخروج 92 («مفيش حاجة اتغيّرت») بعد ما القاعدة اترجّعت | Low | اتقفل | #173 | `TestABaseSwappedForALinkAfterPlanningIsNotFollowed` و`TestAnAllowedRootSwappedForALinkWhileTheDatabaseRestoresIsNotFollowed` (بيتأكدوا من الرمز 95) |
+| M91-7 | النسخ الاحتياطي: مجلد الشغل مابيتفحصش بعد ما يتعمل | Low (Medium لو المشغّل اختار مجلد حد تاني يكتب فيه) | اتقفل جزء (الفحص بعد الإنشاء)، والباقي في M9.8 | #173 | `TestAWorkDirectoryThatAppearsBetweenTheCheckAndItsUseIsCheckedAgain` و`TestARestoreWorkDirectoryMustBePrivate` |
+| M91-8 | النسخ الاحتياطي: الملف المؤقت وقت الكتابة باسم متوقَّع من غير `O_EXCL` | Low | اتقفل | #173 | `TestRestoreNeverWritesOverExistingConfigFilesWithoutForceAndConfirmation` (مفيش ملف مؤقت بيفضل) |
+| M91-9 | النسخ الاحتياطي: نافذة بين فحص مجلدات الوجهة والكتابة تحت `--in-place-root` | Low | اتقفل جزء (الفحص بيتعاد قبل الكتابة)، والمشي بـ `openat` في M9.8 | #173 | `TestAnAllowedRootSwappedForALinkWhileTheDatabaseRestoresIsNotFollowed` |
+| M91-10 | النسخ الاحتياطي: `backup create` مابيفحصش مجلد `--out` بقاعدة مجلد الشغل | Low | مفتوح، في M9.8 | — | — |
+| M97A-1 | الـ runners: إنشاء registration token من غير العامل الحالي، ومسموح بـ PAT | Medium | مفتوح، في M9.8 | — | — |
+| M97A-2 | العضوية: منح دور admin (دعوة أو تغيير دور أو binding) من غير العامل الحالي، ومسموح بـ PAT | Medium | مفتوح، في M9.8 | — | — |
+| M97A-3 | الدخول: ترتيب الأقفال في `Session.Throttle.go` معكوس بين `reserve` و`settleSuccess` (deadlock محتمل، مش متجرّب) | Low | مفتوح، في M9.8 | — | — |
+| M97A-4 | الدخول: `failLogin` بيكتب صف تدقيق لكل مؤسسة، فالتوقيت ممكن يفرّق حساب في مؤسسات كتير (مش متقاس) | Low | مفتوح، في M9.8 | — | — |
+| M97A-5 | المؤسسات: مع `DHOW_ORG_CREATION=any-user` مفيش حد لعدد المؤسسات لكل مستخدم | Low | مفتوح، في M9.8 | — | — |
+| M97A-6 | MFA: مفتاح القفل مشترك بين الدخول والـ step-up، فاللي معاه كلمة السر يقدر يقفل TOTP مؤقتًا | Info | يتكتب جنب F14 في نموذج الأمان | — | — |
+| M97B-1 | الصلاحيات: binding على مستوى المشروع بينزّل الدور، ومسارات المؤسسة (قايمة الـ jobs والموافقات والـ inbox) مابتشوفوش | Info | مش ممكن دلوقتي (مفيش طريقة تعمل binding بنطاق مشروع). يتكتب في ADR الميزة، زي M7R-2 | — | — |
+| M97B-2 | الاستعلامات: `UPDATE` بالـ `"Id"` بس في Jobs وPipelines وNotifications، ومحمية بقفل بنطاق المؤسسة قبلها | Info | دفاع في العمق، في M9.8: إضافة `"OrganizationId"` واختبار بيمنع الرجوع | — | — |
+| M97C-1 | دخول الـ runners: الحد بالعنوان بس وبيتحسب قبل التحقق، فـ job يقدر يقفل كل الـ runners اللي ورا نفس الـ NAT (الشكل العدائي لـ M94-1) | Medium | مفتوح، في M9.8 مع M94-1 | — | — |
+| M97C-2 | الـ runner: `DHOW_RUNNER_RUNSC_PATH` بيعلن `gvisor` ومفيش كود بيستخدمه، فـ job بـ `Isolation: gvisor` بيشتغل في crun عادي | Medium | مفتوح، في M9.8 | — | — |
+| M97C-3 | الـ runner: الصور المسحوبة مابتتمسحش ومالهاش حد حجم، فالقرص ممكن يتملى | Medium | مفتوح، في M9.8 | — | — |
+| M97C-4 | الاسترجاع: تسلسل `FencingTokens` بيرجع لورا بعد استرجاع نسخة قديمة، فالـ runners بترفض كل منحة | Low | مفتوح، في M9.8 (مع تمرين M9.3) | — | — |
+| M97C-5 | الـ runner: سحب صورة مثبّتة بالـ digest بيروح لأي host من غير فحص `netguard` | Low | مفتوح، في M9.8 | — | — |
+| M97D-1 | الـ pipelines: شرط `if:` بيتقيّم بمتغيّرات بيئة محمية قبل فحص الـ ref المسموح | Low | مفتوح، في M9.8 | — | — |
+| M97D-2 | البريد: اتصال SMTP بـ dialer عادي، والفحص على العنوان المكتوب بس (المدير بس) | Low | مفتوح، في M9.8 | — | — |
+| M97D-3 | تثبيت الصور: السيرفر بيكلّم أي registry عام بطلب من الـ pipeline، بمعدّل محدود | Info | مقبول، حد لعدد الـ hosts اختياري | — | — |
+| M97F-1 | النشر بـ Compose: اسم المشروع الافتراضي هو اسم الهدف، وهدفين بنفس الاسم في بيئتين على نفس الجهاز بيدوسوا على بعض | Medium | مفتوح، في M9.8 | — | — |
+| M97F-2 | النشر بـ Compose: قاعدة `com.docker.` بتتعدّى بـ label في صيغة القايمة فيه `${...}` | Low | مفتوح، في M9.8 | — | — |
+| M97F-3 | النشر بـ Compose: mount من نوع `image` بيعدّي من غير تثبيت ولا قايمة صور | Low | مفتوح، في M9.8 | — | — |
+| M97F-4 | النشر بـ Compose: `up` من غير `--remove-orphans`، فخدمة من إصدار فاشل بتفضل شغّالة بعد الرجوع | Low | مفتوح، في M9.8 | — | — |
+| M97F-5 | `internal/archive`: `Unpack` و`Pack` مافيهمش فحص `dotsOnlyLead` اللي في `Walk` (مفيش مستدعي لـ `Unpack` بره الاختبارات) | Info | دفاع في العمق، في M9.8 | — | — |
+| M97E-1 | الـ masking: base64 المقسوم على سطور (`base64` الافتراضي بيقسم على 76) مابيتغطّاش كله، وبادئة زي `user:` بتسيب كل السطور ظاهرة | Medium | مفتوح، في M9.8 | — | — |
+| M97E-2 | الـ masking: سر أكبر من 4 KiB (والسيرفر بيقبل لحد 32 KiB) مابيتغطّاش وهو base64 أو hex | Low | مفتوح، في M9.8 أو خطر مقبول برقم في §16.3 | — | — |
+| M97E-3 | Compose: `DHOW_SECRET_KEY` و`DHOW_DATABASE_URL` وكلمة سر SMTP في `environment:` بدل Docker secrets (المتغيّرات `_FILE` مدعومة) | Low | مفتوح، في M9.8 | — | — |
+| M97E-4 | فحص التسريب: مابيمسحش ردود مسارات الأسرار والمفاتيح والتوكنز، ومافيهوش صيغة base64 المقسوم | Low | مفتوح، في M9.8 (مع M9.3) | — | — |
+| M97E-5 | بواقي صغيرة: الـ sealer القديم لسه متبني، و`GitConnections.TokenSealed` من غير `Spec`، وأعمدة بتشارك نفس الـ label، و`ReadSecretFile` من غير فحص الرابط والمالك | Info | دفاع في العمق، في M9.8 | — | — |
+| M97E-6 | قايمة الأسرار بترجّع `SizeBytes` بالظبط (طول السر) | Info | يتوثّق أو يتقرّب لفئات | — | — |
+
+## المراجعات
+
+| المراجعة | التاريخ | النطاق | النتيجة |
+|---|---|---|---|
+| M7 (بند 2 في M9.6) | 2026-12-03 | الإشعارات، وبث الأحداث، و`/about` و`/system/doctor`، والمساعدة، والواجهة (CSP وTrusted Types)، والعزل بين المؤسسات في مسارات M7 | مفيش Critical ولا High ولا Medium. 3 Low |
+| M11.2 (نافذة البروتوكول) | 2026-12-03 | بوابة دخول الـ runner في السيرفر، وعميل الـ runner، وADR-0126 | مفيش تجاوز للدخول ولا تشغيل مكرر. 3 Low وواحد Info، واتصلّحوا قبل الدمج |
+| M9.5 (جرد الـ fuzz، مش مراجعة) | 2026-12-03 | 106 مدخل بيقبل بيانات من برّه، و35 target جديد، كل واحد 60 ثانية | Medium واحد اتقفل، واتنين Low اتقفلوا، وواحد Low مفتوح |
+| M9.1 (النسخ الاحتياطي، 3 مراجعات) | 2026-12-03 | `internal/backup` وأوامر `dhow-server backup`، وADR-0121. المراجع مستقل وبيقرا بس، وكل جولة إصلاح اتراجعت تاني | مفيش Critical ولا High. 3 Medium اتقفلوا (واحد منهم احتاج جولتين)، و7 Low: 4 اتقفلوا، واتنين اتقفل جزء منهم، وواحد مفتوح |
+| M9.7-A (الدخول والصلاحيات) | 2026-12-03 | الإعداد والدخول والـ throttle وMFA وOIDC والجلسات وCSRF و`Guard` و`policy.Can` وجدول المسارات والـ PATs والأعضاء والدعوات. من غير قاعدة، فمفيش E2E ولا قياس توقيت | اتراجعت. 2 Medium و3 Low وواحد Info |
+| M9.7-B (العزل بين المؤسسات في الـ API) | 2026-12-03 | الـ 22 module كلهم، من المسار للاستعلام، وحقول الـ body اللي بتشيل ids. من غير قاعدة | اتراجعت. مفيش Critical ولا High ولا Medium ولا Low. 2 Info |
+| M9.7-C (الـ sandbox وقناة الـ runner) | 2026-12-03 | سطر `podman create` والتحقق بعده، وseccomp، والـ checkout، والـ egress، والهوية والـ journal، وبوابة الـ runner والـ lease والـ blobs في السيرفر. قراءة وتتبّع، من غير Podman | اتراجعت. 3 Medium و2 Low |
+| M9.7-D (SSRF والـ webhooks والـ pipelines) | 2026-12-03 | `netguard`، وعناوين الإشعارات، وتثبيت الصور، والـ webhook الداخل، و`gitsource`، و`pipelinespec` وCEL. والأربع مداخل اللي جرد الـ fuzz أجّلهم | اتراجعت. 2 Low وواحد Info. المداخل الأربعة: 3 محتاجين fuzz target صغير (`Core/Oidc/Github.go` و`Core/Settings/Codec.go` و`apps/runner/internal/Identity`)، وواحد لأ |
+| M9.7-F (النشر بـ SSH وCompose) | 2026-12-03 | نقل SSH ومفاتيح الـ host، وبناء الأوامر البعيدة، ومحرك الإصدارات، و`internal/archive`، وسياسة Compose والفحص بعد الحل، وجانب السيرفر. واتجرّب `docker compose config` الحقيقي | اتراجعت. واحد Medium و3 Low وواحد Info. إصلاح M95-1 ثابت |
+| M9.7-E (الأسرار والمفاتيح) | 2026-12-03 | الـ envelope وسلسلة المفاتيح، وmodule الأسرار، والتوصيل للـ jobs، والـ masking وفحص الـ artifacts، ومسارات السجل والتدقيق والإشعارات، وملفات Compose وsystemd، وأدوات فحص التسريب. واتجرّب الـ masking على نسخة جانبية | اتراجعت. واحد Medium و3 Low و2 Info |
+| M9.7 (المجموع) | 2026-12-03 | ست مناطق بست مراجعين بسياق نضيف. النسخ الاحتياطي اتراجع 3 مرات في M9.1 | مفيش Critical ولا High. 7 Medium و13 Low و8 Info. كله قراءة وتتبّع من غير قاعدة ولا Podman، فاللي مكتوب عليه «مش متجرّب» لازم يتثبت باختبار وقت الإصلاح |
+| M9.4 (اختبارات الحمل، مش مراجعة) | 2026-12-03 | سبع سيناريوهات بحجم `small` على جهاز التطوير | مفيش خطأ صحة. 3 ملاحظات من الأرقام (M94-1 لـ M94-3) |
+
+## التفاصيل
+
+### M7R-1: بريد الإشعار بيوصل لعضو اتشال من المؤسسة
+- **المكان:** `apps/server/internal/Modules/Notifications/Notifications.Mail.go` (`Deliver`)، والاستعلام `GetNotificationUser` في `Queries/Notifications.sql`.
+- **المسار:** عضو بيتحدد كمستلم وبيتكتب له صف في الـ outbox. المؤسسة بتشيله قبل ما الـ worker يبعت. `Deliver` بيتأكد إن المستخدم موجود ومش متعطّل بس، ومابيتأكدش إنه لسه عضو في المؤسسة. و`onMemberGone` مابيلغيش صفوف الـ outbox المعلّقة.
+- **الأثر:** العضو اللي اتشال بيوصله بريد فيه اسم المشروع والبيئة والـ ref، لحد ما محاولات الإرسال الخمسة تخلص. مفيش أسرار ولا سجلات.
+- **التأكيد:** اتقرا المسار كله، واتأكد الاستعلام في الجلسة الرئيسية. ما اتعملش اختبار بيثبته.
+- **الإصلاح:** `Deliver` يتأكد من العضوية النشطة في مؤسسة الصف، أو `onMemberGone` يلغي الصفوف المعلّقة للمستخدم.
+- **الاختبار المطلوب:** عضو maintainer، ونشر فاشل بيتعمل له صف، والعضو بيتشال قبل ما الـ worker يشتغل: الـ mailer مايستلمش حاجة.
+- **اللي اتعمل (#173):** `Deliver` بيسأل استعلام جديد `NotificationMemberActive` (بـ `UserId` و`OrganizationId` مع بعض) قبل الإرسال. لو العضو اتشال، الصف بيتقفل بـ `CodeNoRecipient` نهائي ومابيتعادش. الصفوف المعلّقة مابتتلغيش في `onMemberGone`، لأن الفحص وقت الإرسال كفاية وأبسط.
+
+### M7R-2: الـ inbox بيفلتر بعضوية المؤسسة بس
+- **المكان:** `Notifications.Inbox.go` (`ListNotificationInbox`).
+- **الوضع:** كل عضو في المؤسسة بيقرا كل مشاريعها دلوقتي (`ProjectRead` للـ viewer كمان)، فمفيش تسريب.
+- **إمتى يبقى ثغرة:** لو اتضافت صلاحية قراءة على مستوى المشروع. ساعتها الفلتر لازم يتضاف وقت العرض.
+- **التأكيد:** المراجع ما تتبّعش المسار للآخر.
+- **المطلوب:** سطر في أي ADR بيضيف تقييد قراءة على المشروع بيشاور على البند ده.
+
+### M7R-3: تنزيل السجل الجاري بيكمّل بعد شيل العضو
+- **المكان:** `Jobs.LogRaw.go` (`RawLog.Serve`).
+- **الوضع:** التنزيل ليه مهلة 30 دقيقة (`LogDownloadMaxDuration`) من غير إعادة فحص للصلاحية وهو شغّال. الجلسة بتتفحص عند فتح الطلب بس.
+- **الحالة:** موثّق في `docs/security-model.md` §15.2 كخطر مقبول. المراجع ما قدرش يثبت تجاوز أكبر من الموثّق.
+
+### M112-1 لـ M112-4: نافذة بروتوكول الـ runner
+- **M112-1:** الـ headers `Dhow-Protocol-*` في الرد مش موثّقة، فـ proxy بيفك الـ TLS يقدر يثبّت runner على النسخة السابقة. النهارده النافذة فيها رقم واحد (1) فمفيش حاجة مكشوفة. **القاعدة الملزمة في ADR-0126:** أي رفع بروتوكول بيصلّح ثغرة بيرفع `ProtocolMin` في الـ runner وبيشيل النسخة المصابة من نافذة السيرفر في نفس الإصدار. واتضاف اختبار: رفض مزوّر بـ `Selected=N-1` قدام runner حدّه الأدنى N بيرجّع `ProtocolError` ومابيبعتش N-1.
+- **M112-2:** الـ runner بعد النزول بيرجع يجرّب أعلى نسخة بعد `ProtocolRetryAfter` (10 دقايق)، وبيكتب WARN عند النزول. والسيرفر بيكتب INFO لما يقبل بروتوكول أقدم من الحالي.
+- **M112-3:** اتضافت حالات الـ headers المكررة والقيم الغلط ومسار الـ blob. والسيرفر بقى بيرفض الطلب اللي فيه أكتر من header `Dhow-Protocol`.
+- **M112-4:** أي طلب من غير دخول بيعرف الحد الأدنى والحالي. أرقام ثابتة، ومقبول.
+- **ما اتراجعش:** الـ handlers اللي ورا البوابة، وتثبيت مفتاح السيرفر والـ TLS، والسلوك تحت الحمل.
+
+### M94-1 لـ M94-3: ملاحظات اختبارات الحمل
+- **M94-1:** `Runners.Throttle.go` بيحسب المحاولة فشل قبل ما تتأكد (`reserve`) وبيرجّعها لو نجحت (`refund`). فلو أكتر من `RunnerAuthFreeAttempts` (20) runner من نفس العنوان بيدخلوا في نفس اللحظة، الزيادة بتترفض بـ `INVALID_RUNNER_CREDENTIALS` مع إن بياناتها سليمة. القياس: 30 runner اترفض منهم 6 طلبات، و200 runner اترفض 441 طلب وكلهم دخلوا بعد إعادة المحاولة في 6.4 ثانية. **الأثر:** مزرعة runners ورا NAT واحد بتتأخر عند إعادة التشغيل، ورسالة الخطأ بتضلّل. مفيش تجاوز. **الإصلاح المقترح:** عدّ المحاولات الجارية لوحدها بحد أعلى، أو كود مختلف للرفض بسبب الحد. يتعاد بـ `make load LOAD_ARGS="-scale small -scenarios runners -runners 200"`.
+- **M94-2:** runner واحد عمل 9,063 طلب `Lease` في 5 ثواني واترفض منهم 9,054 بـ `RESOURCE_EXHAUSTED`. الحد موجود وأشد من 50 في الثانية المكتوبة في ADR-0042. محتاج قراءة للكود عشان الرقم المكتوب والمنفّذ يتطابقوا.
+- **M94-3:** قدام receiver بيرد 500، قاطع الدايرة بيقف بعد 10 أو 11 طلب، و490 من 500 إشعار بيتحوّلوا `dead`. مفيش صف ضايع. السلوك مقصود (القناة بتتعطّل)، بس أثره على انقطاع قصير عند المستلم يتكتب في وثائق الإشعارات.
+
+### M95-1 لـ M95-4: اللي طلّعه الـ fuzz
+- **M95-1:** `resolved.Check` (الفحص التاني بعد ما Compose يحل الملف على الهدف، ADR-0096) كان بيفحص قايمة أقصر من سياسة المصدر: مافيهاش `userns_mode` و`cgroup` و`cgroup_parent` و`runtime` و`sysctls` و`group_add` و`extra_hosts` و`logging` والـ hooks، ولا `secrets` و`configs` اللي بتقرا ملف من الجهاز. الفحص ده موجود عشان يمسك الحالات اللي الـ parser بتاعنا وCompose بيختلفوا فيها، فأي اختلاف كان هيعدّي بالمفاتيح دي. **الإصلاح:** الفحص بقى يشغّل نفس قواعد المصدر (`policy.UnsafeRule`) على كل service، فالقايمتين مابقوش يفترقوا، و`secrets` و`configs` لازم يبقوا ملف جوه مجلد الإصدار (حتى مع اختيار المدير). واتجرّب على `docker compose` حقيقي: الملفات المقبولة لسه بتعدّي.
+- **M95-2 وM95-3:** `169.254.169.254\x00` كان بيعدّي من فحص عناوين الـ metadata في host البريد (Go بيرفضه وقت الاتصال، والمدير بس هو اللي بيكتبه)، و`https://:443` كان بيتقبل كعنوان سيرفر عند الـ runner. الاتنين اتصلّحوا باختبار.
+- **M95-4:** قيمة فيها علامات تنصيص في `runner.env` كانت بتتغيّر مع أول إعادة كتابة. **الإصلاح:** الملف بيقراه systemd (`EnvironmentFile=`) وCompose، مش داو بس، فالقاعدة بقت على قراءة systemd: القيمة بتتكتب زي ما هي لو مافيهاش علامة تنصيص ولا `\` ولا مسافة في الأول أو الآخر (فالملفات الموجودة مابتتغيّرش)، وغير كده بتتكتب بين علامتين مفردتين، أو بين علامتين مزدوجتين مع escape لو فيها علامة مفردة. و`Unquote` بقى يفك الـ escape جوه العلامتين المزدوجتين، والـ runner بيقرا بنفس الدالة. الباقي: قيمة فيها علامة مفردة و`$` مع بعض في `.env` بتاع Compose ممكن Compose يفسّر الـ `$` (حالة نادرة، وقيم المثبّت مافيهاش الاتنين).
+- **مقبول:** جسم البريد اللي فيه `\r\n` بياخد سطر فاضي زيادة، و`https://host:99999` بيتقبل وبيفشل وقت الاتصال.
+
+### M91-1 لـ M91-10: مراجعات النسخ الاحتياطي
+- **الجولة 1 (F1 لـ F11):** 3 Medium. (F1) لو `pg_restore` فشل بعد المسح، الرسالة ماكانتش بتقول إن القاعدة فاضية. (F2) نسخة من غير `database.pgdump` كانت بتعدّي `verify`. (F3) `restore` كان بيكتب ملفات الإعدادات في أي مسار مكتوب في الـ manifest. الـ 3 اتصلّحوا، ومعاهم 5 Low و3 Info (مفاتيح بصيغ مش دقيقة، وقطع chunk كامل، وكلمة السر في الـ argv، ومجلد التجهيز جنب الملف).
+- **الجولة 2 (N1 لـ N6):** إصلاح F3 كان قايمة منع وطلعت ناقصة (`/root/.bashrc`، و`/home/<user>/.ssh`، و`/var/run`). اتبدّلت بقايمة سماح: `/etc/dhow` و`--in-place-root`. واتصلّح: الفحص قبل المسح (N2)، وإعادة فحص المجلد قبل `OpenRoot` (N3)، ونص `pg_restore` (N5)، وملف binary بـ 52 MB اتعمله commit بالغلط (N6، ومادخلش الـ branch).
+- **الجولة 3:** قايمة السماح سليمة (`/etc/dhow2` و`/etc/dhow/../x` و`/` و`/etc` بيترفضوا). 4 Low جداد (M91-6 لـ M91-9) اتصلّحوا في الجلسة الرئيسية، و`--in-place-root` بقى لازم مسار مطلق.
+- **اللي فاضل في M9.8:** `os.Root` على مجلد التجهيز (M91-7)، والمشي بـ `openat(O_NOFOLLOW)` على مجلدات الوجهة (M91-9)، وفحص مجلد `--out` في `create` (M91-10). الافتراضيات (`/etc/dhow` و`/var/lib/dhow-update/backups`) سليمة في التلاتة.
+- **ملاحظة لـ M9.2:** الملفات المسترجعة ملك اللي شغّل الأمر. في Compose ملف سلسلة المفاتيح لازم يبقى ملك مستخدم الحاوية، فتمرين الاسترجاع (M9.3) لازم يشغّل `doctor` بعد الاسترجاع ويتأكد من أمر الـ `chown`، أو `restore` يحافظ على الـ uid والـ gid لما يشتغل كـ root.
+- **مقبول ومكتوب في ADR-0121:** صاحب مفتاح النسخ يقدر يشغّل SQL بصلاحيات مستخدم القاعدة، و`--in-place-root` بيقبل أي مجلد بعمق 2، وسطور `pg_dump` بتتطبع بحد 300 حرف.
+
+### M97A لـ M97F: المراجعة الداخلية المستقلة (M9.7)
+- **الطريقة:** مراجع لكل منطقة بسياق نضيف وقراءة بس، ماشي على قوايم §12.4 و§13.4 و§14.4 و§15.4 و`docs/security/auth-review-checklist.md`. التقارير الكاملة في سجل الجلسة، والملخّص في الجدول فوق.
+- **الـ 7 Medium، وكلهم بيتصلّحوا في M9.8 (قاعدة الخطورة: Medium يتصلّح أو يتقبل بـ ADR):**
+  - **M97A-1:** `Runners.Tokens.go` (`CreateRegistrationToken`) مافيهوش `ConfirmFactor`، والمسار عليه `AllowTokens`. جلسة مسروقة أو PAT بـ `runner.manage` يعمل token ويسجّل runner مزيّف ياخد أسرار الـ jobs اللي بتطابق الـ labels بتاعته. اتأكد في الكود. الإصلاح: العامل الحالي وجلسة متصفح بس، وتحديث `docs/runner/register.md` (فيه مثال `curl`).
+  - **M97A-2:** منح admin بدعوة أو تغيير دور أو binding مابيطلبش العامل الحالي ومسموح بـ PAT (العامل مطلوب للـ owner بس). الحساب الجديد بيفضل بعد إلغاء الـ PAT. الإصلاح: العامل الحالي وجلسة متصفح لأي منح admin أو أعلى.
+  - **M97C-1:** نفس جذر M94-1، بس بقصد: job يقدر يوصل للسيرفر يبعت 20 طلب `Authenticate` بايظ ويقفل كل الـ runners اللي ورا نفس العنوان لحد 15 دقيقة. الإصلاح: التحقق من MAC التحدي الأول، وحساب الفشل بـ (runner، عنوان). محتاج ADR بيعدّل ADR-0042.
+  - **M97C-2:** `driverIsolation` بيعلن `gvisor` لو `DHOW_RUNNER_RUNSC_PATH` متحدد، ومفيش `--runtime` في `createArgs`. اتأكد في الكود. الإصلاح: مايتعلنش، والـ driver يرفض `ISOLATION_GVISOR` لحد ما يتبني.
+  - **M97C-3:** مفيش مسح للصور ولا حد حجم. محتاج تصميم (عمر وحجم كلي).
+  - **M97F-1:** اسم مشروع Compose الافتراضي هو اسم الهدف، والاسم فريد جوه البيئة بس. هدفين `web` في staging وproduction على نفس الجهاز بيبقوا نفس المشروع. الإصلاح: رفض هدف Compose تاني بنفس (المؤسسة، الجهاز، الـ port، اسم المشروع). محتاج migration من نوع expand وADR.
+  - **M97E-1:** `wrapped()` في `Masking/Variants.go` بيطابق السطور عند shift 0 بس. اتأكد بتجربة جانبية. الوثيقة بتقول «كل shift»، فده كمان خطأ في الوثيقة.
+- **مداخل جرد الـ fuzz الأربعة (من M9.5):** `Core/Oidc/Github.go` و`Core/Settings/Codec.go` و`apps/runner/internal/Identity` ياخدوا fuzz target صغير، و`Notifications.Config.go` لأ (القيم بتتفحص تاني وقت الإرسال).
+- **اللي طلع سليم:** العزل بين المؤسسات في كل الـ modules، وترتيب `Guard`، وسطر `podman create` والتحقق بعده، وseccomp، والـ checkout، و`netguard` (العناوين بكل صيغها وDNS rebinding)، والـ webhook الداخل، وCEL، ومفاتيح الـ host في SSH، وبناء الأوامر البعيدة، والـ envelope وربط القيمة بصفها، وإصلاح M95-1.
+
+## اللي المراجعة ما غطّتهوش
+
+بيتغطّى في M9.7:
+- تشغيل E2E على PostgreSQL حقيقي.
+- تفاصيل `installer.ServerChecks` (للمالك بس).
+- رسائل `Fix` و`DocsPath` (M7.7).
+- محتوى `gen:help` الحالي.
+- سلوك الـ proxy مع HTTP/2.
+- التزامن في `Core/Outbox/Worker.go`.
+
+## اللي اتأكد إنه سليم (M7)
+
+- **الـ webhooks الخارجة:** رفض userinfo والعناوين الرقمية وغير الـ ASCII، وحل الـ DNS وفحص كل العناوين والاتصال بنفس الـ IP، وإعادة الفحص عند الاتصال (DNS rebinding)، ورفض الـ redirects، وhttps بس، وحجب عناوين metadata والخاصة.
+- **القنوات:** Slack وDiscord وTelegram بقايمة سماح للـ host والمسار، والأسرار مختومة وبتظهر مرة واحدة، والـ logs متنضّفة.
+- **التوقيع:** HMAC-SHA256 على الوقت والمحتوى، وبيتجدد مع كل محاولة.
+- **العزل:** كل استعلامات الإشعارات مقيّدة بالمؤسسة والمشروع، وقناة من نطاق تاني بترجع 404.
+- **بث الأحداث:** فحص الصلاحية مع كل إرسال، وشيل العضو بيقفل البث خلال ثانية، والحدود لكل مستخدم ولكل مؤسسة شغّالة.
+- **`/system/doctor`:** المستخدم العادي بيشوف النسخة والصحة بس، وتفاصيل الجهاز للمالك.
+- **المساعدة:** HTML الخام والروابط الخارجية مرفوضين وقت التوليد ووقت العرض.
+- **الواجهة:** الـ CSP صارم، ومفيش `innerHTML` ولا `eval`، وبوابات `Panels.ts` للعرض بس والسيرفر هو الحكم.

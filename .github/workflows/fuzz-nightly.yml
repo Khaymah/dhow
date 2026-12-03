@@ -10,7 +10,7 @@ on:
         required: false
         default: 30m
         type: choice
-        options: [30m, 10m, 1m]
+        options: [30m, 60m, 10m, 1m]
 
 permissions:
   contents: read
@@ -37,7 +37,7 @@ jobs:
     needs: targets
     name: Fuzz ${{ matrix.target }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: ${{ inputs.fuzztime == '60m' && 80 || 50 }}
     strategy:
       fail-fast: false
       matrix:

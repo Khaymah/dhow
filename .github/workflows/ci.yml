@@ -20,6 +20,7 @@ jobs:
       code: ${{ steps.scope.outputs.code }}
       web: ${{ steps.scope.outputs.web }}
       proxy: ${{ steps.scope.outputs.proxy }}
+      upgrade: ${{ steps.scope.outputs.upgrade }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -345,3 +346,24 @@ jobs:
           severity-cutoff: high
           only-fixed: true
           output-format: table
+
+  upgrade:
+    needs: changes
+    if: needs.changes.outputs.upgrade == 'true'
+    name: Upgrade (the previous version to this one, back, and from a restored dump)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: ShellCheck the upgrade test
+        run: shellcheck -x deploy/upgrade-test/*.sh
+      - name: Upgrade a seeded database and check it on PostgreSQL 18
+        run: make upgrade-test
+      - name: Check that a dropped column, a hidden seed and a raised floor are caught
+        run: make upgrade-test-negative

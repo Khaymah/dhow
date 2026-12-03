@@ -58,7 +58,7 @@ func Check(out []byte, e Expect) error {
 			return err
 		}
 	}
-	return checkTop(model)
+	return checkTop(model, e)
 }
 
 func checkService(name string, svc map[string]any, e Expect) error {
@@ -115,6 +115,9 @@ func checkSecurity(name string, svc map[string]any) error {
 	if mode, _ := svc["network_mode"].(string); mode != "" && mode != "none" {
 		return bad("service " + name + " has a network mode")
 	}
+	if rule := policy.UnsafeRule(svc); rule != "" {
+		return bad("service " + name + " breaks the rule " + rule)
+	}
 	return nil
 }
 
@@ -157,7 +160,7 @@ func checkBind(name string, m map[string]any, e Expect) error {
 	return nil
 }
 
-func checkTop(model map[string]any) error {
+func checkTop(model map[string]any, e Expect) error {
 	volumes, _ := model["volumes"].(map[string]any)
 	for name, raw := range volumes {
 		v, _ := raw.(map[string]any)
@@ -174,6 +177,31 @@ func checkTop(model map[string]any) error {
 		if nonEmpty(n["external"]) {
 			return bad("network " + name + " is external")
 		}
+	}
+	for _, kind := range []string{"secrets", "configs"} {
+		items, _ := model[kind].(map[string]any)
+		for name, raw := range items {
+			if err := checkFileSource(kind+"."+name, raw, e); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func checkFileSource(where string, raw any, e Expect) error {
+	item, ok := raw.(map[string]any)
+	if !ok {
+		return bad(where + " is not a mapping")
+	}
+	for key := range item {
+		if key != "file" && key != "name" && !strings.HasPrefix(key, "x-") {
+			return bad(where + " has a source that is not a file of the release")
+		}
+	}
+	file, _ := item["file"].(string)
+	if !path.IsAbs(file) || !strings.HasPrefix(path.Clean(file), path.Clean(e.ReleaseDir)+"/") {
+		return bad(where + " reads a file outside the release")
 	}
 	return nil
 }

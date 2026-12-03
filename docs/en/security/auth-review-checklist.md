@@ -2,9 +2,9 @@
 
 # Authentication review checklist (M2)
 
-Status: **internal review done, external review pending (M9)** · Date: 2026-10-28 · Scope: milestone M2 (identity and tenancy)
+Status: **the internal review of M2 is done, and the internal independent review follows it (M9.7). There is no external audit and no external penetration test (ADR-0120)** · Last updated: 2026-12-03 (first dated 2026-10-28) · Scope: milestone M2 (identity and tenancy), and what was added after the first version: the second step and the session limits (ADR-0054), account events in notifications (ADR-0114), and the `/system/doctor` endpoint (ADR-0112)
 
-This page is the starting point for the external review of the authentication and authorization paths, which moved to M9 together with the penetration test. It lists every route in scope, the threats we considered, the control for each threat, where the control lives, and the test that proves it. It ends with the findings of the internal review and the items we know are open. Design decisions behind the controls are in ADR-0033, ADR-0035, ADR-0037, ADR-0038, ADR-0039 and ADR-0040 (in `Plan/ADR/`, in Arabic); the public description is the [security model](../security-model.md).
+This page is the starting point for the internal independent review of the authentication and authorization paths (M9.7), and for any party or client who wants to test Dhow later (see [Review scope and rules of engagement](pentest-scope.md)). It lists every route in scope, the threats we considered, the control for each threat, where the control lives, and the test that proves it. It ends with the findings of the internal review and the items we know are open. Design decisions behind the controls are in ADR-0033, ADR-0035, ADR-0037, ADR-0038, ADR-0039 and ADR-0040 (in `Plan/ADR/`, in Arabic); the public description is the [security model](../security-model.md).
 
 Paths below are relative to `apps/server/internal/` unless they start with another top-level folder.
 
@@ -13,7 +13,8 @@ Paths below are relative to `apps/server/internal/` unless they start with anoth
 - A fresh read of every M2 path (setup, password, second factor, sessions, organizations, invitations, OIDC, API tokens, audit) against the [security model](../security-model.md) and OWASP ASVS 4.0.3 level 2, after the M2.5 hardening was in place.
 - An independent review of the branch followed and found no blocker; its findings are F16 to F24 below, all addressed in M2.5.
 - Every Critical or High finding is fixed in M2.5. Every Medium finding is fixed or recorded with its reason. M2 is done when every authorization test is green and no Critical or High finding is open.
-- Automated evidence: `make check` (lint, `go test -race` against PostgreSQL 18, govulncheck, hook tests), `make fuzz FUZZTIME=60s` (13 targets), `make timing` (statistical timing tests), and `deploy/smoke.sh` against the container image.
+- Automated evidence: `make check` (lint, `go test -race` against PostgreSQL 18, govulncheck, hook tests), `make fuzz FUZZTIME=60s` (every target in `FUZZ_TARGETS`), `make timing` (statistical timing tests), and `deploy/smoke.sh` against the container image.
+- Update of 2026-12-03: we read again what was added after the first version against the code and ADR-0054, ADR-0108, ADR-0112 and ADR-0114. Credential alerts moved from memory to the delivery queue (the outbox). Account events reached the notification inbox and the organization channels. And the `/system/doctor` endpoint now shows the server checks to the instance owner. The changes are in sections 2, 3, 5 and 6.
 
 ## 2. Routes in scope
 
@@ -35,6 +36,9 @@ All routes are under `/api/v1`. Per-network limits count only requests that pass
 | `/organizations/{id}/**` | members, by role | session and CSRF, or a personal API token on routes that allow it | invitations per member and per organization each hour |
 | `PUT /organizations/{id}/second-factor-rule` | Owner with a second factor | session, CSRF and the current factor; never a token | none |
 | `/organizations/{id}/audit-events`, `.../verify` | `audit.read` | session or token | none |
+| `GET /me/notifications`, `GET /me/notifications/unread-count`, `POST /me/notifications/read-all`, `POST /me/notifications/{notificationId}/read` | signed-in user | session, and CSRF for writes; does not work with an API token | 60 writes a minute per user |
+| `GET /system/doctor` | signed-in user | session. The `Checks` field only for whoever holds `instance.settings.manage`; the endpoint does not work with an API token | the check result is cached for two seconds |
+| `GET /organizations/{id}/events` | members, by role | session only, and permission is read again at every send | 5 connections per user, and a tenth of `DHOW_SSE_MAX_STREAMS` per organization (10 at least); above that `429` |
 
 ## 3. Threats, controls and proof
 
@@ -73,7 +77,7 @@ All routes are under `/api/v1`. Per-network limits count only requests that pass
 |---|---|---|---|
 | Cookie theft by script or sub-domain | `__Host-` cookies, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/` | `Core/Auth/Cookie.go` | `Modules/Session/Test/E2E/Secrets_test.go`, smoke |
 | Session fixation | A new 256-bit id at every sign-in; the old one is revoked | `Session.Login.go` (`openSession`) | `Modules/Session/Test/Integration/Lifecycle_test.go` |
-| Stale sessions | 12 h idle (4 h for anyone who is an Owner or Admin anywhere, from the current role on every request) and 7 days absolute; revocation on sign-out, password, factor and role change | `Modules/Session/Session.Service.go`, `Session.Policy.go` | `Lifecycle_test.go`, `SessionPolicy_test.go`, `Flow_test.go` (`TestRevokeSessions`) |
+| Stale sessions | 12 h idle (4 h for anyone who is an Owner or Admin anywhere, and for the instance owner too, from the current role on every request) and 7 days absolute; revocation on sign-out, password, factor and role change | `Modules/Session/Session.Service.go`, `Session.Policy.go` | `Lifecycle_test.go`, `SessionPolicy_test.go`, `Flow_test.go` (`TestRevokeSessions`) |
 | CSRF | Origin on every unsafe request, plus an HMAC token bound to the session | `Core/Auth/Guard.go`, `Core/Auth/CSRF.go` | `Modules/Session/Test/E2E/Csrf_test.go`, `Core/Auth/CSRF_test.go` |
 | Token or cookie in a URL or a log | Tokens travel in bodies, cookies or the URL fragment; the access log drops the query; log keys are redacted | `Core/Middleware/AccessLog.go`, `internal/logging` | `Secrets_test.go`, `Core/Middleware/Middleware_test.go` |
 | Malformed or alternative token spellings | Exact encoded length, strict base64url, then SHA-256 or HMAC; the same for runner tokens | `Core/Auth/Token.go`, `Core/Auth/ApiToken.go`, `Core/RunnerAuth/Tokens.go` | `Core/Auth/Token_test.go`, `Core/RunnerAuth/RunnerAuth_test.go`, `FuzzHashSessionToken`, `FuzzAPITokenHash` |
@@ -108,9 +112,27 @@ All routes are under `/api/v1`. Per-network limits count only requests that pass
 | Losing the last owner in a race | Row lock on the organization for every membership change | `Orgs.Service.go` | `Modules/Identity/Test/Integration/Owners_test.go`, `Locks_test.go` |
 | Admin MFA reset as a takeover path | Strictly higher rank in every organization of the member, current factor, high-severity audit | `Members.Service.go` | `Modules/Identity/Test/E2E/MfaRank_test.go`, `MfaReset_test.go` |
 | Admins without a second factor | `RequireSecondFactor` per organization, 7-day grace, then `403 SECOND_FACTOR_REQUIRED` on sensitive actions for sessions and tokens | `Core/Policy/SecondFactor.go`, `Modules/Identity/Identity.SecondFactor.go` | `App/RouteTable_secondfactor_test.go`, `Modules/Identity/Test/E2E/SecondFactor_test.go`, `Core/Policy/SecondFactor_test.go` |
-| A credential change the user does not notice | An email in the user's language after each of 10 credential events, in the background, with no secret; the audit in every case | `Modules/Alerts` | `Modules/Alerts/Test/E2E/Alerts_test.go`, `Modules/Alerts/Test/Unit/Message_test.go` |
+| A credential change the user does not notice | An email in the user's language after each of 10 credential events, with no secret. The message goes into the outbox table and a background worker sends it with retries. One user has at most 32 pending alerts, and the newest are kept. The audit in every case | `Modules/Alerts`, `Core/Outbox/Worker.go` | `Modules/Alerts/Test/E2E/Alerts_test.go`, `Delivery_test.go` (`TestPendingCredentialAlertsOfOneUserKeepTheNewestAndNeverDropTheLatest`), `Modules/Alerts/Test/Unit/Message_test.go` |
 | Invitation link leaks or replays | Token in the fragment, SHA-256 stored, single use, 7 days, one answer for every invalid state | `Modules/Identity/Invites.Accept.go` | `Modules/Identity/Test/E2E/Invitations_test.go`, `App/Timing/Timing_test.go` |
 | The server as a spam relay | Per member and per organization invitations each hour, 5 sends per invitation | `Modules/Identity/Invites.Service.go` | `Modules/Identity/Test/E2E/InviteLimits_test.go` |
+
+### Account events and notifications
+
+| Threat | Control | Code | Proof |
+|---|---|---|---|
+| A sign-in from a new device that the account owner does not notice | On the first sign-in from a browser we have not seen, once a known device exists, the user gets an email (when SMTP is configured) and an inbox notification. One user has at most 8 pending mails of this kind | `Modules/Notifications/Notifications.Account.go` | `Modules/Notifications/Test/E2E/Account_test.go`, `Hardening_test.go` (`TestNewDeviceMailOfOneUserStopsAtItsCap`) |
+| A second-factor, member or role change the organization does not notice | The four events (new-device sign-in, second-factor change, member removal, role change) reach the in-app channels of the organization. They are not in the default rule | `Notifications.Account.go`, `Notifications.Payload.go` | `Account_test.go` (`TestTheAccountEventsAreNotInTheDefaultRule`) |
+| An address or secret in an account notification | The payload carries the kind of change and the security page link, and for a new sign-in the browser name and the approximate network. No email, token or secret | `Notifications.Payload.go` | `Account_test.go`, `Inbox_test.go` (`TestAccountEventsLandInTheInboxOfTheMemberWithoutAnyAddressOrToken`) |
+| A lost notification or a flooded inbox | The notification is written in the transaction of the event, so it rolls back with it. An account keeps at most 50 notifications and an organization or project 200; a flood of deploy notifications never evicts an account notification | `Notifications.Account.go` | `Account_test.go` (`TestAFailedRunnerRevokeLeavesTheRunnerActiveBecauseTheAuditIsInTheSameTransaction`), `InboxLimits_test.go` |
+| Reading someone else's notifications | Reading, counting and marking stay with the owner of the notification. A member who left an organization does not see its notifications, and does not see the old ones again if added back | `Modules/Notifications` | `Inbox_test.go` (`TestReadingMarkingAndCountingTheInboxStaysWithTheOwnerOfTheNotification`, `TestAMemberWhoLeftTheOrganizationNoLongerSeesItsNotifications`), `InboxLimits_test.go` |
+
+### Server checks (`/system/doctor`)
+
+| Threat | Control | Code | Proof |
+|---|---|---|---|
+| Infrastructure details shown to a non-operator | Every signed-in user sees the version and the health only. The `Checks` field is for whoever holds `instance.settings.manage`. The endpoint does not work with an API token (ADR-0112) | `Modules/System/System.Routes.go`, `System.Doctor.go` | `Modules/System/Test/Unit/Doctor_test.go` (`TestDoctorGivesTheOwnerEveryCheck`, `TestDoctorGivesAMemberTheVersionAndTheHealthOnly`) |
+| A path or error text leaking from a failed check | The reply carries the check code and the fix command only, never a path or a detail | `System.Doctor.go` | `Doctor_test.go` (`TestDoctorNeverReturnsADetailOrAPath`), `DoctorLeak_test.go` |
+| Flooding the checks | The check result is cached for two seconds, so quick calls run the checks once | `System.Doctor.go` (`DoctorCacheTTL`) | `DoctorLeak_test.go` (`TestDoctorRunsTheChecksOnceForQuickCalls`) |
 
 ### Audit, limits and retention
 
@@ -161,7 +183,7 @@ All routes are under `/api/v1`. Per-network limits count only requests that pass
 | F9 | Medium | The CSP has no `require-trusted-types-for 'script'`, although the security model listed Trusted Types. | Fixed in M7.10 ([ADR-0115](../../../Plan/ADR/0115-trusted-types-enforced.md)). The CSP now carries `require-trusted-types-for 'script'; trusted-types 'none'` in every mode, after the browser tests passed over every screen with no violation. |
 | F10 | Medium | Sessions last up to 14 days (12 hours idle); ASVS 3.3.2 asks for re-authentication after 12 hours. | Fixed in M2.6 (ADR-0054): 7 days absolute, also for sessions opened before, and 4 hours idle for anyone who is an Owner or Admin in any organization, from the current role. `SessionPolicy_test.go` |
 | F11 | Medium | Owners and admins are not required to use a second factor (ASVS 4.3.1). | Fixed in M2.6 (ADR-0054): the `RequireSecondFactor` organization setting with a 7-day grace period, then `403 SECOND_FACTOR_REQUIRED` on sensitive actions. `RouteTable_secondfactor_test.go`, `Modules/Identity/Test/E2E/SecondFactor_test.go` |
-| F12 | Medium | No email to the user after a password, factor or token change (ASVS 2.2.3). | Fixed in M2.6 (ADR-0054): `Modules/Alerts` emails the user after each of 10 credential events when SMTP is configured, in the background and without any secret. `Modules/Alerts/Test` |
+| F12 | Medium | No email to the user after a password, factor or token change (ASVS 2.2.3). | Fixed in M2.6 (ADR-0054): `Modules/Alerts` emails the user after each of 10 credential events when SMTP is configured, without any secret. After M7 the send goes through the outbox with retries. `Modules/Alerts/Test` |
 | F13 | Low | No recovery for a forgotten password. | Accepted for M2: an admin resets the second factor, and passwordless passkeys and linked identities still sign in. A recovery flow is a product decision. |
 | F14 | Low | An attacker who knows an email can keep that account's password sign-in locked (ADR-0035). | Accepted: the lock is short and doubling, and passkey and provider sign-in are not counted against the account. |
 | F15 | Info | API token guessing has no per-address limit. | Accepted: 256-bit tokens; each attempt costs one indexed lookup. |
@@ -176,14 +198,16 @@ All routes are under `/api/v1`. Per-network limits count only requests that pass
 | F24 | Info | Independent review: nothing stopped a new public write route from shipping without a limit. | Fixed: `TestEveryPublicWriteIsRateLimitedOrAnExplicitException` |
 | F25 | Medium | M2.6 review: the audit record and the credential alert ran on the request context after the commit, so a client that dropped the connection at that moment kept the change without either. | Fixed: both handlers detach from the request. `TestAnEventIsRecordedEvenWhenTheRequestIsGone`, `TestTheAlertIsSentEvenWhenTheRequestIsGone` |
 | F26 | Low | M2.6 review: widening the second-factor rule from admins to everyone restarted the grace period of admins who were already overdue. | Fixed: a separate start for Owners and Admins. `TestWideningGivesOnlyNewlyCoveredRolesANewGracePeriodAndNarrowingKeepsIt` |
-| F27 | Low | M2.6 review: every alert opened its own goroutine and SMTP connection with no cap. | Fixed: at most 32 pending sends; the rest are dropped with a warning. `TestPendingAlertsAreCapped` |
+| F27 | Low | M2.6 review: every alert opened its own goroutine and SMTP connection with no cap. | Fixed: at most 32 pending alerts per user. After alerts moved to the outbox, the newest are kept and the latest alert is never dropped. `TestPendingCredentialAlertsOfOneUserKeepTheNewestAndNeverDropTheLatest` |
 | F28 | Low | M2.6 review: the MFA-reset alert showed the admin's network and browser to the member. | Fixed: a separate text without them. `TestTheMfaResetAlertLeavesOutTheAdminsNetworkAndBrowser` |
 | F29 | Info | M2.6 review: an alert could start while shutdown waited for the pending ones, and the session list showed sessions past the 4-hour idle window. | Fixed: the alert service closes before it waits, and the list uses the current idle window. `TestNoAlertStartsAfterShutdown`, `TestTheSessionListLeavesOutSessionsPastTheCurrentIdleWindow` |
 | F30 | Info | M2.6 review: a mail server's error reply, which may name the address, reaches the server log; `token.manage` and `job.cancel` are not blocked after the grace period. | Accepted (ADR-0054): the log is the operator's, as for invitations; revoking tokens and cancelling jobs only reduce access. |
 
 No Critical or High finding is open.
 
-## 6. For the external reviewer
+## 6. For the reviewer
+
+There is no paid external reviewer and no external penetration test (ADR-0120). The review is internal and independent per area, and its scope is in [pentest-scope.md](pentest-scope.md).
 
 - Please look first at: the `Core/Auth` guard ordering (Origin, Bearer, session, CSRF, policy), the OIDC flow and linking, the owner and MFA-reset rules under concurrency, the audit chain, and the rate limiter's client-network logic behind proxies.
 - Known gaps you will see: findings F9 to F15 above, the absence of back-channel logout from providers (ADR-0039), and project or environment scopes for tokens (M4).

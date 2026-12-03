@@ -15,12 +15,18 @@ const (
 )
 
 const (
-	RunnerAPIPrefix       = "/runner-api"
-	RunnerBodyMaxBytes    = 1 << 20
-	RunnerReadMaxBytes    = 256 << 10
-	RunnerProtocolHeader  = "Dhow-Protocol"
-	RunnerProtocolVersion = "1"
-	RunnerVersionHeader   = "Dhow-Runner-Version"
+	RunnerAPIPrefix              = "/runner-api"
+	RunnerBodyMaxBytes           = 1 << 20
+	RunnerReadMaxBytes           = 256 << 10
+	RunnerProtocolHeader         = "Dhow-Protocol"
+	RunnerProtocolVersion        = "1"
+	RunnerProtocolCurrent        = 1
+	RunnerProtocolWindow         = 1
+	RunnerProtocolMaxHeader      = "Dhow-Protocol-Max"
+	RunnerProtocolSelectedHeader = "Dhow-Protocol-Selected"
+	RunnerProtocolMinHeader      = "Dhow-Protocol-Min"
+	RunnerProtocolCurrentHeader  = "Dhow-Protocol-Current"
+	RunnerVersionHeader          = "Dhow-Runner-Version"
 )
 
 const (

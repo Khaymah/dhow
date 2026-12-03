@@ -1,0 +1,12 @@
+go test fuzz v1
+string("\x00")
+string("1")
+string("")
+string("0")
+string("0")
+string("<0@0>")
+string("")
+string("")
+string("1")
+string("1")
+string("")

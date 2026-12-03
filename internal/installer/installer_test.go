@@ -101,6 +101,37 @@ func TestEnvRoundTrip(t *testing.T) {
 	assert.Equal(t, "A=9\nB=two words\n", string(out))
 }
 
+func TestRenderEnvQuotesWhatTheBareFormWouldChange(t *testing.T) {
+	for name, c := range map[string]struct{ value, line string }{
+		"empty":              {"", "K="},
+		"plain":              {"abc", "K=abc"},
+		"address":            {"https://dhow.example.com:8443/a?b=c&d=[::1]", "K=https://dhow.example.com:8443/a?b=c&d=[::1]"},
+		"equals":             {"a=b=c", "K=a=b=c"},
+		"hash":               {"#c", "K=#c"},
+		"dollar":             {"$HOME", "K=$HOME"},
+		"arabic":             {"مرحبا", "K=مرحبا"},
+		"quoted":             {`"q"`, `K='"q"'`},
+		"inner quote":        {`a"b`, `K='a"b'`},
+		"lone quote":         {`"`, `K='"'`},
+		"escaped quote":      {`a\"b`, `K='a\"b'`},
+		"backslash":          {`a\b`, `K='a\b'`},
+		"trailing backslash": {`x\`, `K='x\'`},
+		"leading space":      {"  a", "K='  a'"},
+		"trailing space":     {"a  ", "K='a  '"},
+		"only spaces":        {"   ", "K='   '"},
+		"single quoted":      {`'q'`, `K="'q'"`},
+		"lone single quote":  {`'`, `K="'"`},
+		"both quotes":        {`a'b"c\d`, `K="a'b\"c\\d"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			entries := []installer.EnvEntry{{Key: "K", Value: c.value}}
+			rendered := installer.RenderEnv(entries, nil)
+			assert.Equal(t, c.line+"\n", string(rendered))
+			assert.Equal(t, entries, installer.ParseEnv(rendered))
+		})
+	}
+}
+
 func TestExecuteSkipsDoneStepsAndRollsBackAFailure(t *testing.T) {
 	f := fakesys.New()
 	f.Put("/etc/old.conf", "old", 0o644)

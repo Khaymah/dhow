@@ -3,12 +3,14 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	config "github.com/Khaymah/dhow/apps/runner/internal/Config"
+	"github.com/Khaymah/dhow/internal/installer"
 )
 
 func TestParseEnvFile(t *testing.T) {
@@ -21,6 +23,20 @@ func TestParseEnvFile(t *testing.T) {
 		_, err := config.ParseEnvFile([]byte(bad))
 		require.ErrorIs(t, err, config.ErrEnvFileLine, bad)
 	}
+}
+
+func TestParseEnvFileReadsWhatTheInstallerWrites(t *testing.T) {
+	values := []string{"", `"q"`, `'q'`, `a"b`, `a\"b`, `x\`, "  a", "a  ", "#c", "a=b", "$HOME"}
+	var entries []installer.EnvEntry
+	want := map[string]string{}
+	for i, v := range values {
+		key := "K" + strconv.Itoa(i)
+		entries = append(entries, installer.EnvEntry{Key: key, Value: v})
+		want[key] = v
+	}
+	vars, err := config.ParseEnvFile(installer.RenderEnv(entries, nil))
+	require.NoError(t, err)
+	assert.Equal(t, want, vars)
 }
 
 func TestWithEnvFileFillsWhatTheProcessLacks(t *testing.T) {

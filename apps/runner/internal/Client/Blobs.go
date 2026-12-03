@@ -19,6 +19,7 @@ const (
 	BlobKindArtifact = "artifact"
 	BlobKindCache    = "cache"
 	blobErrorMax     = 4 << 10
+	maxBlobAttempts  = 2
 )
 
 type Blob struct {
@@ -51,7 +52,13 @@ func blobError(res *http.Response) error {
 	case http.StatusUpgradeRequired:
 		return ErrUpgradeRequired
 	}
-	return connect.NewError(code, errors.New(body.Code))
+	e := connect.NewError(code, errors.New(body.Code))
+	for _, name := range []string{config.ProtocolMinHeader, config.ProtocolCurrentHeader, config.ProtocolSelectedHeader} {
+		if v := res.Header.Get(name); v != "" {
+			e.Meta().Set(name, v)
+		}
+	}
+	return e
 }
 
 func (c *Client) blobRequest(ctx context.Context, method, digest string, ref *runnerv1.LeaseRef, body io.Reader, size int64) (*http.Request, error) {
@@ -59,7 +66,7 @@ func (c *Client) blobRequest(ctx context.Context, method, digest string, ref *ru
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(config.ProtocolHeader, config.ProtocolVersion)
+	c.protocol.apply(req.Header)
 	req.Header.Set(config.VersionHeader, c.version)
 	req.Header.Set("Dhow-Lease-Id", ref.GetLeaseId())
 	req.Header.Set("Dhow-Fencing-Token", strconv.FormatInt(ref.GetFencingToken(), 10))
@@ -84,6 +91,7 @@ func (c *Client) doBlob(ctx context.Context, build func() (*http.Request, error)
 			return nil, err
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
+		sent, _ := strconv.Atoi(req.Header.Get(config.ProtocolHeader))
 		res, err := c.http.Do(req)
 		if err != nil {
 			return nil, err
@@ -97,7 +105,11 @@ func (c *Client) doBlob(ctx context.Context, build func() (*http.Request, error)
 			c.tokens.invalidate(token)
 			continue
 		}
-		return nil, err
+		retry, out := c.protocol.handle(ctx, err, sent)
+		if retry && attempt < maxBlobAttempts {
+			continue
+		}
+		return nil, out
 	}
 }
 

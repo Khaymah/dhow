@@ -961,6 +961,24 @@ func (q *Queries) NotificationEnvironmentName(ctx context.Context, arg Notificat
 	return Name, err
 }
 
+const notificationMemberActive = `-- name: NotificationMemberActive :one
+SELECT EXISTS (
+    SELECT 1 FROM "Memberships" WHERE "UserId" = $1 AND "OrganizationId" = $2 AND NOT "IsDeleted"
+)
+`
+
+type NotificationMemberActiveParams struct {
+	UserID         uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+func (q *Queries) NotificationMemberActive(ctx context.Context, arg NotificationMemberActiveParams) (bool, error) {
+	row := q.db.QueryRow(ctx, notificationMemberActive, arg.UserID, arg.OrganizationID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const notificationOutboxByScope = `-- name: NotificationOutboxByScope :many
 SELECT o."Id", o."CreatedAt", o."UpdatedAt", o."IsDeleted", o."OrganizationId", o."ProjectId", o."ChannelId", o."RecipientUserId", o."Kind", o."EventId", o."EventName", o."Payload", o."State", o."Attempts", o."NextAttemptAt", o."ClaimedUntil", o."LastAttemptAt", o."LastError", o."LastStatus", o."SentAt", c."Name" AS "ChannelName", c."Kind" AS "ChannelKind"
 FROM "NotificationOutbox" o

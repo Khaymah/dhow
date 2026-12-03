@@ -20,12 +20,14 @@ type GateOptions struct {
 	Verifier Verifier
 	Log      *slog.Logger
 	Now      func() time.Time
+	Protocol int
 }
 
 type Gate struct {
 	verifier Verifier
 	log      *slog.Logger
 	now      func() time.Time
+	protocol int
 }
 
 func NewGate(o GateOptions) *Gate {
@@ -33,7 +35,11 @@ func NewGate(o GateOptions) *Gate {
 	if now == nil {
 		now = time.Now
 	}
-	return &Gate{verifier: o.Verifier, log: o.Log, now: now}
+	protocol := o.Protocol
+	if protocol <= 0 {
+		protocol = config.RunnerProtocolCurrent
+	}
+	return &Gate{verifier: o.Verifier, log: o.Log, now: now, protocol: protocol}
 }
 
 func (g *Gate) RequestGate(table *policy.Table) connect.HandlerOption {
@@ -55,6 +61,9 @@ func (g *Gate) HTTP(table *policy.Table, method, pattern string) func(http.Handl
 				if !errors.As(err, &ce) {
 					writeHTTPError(w, http.StatusInternalServerError, CodeInternal)
 					return
+				}
+				for k, v := range ce.Meta() {
+					w.Header()[k] = v
 				}
 				writeHTTPError(w, httpStatus(ce.Code()), ce.Message())
 				return
@@ -98,8 +107,8 @@ func (g *Gate) check(ctx context.Context, table *policy.Table, method, procedure
 			"request_id", middleware.RequestIDFrom(ctx), "procedure", logging.UserValue(procedure))
 		return ctx, PermissionDenied()
 	}
-	if header.Get(config.RunnerProtocolHeader) != config.RunnerProtocolVersion {
-		return ctx, UpgradeRequired()
+	if refusal, ok := g.checkProtocol(ctx, header); !ok {
+		return ctx, UpgradeRequiredFor(refusal)
 	}
 	if carriesBrowserSession(header) {
 		return ctx, Unauthenticated()

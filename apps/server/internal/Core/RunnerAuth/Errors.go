@@ -66,6 +66,12 @@ func UpgradeRequired() *connect.Error {
 	return newError(connect.CodeFailedPrecondition, CodeUpgradeRequired)
 }
 
+func UpgradeRequiredFor(r ProtocolRefusal) *connect.Error {
+	e := UpgradeRequired()
+	r.setHeaders(e.Meta())
+	return e
+}
+
 func ValidationFailed(field string) *connect.Error {
 	return newError(connect.CodeInvalidArgument, CodeValidationFailed+": "+field)
 }

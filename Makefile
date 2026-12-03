@@ -128,6 +128,16 @@ bench-run: ## Measure an image that is already built (IMAGE=dhow:dev, BENCH_ARGS
 	CGO_ENABLED=0 $(GO) build -trimpath -tags dhowtest -o $(BENCH_DIR)/dhow-runner ./apps/runner/cmd/dhow-runner
 	$(GO) run ./deploy/bench -image $(IMAGE) -runner $(BENCH_DIR)/dhow-runner -out $(BENCH_DIR)/results.json -work $(BENCH_DIR)/work $(BENCH_ARGS)
 
+LOAD_DIR  ?= bin/load
+LOAD_ARGS ?=
+
+.PHONY: load
+load: build ## Run the load scenarios on bin/dhow-server (export DHOW_LOAD_DATABASE_URL, an empty PostgreSQL 18 database named *_test or *_load that the run empties; LOAD_ARGS="-scale small")
+	@test -n "$$DHOW_LOAD_DATABASE_URL" || { echo "export DHOW_LOAD_DATABASE_URL first: an empty PostgreSQL 18 database whose name ends in _test or _load. The run empties it" >&2; exit 1; }
+	mkdir -p $(LOAD_DIR)
+	CGO_ENABLED=0 $(GO) build -trimpath -tags dhowtest -o $(LOAD_DIR)/dhow-runner ./apps/runner/cmd/dhow-runner
+	$(GO) run ./deploy/bench load -server bin/dhow-server -runner $(LOAD_DIR)/dhow-runner -out $(LOAD_DIR)/results.json -work $(LOAD_DIR)/work $(LOAD_ARGS)
+
 .PHONY: tools
 tools: ## Build the pinned protoc plugins into bin/tools
 	GOBIN=$(abspath $(TOOLS_DIR)) $(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOBUF_VERSION)
@@ -267,7 +277,20 @@ FUZZ_TARGETS := \
 	internal/pipelinespec:FuzzParse internal/pipelinespec:FuzzCEL internal/pipelinespec:FuzzMatrix \
 	internal/cachekey:FuzzRender internal/pathglob:FuzzMatchPattern internal/archive:FuzzUnpack internal/archive:FuzzWalk \
 	internal/deployrelease:FuzzRemoteCommand internal/deployrelease:FuzzReleaseID internal/deployrelease:FuzzRollingPlan internal/deployrelease:FuzzStateFile \
+	internal/backup:FuzzBackupReader \
 	apps/plugins/deploy-compose/internal/policy:FuzzComposePolicy
+
+FUZZ_TARGETS += \
+	internal/gitproof:FuzzParseLog internal/gitproof:FuzzProve \
+	internal/installer:FuzzParseEnv internal/installer:FuzzRenderEnvRoundTrip internal/installer:FuzzParseOSRelease internal/installer:FuzzParseMemTotal internal/installer:FuzzDecodeAnswers \
+	internal/netguard:FuzzParseCIDRs internal/netguard:FuzzPolicyDenial internal/hostname:FuzzCheck \
+	internal/ingestpush:FuzzEndpoint internal/ingestpush:FuzzProvenanceJSON internal/ingestpush:FuzzValidToken \
+	internal/sshhostkey:FuzzParse internal/runnersig:FuzzMessagesAreUnambiguous internal/runnersig:FuzzParseKeys \
+	$(addprefix $(SERVER_FUZZ_DIR)/,Config/Settings:FuzzParseSettings Core/RunnerAuth:FuzzRunnerTokens Core/Response:FuzzETagMatches Core/Response:FuzzETagOf \
+	Core/Installer:FuzzParseAnswers Core/Mail:FuzzBuildMessage Core/Keys:FuzzParseRecipient \
+	Modules/Notifications/Test/Edge:FuzzNotificationPayload Modules/Notifications/Test/Edge:FuzzNotificationSignature) \
+	internal/jobspec:FuzzParseTargetStep apps/plugins/deploy-compose/internal/resolved:FuzzResolvedCheck \
+	$(addprefix $(SERVER_FUZZ_DIR)/,Core/Alert:FuzzApproximateIP Core/Alert:FuzzAlertMessage Core/Auth:FuzzMatchRange)
 
 define fuzz_listed
 	@found=$$(grep -rhoE '^func Fuzz[A-Za-z0-9]+' $(1) --include='*_test.go' | sed 's/^func //' | sort); \
@@ -368,6 +391,10 @@ RUNNER_FUZZ := $(addprefix apps/runner/internal/,Masking:FuzzMasker Masking:Fuzz
 	Logs:FuzzSpillRecords Journal:FuzzJournalOpen Executor:FuzzVerifyGrant Sandbox/Wire:FuzzDecode Executor/Plugin:FuzzManifest \
 	Executor/Plugin:FuzzOutputs Egress:FuzzProxyRequest Egress:FuzzExactEndpoints Executor:FuzzReportLine)
 
+RUNNER_FUZZ += \
+	$(addprefix apps/runner/internal/,Config:FuzzParseServerURL Config:FuzzParseSize Config:FuzzLoad Installer:FuzzParseAnswers \
+	Agent/Checkout:FuzzParsePlan Agent:FuzzSecretFileNames)
+
 .PHONY: fuzz-runner
 fuzz-runner: ## Fuzz every runner target for FUZZTIME each (default 10s; the M3.5 bar is 60s, the nightly run 30m)
 	$(call fuzz_listed,apps/runner,$(RUNNER_FUZZ),RUNNER_FUZZ)
@@ -380,3 +407,11 @@ vuln: ## Scan Go dependencies for known vulnerabilities
 .PHONY: tidy
 tidy: ## Tidy go.mod
 	$(GO) mod tidy
+
+.PHONY: upgrade-test
+upgrade-test: ## Upgrade a real PostgreSQL 18 database from the base version to this tree and check it (needs Docker or Podman; DHOW_UPGRADE_BASE=<ref>, DHOW_UPGRADE_PG_CONTAINER=<name> reuses a container)
+	bash deploy/upgrade-test/run.sh
+
+.PHONY: upgrade-test-negative
+upgrade-test-negative: ## Check that the upgrade test catches a dropped column, a hidden seed and a raised schema floor
+	bash deploy/upgrade-test/negative.sh

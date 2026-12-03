@@ -495,6 +495,7 @@ type Querier interface {
 	NotificationChannelNameTaken(ctx context.Context, arg NotificationChannelNameTakenParams) (bool, error)
 	NotificationDeploymentContext(ctx context.Context, arg NotificationDeploymentContextParams) (NotificationDeploymentContextRow, error)
 	NotificationEnvironmentName(ctx context.Context, arg NotificationEnvironmentNameParams) (string, error)
+	NotificationMemberActive(ctx context.Context, arg NotificationMemberActiveParams) (bool, error)
 	NotificationOutboxByScope(ctx context.Context, arg NotificationOutboxByScopeParams) ([]NotificationOutboxByScopeRow, error)
 	NotificationProjectContext(ctx context.Context, arg NotificationProjectContextParams) (NotificationProjectContextRow, error)
 	NotificationRunContext(ctx context.Context, arg NotificationRunContextParams) (NotificationRunContextRow, error)

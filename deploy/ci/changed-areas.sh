@@ -3,7 +3,7 @@ set -euo pipefail
 
 event=${1:-}
 if [[ $event != pull_request ]]; then
-  printf 'code=true\nweb=true\nactions=true\nproxy=true\n'
+  printf 'code=true\nweb=true\nactions=true\nproxy=true\nupgrade=true\n'
   exit 0
 fi
 
@@ -11,6 +11,7 @@ code=false
 web=false
 actions=false
 proxy=false
+upgrade=false
 while IFS= read -r file; do
   [[ -n $file ]] || continue
   case $file in
@@ -18,6 +19,12 @@ while IFS= read -r file; do
       apps/server/internal/Modules/Ingest/* | apps/server/internal/Core/Middleware/* | \
       .github/workflows/ci.yml | deploy/ci/*)
       proxy=true
+      ;;
+  esac
+  case $file in
+    apps/server/* | apps/runner/* | internal/* | packages/proto/* | go.mod | go.sum | deploy/upgrade-test/* | deploy/dev/lib/* | deploy/smoke/totp/* | \
+      .github/workflows/ci.yml | deploy/ci/*)
+      upgrade=true
       ;;
   esac
   case $file in
@@ -42,4 +49,4 @@ while IFS= read -r file; do
     *) code=true ;;
   esac
 done < <(git diff --name-only HEAD^1 HEAD)
-printf 'code=%s\nweb=%s\nactions=%s\nproxy=%s\n' "$code" "$web" "$actions" "$proxy"
+printf 'code=%s\nweb=%s\nactions=%s\nproxy=%s\nupgrade=%s\n' "$code" "$web" "$actions" "$proxy" "$upgrade"

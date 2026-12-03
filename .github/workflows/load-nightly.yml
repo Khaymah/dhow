@@ -1,0 +1,61 @@
+name: Load nightly
+
+on:
+  schedule:
+    - cron: "37 1 * * *"
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: How large the run is
+        required: false
+        default: full
+        type: choice
+        options: [full, small]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-nightly
+  cancel-in-progress: false
+
+jobs:
+  load:
+    name: Load scenarios (correctness fails the run, speed is report only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: dhow
+          POSTGRES_PASSWORD: dhow-ci-only
+          POSTGRES_DB: dhow_load
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dhow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DHOW_LOAD_DATABASE_URL: postgres://dhow:dhow-ci-only@localhost:5432/dhow_load?sslmode=disable # allow-secret
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Run the load scenarios
+        env:
+          SCALE: ${{ inputs.scale || 'full' }}
+        run: make load LOAD_ARGS="-scale $SCALE"
+      - name: Keep the numbers for 30 days
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: load-results
+          path: bin/load/results.json
+          if-no-files-found: warn
+          retention-days: 30

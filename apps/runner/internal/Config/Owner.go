@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"syscall"
+
+	"github.com/Khaymah/dhow/internal/installer"
 )
 
 const maxEnvFile = 64 << 10
@@ -49,11 +51,7 @@ func ParseEnvFile(data []byte) (map[string]string, error) {
 		if !ok || k == "" || strings.ContainsAny(k, " \t") {
 			return nil, fmt.Errorf("line %d %w", n, ErrEnvFileLine)
 		}
-		v = strings.TrimSpace(v)
-		if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
-			v = v[1 : len(v)-1]
-		}
-		out[k] = v
+		out[k] = installer.Unquote(strings.TrimSpace(v))
 	}
 	return out, sc.Err()
 }

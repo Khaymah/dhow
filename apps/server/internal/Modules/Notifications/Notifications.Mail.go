@@ -101,6 +101,16 @@ func (d emailDeliverer) Deliver(ctx context.Context, item outbox.Item) outbox.Re
 	if err != nil {
 		return outbox.Result{Code: CodeConfig}
 	}
+	if item.OrganizationID == nil {
+		return outbox.Result{Code: CodeNoRecipient, Permanent: true}
+	}
+	member, err := q.NotificationMemberActive(ctx, sqlc.NotificationMemberActiveParams{UserID: user.Id, OrganizationID: *item.OrganizationID})
+	if err != nil {
+		return outbox.Result{Code: CodeConfig}
+	}
+	if !member {
+		return outbox.Result{Code: CodeNoRecipient, Permanent: true}
+	}
 	if muted, err := q.GetNotificationMute(ctx, user.Id); err == nil && muted && item.EventName != EventTest {
 		return outbox.Result{}
 	}

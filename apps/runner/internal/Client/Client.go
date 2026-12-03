@@ -45,6 +45,9 @@ type Options struct {
 	Log      *slog.Logger
 	Now      func() time.Time
 	Features []runnerv1.RunnerFeature
+
+	ProtocolMin int
+	ProtocolMax int
 }
 
 type Client struct {
@@ -59,6 +62,7 @@ type Client struct {
 	blobBase     string
 	version      string
 	tokens       *tokens
+	protocol     *negotiator
 	log          *slog.Logger
 }
 
@@ -86,8 +90,9 @@ func New(o Options) (*Client, error) {
 		o.Now = time.Now
 	}
 	base := o.BaseURL.String() + config.APIPrefix
+	proto := newNegotiator(o.ProtocolMin, o.ProtocolMax, o.Now, o.Log)
 	opts := []connect.ClientOption{
-		connect.WithInterceptors(headers(o.Version)),
+		connect.WithInterceptors(headers(o.Version, proto)),
 		connect.WithReadMaxBytes(responseMaxBytes),
 	}
 	c := &Client{
@@ -101,6 +106,7 @@ func New(o Options) (*Client, error) {
 		releases:     runnerv1connect.NewReleaseServiceClient(hc, base, opts...),
 		blobBase:     base + "/blobs/",
 		version:      o.Version,
+		protocol:     proto,
 		log:          o.Log,
 	}
 	if o.Identity != nil {
@@ -134,12 +140,21 @@ func newTransport(caFile string) (*http.Transport, error) {
 	}, nil
 }
 
-func headers(version string) connect.Interceptor {
+func headers(version string, n *negotiator) connect.Interceptor {
 	return connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			req.Header().Set(config.ProtocolHeader, config.ProtocolVersion)
 			req.Header().Set(config.VersionHeader, version)
-			return next(ctx, req)
+			for {
+				sent := n.apply(req.Header())
+				res, err := next(ctx, req)
+				if err == nil {
+					return res, nil
+				}
+				retry, out := n.handle(ctx, err, sent)
+				if !retry {
+					return nil, out
+				}
+			}
 		}
 	})
 }
