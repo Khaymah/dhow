@@ -36,6 +36,9 @@ func (app App) Uninstall(ctx context.Context, opts UninstallOptions) error {
 	}
 	u := uninstaller{sys: app.Sys, det: det, a: a, m: m}
 	steps := u.steps(opts.Purge)
+	if path := foreignBackupUnit(app.Sys); path != "" && u.a.Mode != ModeCompose {
+		app.say("%s\n", m.T(KeyNoteBackupUnitsKept, path))
+	}
 	app.say("%s\n", m.T(KeyUninstallPlan))
 	for i, s := range steps {
 		app.say("  %2d. %s\n", i+1, s.Title)

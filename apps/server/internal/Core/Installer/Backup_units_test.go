@@ -41,6 +41,7 @@ func TestUninstallLeavesUnitsTheInstallerDidNotWrite(t *testing.T) {
 	require.NoError(t, app.Uninstall(context.Background(), UninstallOptions{Yes: true}), out.String())
 	assert.True(t, f.has(BackupUnitPath))
 	assert.False(t, f.ran("systemctl disable --now dhow-backup.timer"))
+	assert.Contains(t, out.String(), BackupUnitPath+" is not the file this installer writes")
 }
 
 func TestThePurgeWarningNamesTheBackupKeyAndTheBackupsThatNeedIt(t *testing.T) {
