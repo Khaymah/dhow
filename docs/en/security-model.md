@@ -12,7 +12,7 @@ The assets to protect are:
 - Source code and artifacts.
 - The audit trail.
 - User accounts and sessions.
-- The backup file (M9.1, being built): one file that holds the database, the secrets and the keyring, encrypted with one key ([section 16](#162-the-backup-the-new-asset)).
+- The backup file (M9.1): one file that holds the database, the secrets and the keyring, encrypted with one key ([section 16](#162-the-backup-the-new-asset)).
 
 ## 2. Threat model
 
@@ -523,18 +523,19 @@ Each row is one chain from an attacker to an asset. The "Where it breaks" column
 
 The new asset is **one backup file** (`.dhowbak`) that holds everything needed to restore an installation: the whole database (`pg_dump --format=custom`, which includes the audit log), the whole configuration folder (`/etc/dhow`, or `.env` and the `./secrets/` folder in Compose), which holds `DHOW_SECRET_KEY` and the keyring, and a `manifest.json` with the version, the schema number, the date and a sha256 for each part. The file is encrypted with one backup key, with AES-256-GCM over parts of 1 MiB each. The file does not include `DHOW_BLOB_DIR` (artifacts and cache).
 
-**Status of this section:** the format and the commands are being built in M9.1 and are not merged yet, and the installer and the schedule are in M9.2. The rows below describe what the M9 plan states, and they have no tests yet. After M9.1 merges, the "Proof required" column is replaced with the real test paths.
+**Status of this section:** the format and the commands were built in M9.1 ([ADR-0121](../../Plan/ADR/0121-backup-format-and-restore-rules.md)), and three internal security reviews read them before the merge. The installer and the schedule are in M9.2, and the restore drill and the leak sweep are in M9.3; the rows that name them are planned and have no tests yet.
 
-| Part | STRIDE | Threat | Planned control | Proof required |
+| Part | STRIDE | Threat | Control | Proof |
 |---|---|---|---|---|
-| The file | I | The backup file alone is stolen | AES-256-GCM over parts of 1 MiB, under a backup key separate from `DHOW_SECRET_KEY`, so the leak of one of them alone is not enough | A `grep` for the secret key, the keyring, the database password and the secret seeds in the file finds nothing, and the leak sweep covers the file (M9.3) |
+| The file | I | The backup file alone is stolen | AES-256-GCM over parts of 1 MiB, under a backup key separate from `DHOW_SECRET_KEY`, so the leak of one of them alone is not enough | `TestTheBackupFileHoldsNoSecretInClear` and `TestNoCommandOutputHoldsASecret` in `apps/server/cmd/dhow-server/backup_test.go`. The leak sweep covers the file in M9.3 |
 | The file and the key | I | The file and the backup key are stolen together | No technical control, because the file holds everything. The only control is to keep the key away from the file, with a warning in `docs/install/backup.md` (M9.2) | Proposed accepted risk (16.3, R16-1) |
-| The file | T | A byte changes, a part is missing or swapped, or the file is cut | A counter nonce, a marked last part (STREAM), and a `manifest.json` with a sha256 for each part. The `verify` command fails with a distinct code | M9.1 tests for the four cases |
-| Restore | T | A database is restored with a keyring that is not its own | `restore` compares the check values in `"KeyEncryptionKeys"` with the keyring of the backup before the server starts, and stops with `KEYRING_MISMATCH` or `KEYRING_MISSING_VERSION` (ADR-0081) | An M9.1 test, and the restore drill (M9.3) |
-| Restore | T | Restore writes over a database that has data | `restore` refuses without `--force` and a confirmation | An M9.1 test |
-| Commands | E | A user value (a path or a file name) reaches a shell | The commands build argv with `exec.CommandContext` and no shell, paths are checked, and `--` comes before every value | The project hook forbids `sh -c`, and M9.7 checks the paths by hand |
-| Disk | I | Another account on the host reads the file or the folder | Files are `0600` and the folder `0700`, and the backup key is owned by root with `0600` (the installer builds it in M9.2) | An M9.1 test for the permissions, and an M9.2 test for the key |
-| Disk | D | A backup fills the disk | It stops before writing when the space is short. The `DHOW_BACKUP_MAX_BYTES` limit and the last N backups come with M9.2 | An M9.1 test (short space) and an M9.2 test (the limit) |
+| The file | T | A byte changes, a part is missing or swapped, or the file is cut | A counter nonce, a marked last part (STREAM), and a `manifest.json` with a sha256 for each part. The `verify` command fails with a distinct exit code for each case (80 to 89) | `TestEveryDamageHasItsOwnCode` in `internal/backup/Format_test.go`, and `TestVerifyFailsWithADistinctCodeForEachDamage` in `apps/server/cmd/dhow-server/backup_damage_test.go` |
+| Restore | T | A database is restored with a keyring that is not its own | `restore` compares the keyring inside the backup with the check values before it touches the database, then compares it with the `"KeyEncryptionKeys"` table after the restore, and stops with `KEYRING_MISMATCH` or `KEYRING_MISSING_VERSION` (ADR-0081) | `TestRestoreStopsOnAKeyringThatIsNotOfTheDatabase` in `apps/server/cmd/dhow-server/backup_restore_test.go`, and the restore drill (M9.3) |
+| Restore | T | Restore writes over a database that has data | `restore` refuses without `--force` together with `--confirm replace-<database name>`, and it checks the whole backup before it deletes anything | `TestRestoreRefusesADatabaseThatHoldsData` and `TestADamagedBackupNeverReachesTheDatabase` in `apps/server/cmd/dhow-server/backup_restore_test.go` |
+| Restore | T | A crafted backup aims the config files at a system path | The config files are written to `--config-target`, or with `--in-place` only under `/etc/dhow` and the folders named with `--in-place-root`. A symbolic link anywhere in the path is refused, and so is a name that leaves its folder | `TestAForgedConfigRootCannotAimTheRestoreAtASystemPath`, `TestARestoreNeverFollowsASymbolicLinkInTheDestination` and `TestARestoreRefusesTarEntriesThatLeaveTheirRoot` in `apps/server/cmd/dhow-server/backup_hardening_test.go` |
+| Commands | E | A user value (a path or a file name) reaches a shell | The commands build argv with `exec.CommandContext` and no shell, paths are checked, and the database password travels in the environment of the child process and not in argv | The project hook forbids `sh -c`, `TestACommandNeverPutsThePasswordInTheArgumentList` in `apps/server/cmd/dhow-server/backup_hardening_test.go`, and M9.7 checks the paths by hand |
+| Disk | I | Another account on the host reads the file or the folder | Files are `0600` and the folder `0700`, and the backup key file is refused when it is a link or its mode is wider than `0600` (the installer builds it in M9.2) | `TestCreateVerifyAndKeepEverythingPrivate` in `apps/server/cmd/dhow-server/backup_test.go`, `TestReadKeyFileRefusesLinksAndMissingFiles` in `internal/backup/Key_test.go`, and an M9.2 test for the key |
+| Disk | D | A backup fills the disk | It stops before writing when the space is short. The `DHOW_BACKUP_MAX_BYTES` limit and the last N backups come with M9.2 | `TestNotEnoughSpaceStopsBeforeAnythingIsWritten` in `apps/server/cmd/dhow-server/backup_test.go`, `TestRestoreStopsWhenThereIsNotRoomToStage` in `apps/server/cmd/dhow-server/backup_restore_test.go`, and an M9.2 test for the limit |
 | Pruning | D | The schedule deletes the last good backup | `verify` before any deletion, and the last good file is never deleted (M9.2) | An M9.2 test |
 | Reader | D | A crafted file crashes the format reader | `FuzzBackupReader` for 60 seconds in `FUZZ_TARGETS` and in the nightly run | `internal/backup` (`FuzzBackupReader`) |
 | Old backups | I | An old backup is stolen after the keys are rotated | No control: the backup carries the old keyring. The remedy is `keys rekey`, then changing the secret at its owner | Accepted risk (13.2) |
@@ -604,7 +605,7 @@ An independent static review (without running the code) covered the M7 code (sec
 
 | ID | Severity | What was found | Status | Proof |
 |---|---|---|---|---|
-| M7R-1 | Low | The notification email reaches a member who was removed from the organization before the pending row was sent. It carries the project name, the environment and the ref, and it carries no secrets and no logs | Open: fixed in M9.8 by checking the membership at send time, or by cancelling the pending rows when the member is removed | No test yet; it is added with the fix |
+| M7R-1 | Low | The notification email reaches a member who was removed from the organization before the pending row was sent. It carries the project name, the environment and the ref, and it carries no secrets and no logs | Closed: the send checks the active membership in the organization of the row, and the row is closed for good and not retried when the member was removed | `TestAMemberRemovedBeforeTheWorkerRunsGetsNoChannelEmailAndTheRowIsNotRetried` in `apps/server/internal/Modules/Notifications/Test/E2E/Routing_test.go` |
 | M7R-2 | Low | The notification inbox filters by organization membership only | Not a flaw now, because every member reads every project of their organization. It becomes a flaw if a project-level read permission is added | No test, because it is a design note |
 | M7R-3 | Low | The download of a running log continues for up to 30 minutes after the member is removed | Accepted risk (15.2) | No test, because it is accepted |
 
@@ -612,8 +613,7 @@ What this review did not cover is reviewed in M9.7: a run on a real PostgreSQL, 
 
 ### 16.5 What waits before this section closes
 
-- The fix of M7R-1 and its test in M9.8 (16.4).
 - The fuzz inventory from M9.5: a table of every input that accepts outside data against the `Fuzz*` targets that cover it. It is handed over as text to be added here.
-- The test paths of the rows in 16.2 after M9.1 merges, and a check that the rows match what was built. Any row that was not built is deleted or corrected.
+- The rows in 16.2 that wait for M9.2 and M9.3: the backup key in the installer, the limit, the schedule and the pruning, the restore drill, and the leak sweep over the backup file.
 - Sabry's written decision for every "waits for Sabry" row in 16.3.
 - The rows of the feed, the updater and the importer. They are added here when they are built in M10 and M11, and they are reviewed before any PR in them merges (ADR-0120).

@@ -8,7 +8,7 @@
 
 | الرقم | المنطقة | الخطورة | الحالة | الـ PR | الاختبار |
 |---|---|---|---|---|---|
-| M7R-1 | الإشعارات: البريد | Low | مفتوح، في M9.8 | — | — |
+| M7R-1 | الإشعارات: البريد | Low | اتقفل | #173 | `TestAMemberRemovedBeforeTheWorkerRunsGetsNoChannelEmailAndTheRowIsNotRetried` في `apps/server/internal/Modules/Notifications/Test/E2E/Routing_test.go` |
 | M7R-2 | الإشعارات: الـ inbox | Low | مش ثغرة دلوقتي، ملاحظة تصميم | — | — |
 | M7R-3 | تنزيل السجل | Low | خطر مقبول موثّق | — | — |
 | M112-1 | بروتوكول الـ runner: النزول لنسخة أقدم | Low (Medium لما يبقى فيه بروتوكول 2) | اتقفل | #173 | `TestForgedSelectedIsNeverFollowedBlindly` في `apps/runner/internal/Client/Downgrade_test.go` |
@@ -21,7 +21,17 @@
 | M95-1 | النشر بـ Compose: فحص الملف بعد الحل ناقص مفاتيح | Medium | اتقفل | #173 | `TestWhateverTheParserMissedFailsClosedAfterInterpolation` و`TestRealComposeOutputOfAcceptedFilesPassesAndOfDangerousFilesDoesNot` في `apps/plugins/deploy-compose/internal/resolved/resolved_test.go` |
 | M95-2 | إعدادات البريد: الـ host بيقبل NUL وحروف تحكم | Low | اتقفل | #173 | `TestTheSMTPHostRefusesControlCharacters` في `apps/server/internal/Config/Settings/Mail_test.go` |
 | M95-3 | الـ runner: عنوان سيرفر فيه port من غير host بيتقبل | Low | اتقفل | #173 | `TestAServerAddressWithoutAHostIsRefused` في `apps/runner/internal/Config/ServerUrl_test.go` |
-| M95-4 | الـ runner: `RenderEnv` بيكتب القيمة من غير علامات التنصيص | Low | مفتوح، في M9.8 | — | — |
+| M95-4 | الـ runner: `RenderEnv` بيكتب القيمة من غير علامات التنصيص | Low | اتقفل | #173 | `TestRenderEnvQuotesWhatTheBareFormWouldChange` و`FuzzRenderEnvRoundTrip` في `internal/installer`، و`TestParseEnvFileReadsWhatTheInstallerWrites` في `apps/runner/internal/Config/Owner_test.go` |
+| M91-1 | النسخ الاحتياطي: فشل بعد مسح القاعدة مابيتقالش عليه | Medium | اتقفل | #173 | `TestRestoreThatFailsAfterTheWipeSaysTheDatabaseIsEmpty` و`TestRestoreChecksTheDumpIsReadableBeforeItWipesAnything` في `apps/server/cmd/dhow-server/backup_hardening_test.go` |
+| M91-2 | النسخ الاحتياطي: نسخة من غير جزء القاعدة أو الإعدادات بتتقبل | Medium | اتقفل | #173 | `TestABackupWithoutADatabasePartIsRefusedEverywhere` في نفس الملف |
+| M91-3 | النسخ الاحتياطي: الاسترجاع بيكتب في مسار من الـ manifest | Medium | اتقفل (قايمة سماح بعد ما قايمة المنع طلعت ناقصة) | #173 | `TestAForgedConfigRootCannotAimTheRestoreAtASystemPath` و`TestInPlaceAcceptsOnlyTheConfigDirectoryAndTheRootsTheOperatorNames` و`TestInPlaceRefusesASymbolicLinkInAnAncestor` في نفس الملف |
+| M91-4 | النسخ الاحتياطي: كتابة الإعدادات مابتتفحصش قبل مسح القاعدة، والفشل بعدها برسالة عامة | Low | اتقفل | #173 | `TestPlanningStopsOnWhatCannotBeWrittenBeforeTheDatabaseIsTouched` و`TestAConfigWriteThatFailsAfterTheDatabaseIsRestoredIsReportedWithThePaths` |
+| M91-5 | النسخ الاحتياطي: خطأ `pg_restore` ممكن يشيل قيمة صف | Low | اتقفل | #173 | `TestToolErrorsNeverCarryRowData` |
+| M91-6 | النسخ الاحتياطي: رمز الخروج 92 («مفيش حاجة اتغيّرت») بعد ما القاعدة اترجّعت | Low | اتقفل | #173 | `TestABaseSwappedForALinkAfterPlanningIsNotFollowed` و`TestAnAllowedRootSwappedForALinkWhileTheDatabaseRestoresIsNotFollowed` (بيتأكدوا من الرمز 95) |
+| M91-7 | النسخ الاحتياطي: مجلد الشغل مابيتفحصش بعد ما يتعمل | Low (Medium لو المشغّل اختار مجلد حد تاني يكتب فيه) | اتقفل جزء (الفحص بعد الإنشاء)، والباقي في M9.8 | #173 | `TestAWorkDirectoryThatAppearsBetweenTheCheckAndItsUseIsCheckedAgain` و`TestARestoreWorkDirectoryMustBePrivate` |
+| M91-8 | النسخ الاحتياطي: الملف المؤقت وقت الكتابة باسم متوقَّع من غير `O_EXCL` | Low | اتقفل | #173 | `TestRestoreNeverWritesOverExistingConfigFilesWithoutForceAndConfirmation` (مفيش ملف مؤقت بيفضل) |
+| M91-9 | النسخ الاحتياطي: نافذة بين فحص مجلدات الوجهة والكتابة تحت `--in-place-root` | Low | اتقفل جزء (الفحص بيتعاد قبل الكتابة)، والمشي بـ `openat` في M9.8 | #173 | `TestAnAllowedRootSwappedForALinkWhileTheDatabaseRestoresIsNotFollowed` |
+| M91-10 | النسخ الاحتياطي: `backup create` مابيفحصش مجلد `--out` بقاعدة مجلد الشغل | Low | مفتوح، في M9.8 | — | — |
 
 ## المراجعات
 
@@ -30,6 +40,7 @@
 | M7 (بند 2 في M9.6) | 2026-12-03 | الإشعارات، وبث الأحداث، و`/about` و`/system/doctor`، والمساعدة، والواجهة (CSP وTrusted Types)، والعزل بين المؤسسات في مسارات M7 | مفيش Critical ولا High ولا Medium. 3 Low |
 | M11.2 (نافذة البروتوكول) | 2026-12-03 | بوابة دخول الـ runner في السيرفر، وعميل الـ runner، وADR-0126 | مفيش تجاوز للدخول ولا تشغيل مكرر. 3 Low وواحد Info، واتصلّحوا قبل الدمج |
 | M9.5 (جرد الـ fuzz، مش مراجعة) | 2026-12-03 | 106 مدخل بيقبل بيانات من برّه، و35 target جديد، كل واحد 60 ثانية | Medium واحد اتقفل، واتنين Low اتقفلوا، وواحد Low مفتوح |
+| M9.1 (النسخ الاحتياطي، 3 مراجعات) | 2026-12-03 | `internal/backup` وأوامر `dhow-server backup`، وADR-0121. المراجع مستقل وبيقرا بس، وكل جولة إصلاح اتراجعت تاني | مفيش Critical ولا High. 3 Medium اتقفلوا (واحد منهم احتاج جولتين)، و7 Low: 4 اتقفلوا، واتنين اتقفل جزء منهم، وواحد مفتوح |
 | M9.4 (اختبارات الحمل، مش مراجعة) | 2026-12-03 | سبع سيناريوهات بحجم `small` على جهاز التطوير | مفيش خطأ صحة. 3 ملاحظات من الأرقام (M94-1 لـ M94-3) |
 
 ## التفاصيل
@@ -41,6 +52,7 @@
 - **التأكيد:** اتقرا المسار كله، واتأكد الاستعلام في الجلسة الرئيسية. ما اتعملش اختبار بيثبته.
 - **الإصلاح:** `Deliver` يتأكد من العضوية النشطة في مؤسسة الصف، أو `onMemberGone` يلغي الصفوف المعلّقة للمستخدم.
 - **الاختبار المطلوب:** عضو maintainer، ونشر فاشل بيتعمل له صف، والعضو بيتشال قبل ما الـ worker يشتغل: الـ mailer مايستلمش حاجة.
+- **اللي اتعمل (#173):** `Deliver` بيسأل استعلام جديد `NotificationMemberActive` (بـ `UserId` و`OrganizationId` مع بعض) قبل الإرسال. لو العضو اتشال، الصف بيتقفل بـ `CodeNoRecipient` نهائي ومابيتعادش. الصفوف المعلّقة مابتتلغيش في `onMemberGone`، لأن الفحص وقت الإرسال كفاية وأبسط.
 
 ### M7R-2: الـ inbox بيفلتر بعضوية المؤسسة بس
 - **المكان:** `Notifications.Inbox.go` (`ListNotificationInbox`).
@@ -69,8 +81,16 @@
 ### M95-1 لـ M95-4: اللي طلّعه الـ fuzz
 - **M95-1:** `resolved.Check` (الفحص التاني بعد ما Compose يحل الملف على الهدف، ADR-0096) كان بيفحص قايمة أقصر من سياسة المصدر: مافيهاش `userns_mode` و`cgroup` و`cgroup_parent` و`runtime` و`sysctls` و`group_add` و`extra_hosts` و`logging` والـ hooks، ولا `secrets` و`configs` اللي بتقرا ملف من الجهاز. الفحص ده موجود عشان يمسك الحالات اللي الـ parser بتاعنا وCompose بيختلفوا فيها، فأي اختلاف كان هيعدّي بالمفاتيح دي. **الإصلاح:** الفحص بقى يشغّل نفس قواعد المصدر (`policy.UnsafeRule`) على كل service، فالقايمتين مابقوش يفترقوا، و`secrets` و`configs` لازم يبقوا ملف جوه مجلد الإصدار (حتى مع اختيار المدير). واتجرّب على `docker compose` حقيقي: الملفات المقبولة لسه بتعدّي.
 - **M95-2 وM95-3:** `169.254.169.254\x00` كان بيعدّي من فحص عناوين الـ metadata في host البريد (Go بيرفضه وقت الاتصال، والمدير بس هو اللي بيكتبه)، و`https://:443` كان بيتقبل كعنوان سيرفر عند الـ runner. الاتنين اتصلّحوا باختبار.
-- **M95-4:** قيمة فيها علامات تنصيص في `runner.env` بتتغيّر مع أول إعادة كتابة. الإصلاح المقترح: `RenderEnv` يحط القيمة بين علامات ويعمل escape. الـ target محدود دلوقتي بالقيم اللي من غير علامات.
+- **M95-4:** قيمة فيها علامات تنصيص في `runner.env` كانت بتتغيّر مع أول إعادة كتابة. **الإصلاح:** الملف بيقراه systemd (`EnvironmentFile=`) وCompose، مش داو بس، فالقاعدة بقت على قراءة systemd: القيمة بتتكتب زي ما هي لو مافيهاش علامة تنصيص ولا `\` ولا مسافة في الأول أو الآخر (فالملفات الموجودة مابتتغيّرش)، وغير كده بتتكتب بين علامتين مفردتين، أو بين علامتين مزدوجتين مع escape لو فيها علامة مفردة. و`Unquote` بقى يفك الـ escape جوه العلامتين المزدوجتين، والـ runner بيقرا بنفس الدالة. الباقي: قيمة فيها علامة مفردة و`$` مع بعض في `.env` بتاع Compose ممكن Compose يفسّر الـ `$` (حالة نادرة، وقيم المثبّت مافيهاش الاتنين).
 - **مقبول:** جسم البريد اللي فيه `\r\n` بياخد سطر فاضي زيادة، و`https://host:99999` بيتقبل وبيفشل وقت الاتصال.
+
+### M91-1 لـ M91-10: مراجعات النسخ الاحتياطي
+- **الجولة 1 (F1 لـ F11):** 3 Medium. (F1) لو `pg_restore` فشل بعد المسح، الرسالة ماكانتش بتقول إن القاعدة فاضية. (F2) نسخة من غير `database.pgdump` كانت بتعدّي `verify`. (F3) `restore` كان بيكتب ملفات الإعدادات في أي مسار مكتوب في الـ manifest. الـ 3 اتصلّحوا، ومعاهم 5 Low و3 Info (مفاتيح بصيغ مش دقيقة، وقطع chunk كامل، وكلمة السر في الـ argv، ومجلد التجهيز جنب الملف).
+- **الجولة 2 (N1 لـ N6):** إصلاح F3 كان قايمة منع وطلعت ناقصة (`/root/.bashrc`، و`/home/<user>/.ssh`، و`/var/run`). اتبدّلت بقايمة سماح: `/etc/dhow` و`--in-place-root`. واتصلّح: الفحص قبل المسح (N2)، وإعادة فحص المجلد قبل `OpenRoot` (N3)، ونص `pg_restore` (N5)، وملف binary بـ 52 MB اتعمله commit بالغلط (N6، ومادخلش الـ branch).
+- **الجولة 3:** قايمة السماح سليمة (`/etc/dhow2` و`/etc/dhow/../x` و`/` و`/etc` بيترفضوا). 4 Low جداد (M91-6 لـ M91-9) اتصلّحوا في الجلسة الرئيسية، و`--in-place-root` بقى لازم مسار مطلق.
+- **اللي فاضل في M9.8:** `os.Root` على مجلد التجهيز (M91-7)، والمشي بـ `openat(O_NOFOLLOW)` على مجلدات الوجهة (M91-9)، وفحص مجلد `--out` في `create` (M91-10). الافتراضيات (`/etc/dhow` و`/var/lib/dhow-update/backups`) سليمة في التلاتة.
+- **ملاحظة لـ M9.2:** الملفات المسترجعة ملك اللي شغّل الأمر. في Compose ملف سلسلة المفاتيح لازم يبقى ملك مستخدم الحاوية، فتمرين الاسترجاع (M9.3) لازم يشغّل `doctor` بعد الاسترجاع ويتأكد من أمر الـ `chown`، أو `restore` يحافظ على الـ uid والـ gid لما يشتغل كـ root.
+- **مقبول ومكتوب في ADR-0121:** صاحب مفتاح النسخ يقدر يشغّل SQL بصلاحيات مستخدم القاعدة، و`--in-place-root` بيقبل أي مجلد بعمق 2، وسطور `pg_dump` بتتطبع بحد 300 حرف.
 
 ## اللي المراجعة ما غطّتهوش
 

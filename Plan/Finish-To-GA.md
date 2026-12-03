@@ -22,7 +22,7 @@
 
 ## الموجة 2: تنفيذ M9 (بعد إجابات Sabry على أسئلة الخطة)
 
-- [ ] M9.1: `internal/backup` و`dhow-server backup create|list|verify|restore` (U5)
+- [x] M9.1: `internal/backup` و`dhow-server backup create|list|verify|restore` (U5)، [ADR-0121](ADR/0121-backup-format-and-restore-rules.md). تلات مراجعات أمنية مستقلة، وكل Medium اتقفل. فاضل 3 Low في M9.8 (في [`M9-Findings.md`](M9-Findings.md))
 - [x] M9.4: اختبارات الحمل و`make load` ([ADR-0122](ADR/0122-load-tests.md))، والـ job الليلي `load-nightly.yml`. فاضل أول تشغيل `full` أخضر على `main`، وتثبيت الحدود بعد أسبوعين
 - [x] M9.5: جرد الـ fuzz ([ADR-0123](ADR/0123-fuzz-inventory-and-campaign.md)، و[`M9-Fuzz-Inventory.md`](M9-Fuzz-Inventory.md)): 35 target جديد، وإصلاحين، وثغرة Medium في فحص Compose اتقفلت. فاضل: حملة الـ 60 دقيقة (تتشغّل يدوي بعد الدمج على `main`)، وأربع مناطق محتاجة جرد أعمق قبل M9.7
 - [x] M9.6: مراجعة التهديدات (`docs/security-model.md` §16) ونطاق المراجعة (`docs/security/pentest-scope.md`) ونتيجة مراجعة M7 (§16.4). فاضل: قرار Sabry على صفوف «ينتظر Sabry» في §16.3، وصفوف النسخ الاحتياطي بعد دمج M9.1، وجرد الـ fuzz من M9.5
