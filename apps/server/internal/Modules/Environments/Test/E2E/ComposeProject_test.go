@@ -1,12 +1,15 @@
 package e2e_test
 
 import (
+	"fmt"
 	"net/http"
 	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	apptest "github.com/Khaymah/dhow/apps/server/internal/App/Testing"
 )
 
 const stagingPath = "/srv/staging"
@@ -120,4 +123,48 @@ func TestTwoCreatesAtTheSameTimeLeaveOneComposeTarget(t *testing.T) {
 	}
 	wg.Wait()
 	assert.ElementsMatch(t, []int{http.StatusCreated, http.StatusConflict}, statuses)
+}
+
+func TestTwoCreatesWithTheSameHostsInOppositeOrdersNeverDeadlock(t *testing.T) {
+	const rounds = 30
+	w := composeWorld(t)
+	for round := range rounds {
+		project := fmt.Sprintf("race-%d", round)
+		name := fmt.Sprintf("web-%d", round)
+		orders := map[string][]map[string]any{
+			"production": {hostEntry(publicHost, 2201), hostEntry(publicHost, 2202)},
+			"staging":    {hostEntry(publicHost, 2202), hostEntry(publicHost, 2201)},
+		}
+		start := make(chan struct{})
+		results := make(map[string]apptest.Response, len(orders))
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		for env, hosts := range orders {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				res := w.createTarget(w.owner, env, composeBody(w, name, project, "/srv/"+env+"/"+name, hosts...))
+				mu.Lock()
+				results[env] = res
+				mu.Unlock()
+			}()
+		}
+		close(start)
+		wg.Wait()
+		var created, taken int
+		for env, res := range results {
+			switch res.Status {
+			case http.StatusCreated:
+				created++
+			case http.StatusConflict:
+				taken++
+				requireError(t, res, http.StatusConflict, "COMPOSE_PROJECT_TAKEN")
+			default:
+				t.Fatalf("round %d, %s: status %d: %s", round, env, res.Status, res.Raw)
+			}
+		}
+		assert.Equal(t, 1, created, "round %d", round)
+		assert.Equal(t, 1, taken, "round %d", round)
+	}
 }
