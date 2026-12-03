@@ -6,7 +6,7 @@ This page is for whoever runs a Dhow server. It explains what happens to the dat
 
 ## How the database changes between releases
 
-Every release brings database migrations. They run automatically when Dhow starts, under a lock, so only one process migrates at a time. Each migration is one of two kinds:
+Every release brings database migrations. They run automatically when Dhow starts, under a lock, so only one process migrates at a time. If Dhow is stopped by force while it applies a migration, the database may still be running the last command it received. On the next start Dhow waits until that command ends, five minutes at most, and then continues. Each migration is one of two kinds:
 
 | Kind | What it does | Does the previous release still run after it? |
 |---|---|---|
