@@ -31,8 +31,9 @@
 - [x] M11.6أ: قناة الإعلانات الأمنية والقوالب ([ADR-0127](ADR/0127-security-advisory-channel.md)). فاضل منها `docs/security/verify-release.md` لأنه محتاج release حقيقي يتجرّب عليه
 - [x] M9.7: ست مراجعات داخلية مستقلة بسياق نضيف ([ADR-0120](ADR/0120-internal-security-review-only.md)). مفيش Critical ولا High، و7 Medium و13 Low و8 Info في [`M9-Findings.md`](M9-Findings.md)
 - [x] M9.2: مفتاح النسخ في المثبّت، و`DHOW_BACKUP_MAX_BYTES` و`DHOW_BACKUP_KEEP`، والـ timer اليومي، و`migrate dry-run --against-backup`، و`docs/install/backup.md` ([ADR-0128](ADR/0128-backup-operations.md)). مراجعة أمنية مستقلة: واحد Medium و6 Low و5 Info، وكلهم اتقفلوا (M92 في [`M9-Findings.md`](M9-Findings.md))
-- [ ] M9.8: دخل منها الـ runner driver (M97C-2 وC-3 وC-5، [ADR-0130](ADR/0130-runner-image-store-limits.md)) والـ throttle (M97C-1 وM94-1، [ADR-0132](ADR/0132-runner-auth-throttle-per-runner.md)) وM91-10. لسه: الـ step-up (M97A-1 وA-2 ومعاهم M98A-1 وM98A-2)، وCompose (M97F)، والـ masking (M97E-1 وE-2)، وإصلاحات السيرفر الصغيرة
-- [ ] بعدهم بالترتيب: M9.3 وM9.9
+- [ ] M9.8: دخل منها الـ runner driver ([ADR-0130](ADR/0130-runner-image-store-limits.md))، والـ throttle ([ADR-0132](ADR/0132-runner-auth-throttle-per-runner.md))، وM91-10، والـ masking (M97E-1 وE-2 بعد تلات مراجعات)، والـ fencing بعد الاسترجاع ([ADR-0133](ADR/0133-fencing-after-restore.md))، وإصلاحات السيرفر الصغيرة (M97A-3 وA-5 وM98B)، وCompose (M97F و M98F، [ADR-0131](ADR/0131-compose-project-name-is-unique-per-host.md)). لسه: الـ step-up (M97A-1 وA-2 ومعاهم M98A-1 وM98A-2)، و`make check` كامل على الكل
+- [ ] M9.3: سيناريوهات الفوضى التلاتة الجديدة خضرا في workflow `chaos` (وطلّعت M93-1 واتقفلت بـ [ADR-0134](ADR/0134-migration-run-lock.md))، وتمرين الاسترجاع `m9` عدّى 53 فحص من 55 في أول تشغيل والباقي اتصلّح ومستني تشغيل أخضر. وبعده M9.9
+- [ ] M4.5 وM4.6 وM10.6: شغّالين في worktrees (بدأوا 2026-12-03)
 
 ## الموجة 3: M10 ثم M11
 

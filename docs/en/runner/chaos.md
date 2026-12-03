@@ -37,7 +37,7 @@ echo "127.0.0.1 sink.dhow.test" | sudo tee -a /etc/hosts
 make runner-chaos CHAOS_RUN="systemd-run --user --pipe --wait --collect -p Delegate=yes --"
 ```
 
-The suite takes 20 to 25 minutes. It sets up everything it needs in a fresh directory under `/tmp`:
+The suite takes about 15 minutes on a CI machine. It sets up everything it needs in a fresh directory under `/tmp`:
 
 - a throwaway CA;
 - a TLS registry on `localhost:5000`, with a slow path on `localhost:5001`;

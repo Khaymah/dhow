@@ -37,7 +37,7 @@ echo "127.0.0.1 sink.dhow.test" | sudo tee -a /etc/hosts
 make runner-chaos CHAOS_RUN="systemd-run --user --pipe --wait --collect -p Delegate=yes --"
 ```
 
-تأخذ المجموعة من 20 إلى 25 دقيقة. تجهّز كل ما تحتاجه في مجلد جديد تحت `/tmp`:
+تأخذ المجموعة نحو 15 دقيقة على جهاز CI. تجهّز كل ما تحتاجه في مجلد جديد تحت `/tmp`:
 
 - سلطة شهادات مؤقتة؛
 - سجل صور مع TLS على `localhost:5000`، ومسار بطيء على `localhost:5001`؛
