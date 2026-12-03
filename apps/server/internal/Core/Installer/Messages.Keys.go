@@ -122,6 +122,7 @@ const (
 	KeyNeedRoot                Key = "need.root"
 	KeyNotReady                Key = "not.ready"
 	KeyNoteBreachedOff         Key = "note.breached.off"
+	KeyNoteBackupUnitsKept     Key = "note.backup.units.kept"
 	KeyNoteExistingProxy       Key = "note.existing.proxy"
 	KeyNoteManualMode          Key = "note.manual.mode"
 	KeyNoteNginxHTTP2          Key = "note.nginx.http2"

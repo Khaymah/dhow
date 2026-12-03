@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"bytes"
 	"context"
 	"errors"
 
@@ -46,8 +47,27 @@ func (b *Builder) backupSteps() []Step {
 	return []Step{units, timer}
 }
 
+func foreignBackupUnit(sys System) string {
+	for _, f := range []struct {
+		path string
+		data []byte
+	}{{BackupUnitPath, BackupUnitFile}, {BackupTimerPath, BackupTimerFile}} {
+		if !exists(sys, f.path) {
+			continue
+		}
+		have, err := sys.ReadFile(f.path)
+		if err != nil || !bytes.Equal(have, f.data) {
+			return f.path
+		}
+	}
+	return ""
+}
+
 func backupTimerOffSteps(sys System, m Messages) []Step {
 	if !exists(sys, BackupTimerPath) && !exists(sys, BackupUnitPath) {
+		return nil
+	}
+	if foreignBackupUnit(sys) != "" {
 		return nil
 	}
 	disable := Cmd("systemctl", "disable", "--now", backupTimerName)

@@ -122,6 +122,7 @@ var enMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyNeedRoot:                "This command changes the system, so run it as root, for example with sudo. Only install --dry-run works without root.",
 	KeyNotReady:                "dhow did not become ready in time",
 	KeyNoteBreachedOff:         "The breached-password check is off (DHOW_BREACHED_PASSWORD_CHECK=false).",
+	KeyNoteBackupUnitsKept:     "%s is not the file this installer writes, so the daily backup units were left as they are. Remove them yourself if you do not want them.",
 	KeyNoteExistingProxy:       "Configure your proxy to serve %s and forward to Dhow like this:",
 	KeyNoteManualMode:          "%s is not on the supported list: manual mode. The installer will not install packages, and everything else works the same.",
 	KeyNoteNginxHTTP2:          "These are the configurations tested in deploy/proxy-check. nginx older than 1.25.1 does not know `http2 on;`: drop that line or use `listen 443 ssl http2;`. Adjust the certificate paths to yours, and see docs/en/install/reverse-proxy.md.",

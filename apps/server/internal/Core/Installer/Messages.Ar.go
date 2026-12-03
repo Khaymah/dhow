@@ -122,6 +122,7 @@ var arMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyNeedRoot:                "هذا الأمر يغيّر في النظام، فشغّله بصلاحيات root، مثلًا عبر sudo. الأمر install --dry-run وحده يعمل دون root.",
 	KeyNotReady:                "لم يصبح dhow جاهزًا في الوقت المحدد",
 	KeyNoteBreachedOff:         "فحص كلمات السر المسرّبة متوقف (DHOW_BREACHED_PASSWORD_CHECK=false).",
+	KeyNoteBackupUnitsKept:     "الملف %s ليس من الملفات التي يكتبها هذا المثبّت، فتركنا وحدات النسخ اليومي كما هي. احذفها بنفسك إن لم تكن تريدها.",
 	KeyNoteExistingProxy:       "اضبط الـ proxy الخاص بك ليخدم %s ويحوّل الطلبات إلى داو بهذا الشكل:",
 	KeyNoteManualMode:          "%s ليست في قائمة التوزيعات المدعومة، لذلك سنعمل بالوضع اليدوي: لن يثبّت installer أي packages، ويبقى كل شيء آخر كما هو.",
 	KeyNoteNginxHTTP2:          "هذه هي الإعدادات التي جرّبناها في deploy/proxy-check. لا يعرف nginx الأقدم من 1.25.1 السطر `http2 on;`: احذفه أو استخدم `listen 443 ssl http2;`. وغيّر مسارات الشهادة إلى مساراتك، وراجع docs/install/reverse-proxy.md.",
