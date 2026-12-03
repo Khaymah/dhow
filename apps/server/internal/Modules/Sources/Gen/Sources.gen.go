@@ -16,6 +16,27 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for GitConnectionState.
+const (
+	Active    GitConnectionState = "active"
+	Revoked   GitConnectionState = "revoked"
+	Suspended GitConnectionState = "suspended"
+)
+
+// Valid indicates whether the value is a known member of the GitConnectionState enum.
+func (e GitConnectionState) Valid() bool {
+	switch e {
+	case Active:
+		return true
+	case Revoked:
+		return true
+	case Suspended:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GitProvider.
 const (
 	Generic GitProvider = "generic"
@@ -57,13 +78,19 @@ func (e GitTransport) Valid() bool {
 
 // Defines values for RepositoryState.
 const (
-	HostKeyUnconfirmed RepositoryState = "host_key_unconfirmed"
-	Ready              RepositoryState = "ready"
+	ConnectionRevoked   RepositoryState = "connection_revoked"
+	ConnectionSuspended RepositoryState = "connection_suspended"
+	HostKeyUnconfirmed  RepositoryState = "host_key_unconfirmed"
+	Ready               RepositoryState = "ready"
 )
 
 // Valid indicates whether the value is a known member of the RepositoryState enum.
 func (e RepositoryState) Valid() bool {
 	switch e {
+	case ConnectionRevoked:
+		return true
+	case ConnectionSuspended:
+		return true
 	case HostKeyUnconfirmed:
 		return true
 	case Ready:
@@ -132,6 +159,152 @@ type ErrorResponse struct {
 	Success bool      `json:"Success"`
 }
 
+// FinishGitHubInstallRequest defines model for FinishGitHubInstallRequest.
+type FinishGitHubInstallRequest struct {
+	Code           string `json:"Code"`
+	InstallationId int64  `json:"InstallationId"`
+	State          string `json:"State"`
+}
+
+// GitConnection defines model for GitConnection.
+type GitConnection struct {
+	// AccountLogin The GitHub account or organization the App is installed on.
+	AccountLogin   *string            `json:"AccountLogin,omitempty"`
+	CreatedAt      time.Time          `json:"CreatedAt"`
+	Id             openapi_types.UUID `json:"Id"`
+	InstallationId *int64             `json:"InstallationId,omitempty"`
+	Provider       GitProvider        `json:"Provider"`
+	State          GitConnectionState `json:"State"`
+}
+
+// GitConnectionRepositoriesResponse defines model for GitConnectionRepositoriesResponse.
+type GitConnectionRepositoriesResponse struct {
+	Data  *[]GitConnectionRepository `json:"Data,omitempty"`
+	Error *ErrorDetail               `json:"Error,omitempty"`
+
+	// Message An i18n key such as `system.meta.loaded`. The client translates it.
+	//
+	// Example: system.meta.loaded
+	Message *string   `json:"Message,omitempty"`
+	Meta    *PageMeta `json:"Meta,omitempty"`
+	Success bool      `json:"Success"`
+}
+
+// GitConnectionRepository defines model for GitConnectionRepository.
+type GitConnectionRepository struct {
+	DefaultBranch string `json:"DefaultBranch"`
+
+	// ExternalId The repository id on the provider. Send it to link the repository.
+	ExternalId string `json:"ExternalId"`
+	FullName   string `json:"FullName"`
+	Private    bool   `json:"Private"`
+}
+
+// GitConnectionResponse defines model for GitConnectionResponse.
+type GitConnectionResponse struct {
+	Data  *GitConnection `json:"Data,omitempty"`
+	Error *ErrorDetail   `json:"Error,omitempty"`
+
+	// Message An i18n key such as `system.meta.loaded`. The client translates it.
+	//
+	// Example: system.meta.loaded
+	Message *string   `json:"Message,omitempty"`
+	Meta    *PageMeta `json:"Meta,omitempty"`
+	Success bool      `json:"Success"`
+}
+
+// GitConnectionState defines model for GitConnectionState.
+type GitConnectionState string
+
+// GitConnectionsResponse defines model for GitConnectionsResponse.
+type GitConnectionsResponse struct {
+	Data  *[]GitConnection `json:"Data,omitempty"`
+	Error *ErrorDetail     `json:"Error,omitempty"`
+
+	// Message An i18n key such as `system.meta.loaded`. The client translates it.
+	//
+	// Example: system.meta.loaded
+	Message *string   `json:"Message,omitempty"`
+	Meta    *PageMeta `json:"Meta,omitempty"`
+	Success bool      `json:"Success"`
+}
+
+// GitHubApp defines model for GitHubApp.
+type GitHubApp struct {
+	AppId      *int64     `json:"AppId,omitempty"`
+	Configured bool       `json:"Configured"`
+	CreatedAt  *time.Time `json:"CreatedAt,omitempty"`
+
+	// InstallUrl Where an organization installs the App on GitHub.
+	InstallUrl *string `json:"InstallUrl,omitempty"`
+	Slug       *string `json:"Slug,omitempty"`
+
+	// WebhookUrl Where GitHub sends events. The same address for every repository.
+	WebhookUrl string `json:"WebhookUrl"`
+}
+
+// GitHubAppResponse defines model for GitHubAppResponse.
+type GitHubAppResponse struct {
+	Data  *GitHubApp   `json:"Data,omitempty"`
+	Error *ErrorDetail `json:"Error,omitempty"`
+
+	// Message An i18n key such as `system.meta.loaded`. The client translates it.
+	//
+	// Example: system.meta.loaded
+	Message *string   `json:"Message,omitempty"`
+	Meta    *PageMeta `json:"Meta,omitempty"`
+	Success bool      `json:"Success"`
+}
+
+// GitHubCodeRequest defines model for GitHubCodeRequest.
+type GitHubCodeRequest struct {
+	Code  string `json:"Code"`
+	State string `json:"State"`
+}
+
+// GitHubInstall defines model for GitHubInstall.
+type GitHubInstall struct {
+	ExpiresAt  time.Time `json:"ExpiresAt"`
+	InstallUrl string    `json:"InstallUrl"`
+}
+
+// GitHubInstallResponse defines model for GitHubInstallResponse.
+type GitHubInstallResponse struct {
+	Data  *GitHubInstall `json:"Data,omitempty"`
+	Error *ErrorDetail   `json:"Error,omitempty"`
+
+	// Message An i18n key such as `system.meta.loaded`. The client translates it.
+	//
+	// Example: system.meta.loaded
+	Message *string   `json:"Message,omitempty"`
+	Meta    *PageMeta `json:"Meta,omitempty"`
+	Success bool      `json:"Success"`
+}
+
+// GitHubManifest defines model for GitHubManifest.
+type GitHubManifest struct {
+	ExpiresAt time.Time `json:"ExpiresAt"`
+
+	// Manifest The manifest as JSON text, for the form field named `manifest`.
+	Manifest string `json:"Manifest"`
+
+	// PostUrl The GitHub address to post the manifest to, with the single use `state`.
+	PostUrl string `json:"PostUrl"`
+}
+
+// GitHubManifestResponse defines model for GitHubManifestResponse.
+type GitHubManifestResponse struct {
+	Data  *GitHubManifest `json:"Data,omitempty"`
+	Error *ErrorDetail    `json:"Error,omitempty"`
+
+	// Message An i18n key such as `system.meta.loaded`. The client translates it.
+	//
+	// Example: system.meta.loaded
+	Message *string   `json:"Message,omitempty"`
+	Meta    *PageMeta `json:"Meta,omitempty"`
+	Success bool      `json:"Success"`
+}
+
 // GitProvider defines model for GitProvider.
 type GitProvider string
 
@@ -140,11 +313,17 @@ type GitTransport string
 
 // LinkRepositoryRequest defines model for LinkRepositoryRequest.
 type LinkRepositoryRequest struct {
-	// CloneUrl `ssh://user@host[:port]/path`, `user@host:path` or `https://host[:port]/path`. A DNS name, never an IP address, and no password, query, `..` or leading dash.
-	CloneUrl string `json:"CloneUrl"`
+	// CloneUrl `ssh://user@host[:port]/path`, `user@host:path` or `https://host[:port]/path`. A DNS name, never an IP address, and no password, query, `..` or leading dash. Required unless `ConnectionId` is sent.
+	CloneUrl *string `json:"CloneUrl,omitempty"`
+
+	// ConnectionId A GitHub connection of the organization. With `ExternalId` it links a GitHub repository instead of a clone address. Dhow asks GitHub for the repository, so a name or address sent by the caller is never trusted.
+	ConnectionId *openapi_types.UUID `json:"ConnectionId,omitempty"`
 
 	// DefaultBranch Defaults to `main`. A branch name by the rules of `git check-ref-format`.
 	DefaultBranch *string `json:"DefaultBranch,omitempty"`
+
+	// ExternalId The repository id from the list of the connection. Needs `ConnectionId`.
+	ExternalId *string `json:"ExternalId,omitempty"`
 }
 
 // LinkRepositoryResponse defines model for LinkRepositoryResponse.
@@ -194,7 +373,7 @@ type Repository struct {
 	ProjectId               openapi_types.UUID `json:"ProjectId"`
 	Provider                GitProvider        `json:"Provider"`
 
-	// State `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint.
+	// State `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it.
 	State     RepositoryState `json:"State"`
 	Transport GitTransport    `json:"Transport"`
 	UpdatedAt time.Time       `json:"UpdatedAt"`
@@ -216,7 +395,7 @@ type RepositoryResponse struct {
 	Success bool      `json:"Success"`
 }
 
-// RepositoryState `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint.
+// RepositoryState `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it.
 type RepositoryState string
 
 // RepositoryWithSecret defines model for RepositoryWithSecret.
@@ -225,6 +404,15 @@ type RepositoryWithSecret struct {
 
 	// WebhookSecret The webhook secret. Shown only in the answer that made it.
 	WebhookSecret *string `json:"WebhookSecret,omitempty"`
+}
+
+// StartGitHubManifestRequest defines model for StartGitHubManifestRequest.
+type StartGitHubManifestRequest struct {
+	// Name The App name on GitHub. Defaults to `Dhow`. GitHub needs a name nobody uses.
+	Name *string `json:"Name,omitempty"`
+
+	// Organization A GitHub organization that owns the App. Without it the App belongs to the person who registers it.
+	Organization *string `json:"Organization,omitempty"`
 }
 
 // WebhookSecretResponse defines model for WebhookSecretResponse.
@@ -240,6 +428,9 @@ type WebhookSecretResponse struct {
 	Success bool      `json:"Success"`
 }
 
+// GitConnectionId defines model for GitConnectionId.
+type GitConnectionId = openapi_types.UUID
+
 // Id defines model for Id.
 type Id = openapi_types.UUID
 
@@ -249,6 +440,15 @@ type ProjectId = openapi_types.UUID
 // Error defines model for Error.
 type Error = ErrorResponse
 
+// StartGitHubManifestJSONRequestBody defines body for StartGitHubManifest for application/json ContentType.
+type StartGitHubManifestJSONRequestBody = StartGitHubManifestRequest
+
+// FinishGitHubManifestJSONRequestBody defines body for FinishGitHubManifest for application/json ContentType.
+type FinishGitHubManifestJSONRequestBody = GitHubCodeRequest
+
+// FinishGitHubInstallJSONRequestBody defines body for FinishGitHubInstall for application/json ContentType.
+type FinishGitHubInstallJSONRequestBody = FinishGitHubInstallRequest
+
 // LinkRepositoryJSONRequestBody defines body for LinkRepository for application/json ContentType.
 type LinkRepositoryJSONRequestBody = LinkRepositoryRequest
 
@@ -257,6 +457,33 @@ type ConfirmHostKeyJSONRequestBody = ConfirmHostKeyRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetGitHubApp Show the GitHub App of this server
+	// (GET /instance/git-providers/github)
+	GetGitHubApp(w http.ResponseWriter, r *http.Request)
+	// StartGitHubManifest Start making the GitHub App
+	// (POST /instance/git-providers/github/manifest)
+	StartGitHubManifest(w http.ResponseWriter, r *http.Request)
+	// FinishGitHubManifest Finish making the GitHub App
+	// (POST /instance/git-providers/github/manifest-callback)
+	FinishGitHubManifest(w http.ResponseWriter, r *http.Request)
+	// RemoveGitHubApp Remove the GitHub App from this server
+	// (POST /instance/git-providers/github/remove)
+	RemoveGitHubApp(w http.ResponseWriter, r *http.Request)
+	// ListGitConnections List the Git connections of an organization
+	// (GET /organizations/{id}/git-connections)
+	ListGitConnections(w http.ResponseWriter, r *http.Request, id Id)
+	// StartGitHubInstall Start connecting a GitHub installation
+	// (POST /organizations/{id}/git-connections/github/install)
+	StartGitHubInstall(w http.ResponseWriter, r *http.Request, id Id)
+	// FinishGitHubInstall Finish connecting a GitHub installation
+	// (POST /organizations/{id}/git-connections/github/install-callback)
+	FinishGitHubInstall(w http.ResponseWriter, r *http.Request, id Id)
+	// ListGitConnectionRepositories List the repositories a connection can read
+	// (GET /organizations/{id}/git-connections/{connectionId}/repositories)
+	ListGitConnectionRepositories(w http.ResponseWriter, r *http.Request, id Id, connectionId GitConnectionId)
+	// RevokeGitConnection Close a Git connection
+	// (POST /organizations/{id}/git-connections/{connectionId}/revoke)
+	RevokeGitConnection(w http.ResponseWriter, r *http.Request, id Id, connectionId GitConnectionId)
 	// UnlinkRepository Unlink the repository from a project
 	// (DELETE /organizations/{id}/projects/{projectId}/repository)
 	UnlinkRepository(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId)
@@ -283,6 +510,60 @@ type ServerInterface interface {
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 
 type Unimplemented struct{}
+
+// GetGitHubApp Show the GitHub App of this server
+// (GET /instance/git-providers/github)
+func (_ Unimplemented) GetGitHubApp(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// StartGitHubManifest Start making the GitHub App
+// (POST /instance/git-providers/github/manifest)
+func (_ Unimplemented) StartGitHubManifest(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// FinishGitHubManifest Finish making the GitHub App
+// (POST /instance/git-providers/github/manifest-callback)
+func (_ Unimplemented) FinishGitHubManifest(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RemoveGitHubApp Remove the GitHub App from this server
+// (POST /instance/git-providers/github/remove)
+func (_ Unimplemented) RemoveGitHubApp(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListGitConnections List the Git connections of an organization
+// (GET /organizations/{id}/git-connections)
+func (_ Unimplemented) ListGitConnections(w http.ResponseWriter, r *http.Request, id Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// StartGitHubInstall Start connecting a GitHub installation
+// (POST /organizations/{id}/git-connections/github/install)
+func (_ Unimplemented) StartGitHubInstall(w http.ResponseWriter, r *http.Request, id Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// FinishGitHubInstall Finish connecting a GitHub installation
+// (POST /organizations/{id}/git-connections/github/install-callback)
+func (_ Unimplemented) FinishGitHubInstall(w http.ResponseWriter, r *http.Request, id Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListGitConnectionRepositories List the repositories a connection can read
+// (GET /organizations/{id}/git-connections/{connectionId}/repositories)
+func (_ Unimplemented) ListGitConnectionRepositories(w http.ResponseWriter, r *http.Request, id Id, connectionId GitConnectionId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RevokeGitConnection Close a Git connection
+// (POST /organizations/{id}/git-connections/{connectionId}/revoke)
+func (_ Unimplemented) RevokeGitConnection(w http.ResponseWriter, r *http.Request, id Id, connectionId GitConnectionId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // UnlinkRepository Unlink the repository from a project
 // (DELETE /organizations/{id}/projects/{projectId}/repository)
@@ -334,6 +615,210 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetGitHubApp operation middleware
+func (siw *ServerInterfaceWrapper) GetGitHubApp(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetGitHubApp(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartGitHubManifest operation middleware
+func (siw *ServerInterfaceWrapper) StartGitHubManifest(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartGitHubManifest(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FinishGitHubManifest operation middleware
+func (siw *ServerInterfaceWrapper) FinishGitHubManifest(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishGitHubManifest(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveGitHubApp operation middleware
+func (siw *ServerInterfaceWrapper) RemoveGitHubApp(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveGitHubApp(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListGitConnections operation middleware
+func (siw *ServerInterfaceWrapper) ListGitConnections(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGitConnections(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartGitHubInstall operation middleware
+func (siw *ServerInterfaceWrapper) StartGitHubInstall(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartGitHubInstall(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FinishGitHubInstall operation middleware
+func (siw *ServerInterfaceWrapper) FinishGitHubInstall(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishGitHubInstall(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListGitConnectionRepositories operation middleware
+func (siw *ServerInterfaceWrapper) ListGitConnectionRepositories(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "connectionId" -------------
+	var connectionId GitConnectionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connectionId", chi.URLParam(r, "connectionId"), &connectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connectionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGitConnectionRepositories(w, r, id, connectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeGitConnection operation middleware
+func (siw *ServerInterfaceWrapper) RevokeGitConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "connectionId" -------------
+	var connectionId GitConnectionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connectionId", chi.URLParam(r, "connectionId"), &connectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connectionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeGitConnection(w, r, id, connectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // UnlinkRepository operation middleware
 func (siw *ServerInterfaceWrapper) UnlinkRepository(w http.ResponseWriter, r *http.Request) {
@@ -714,11 +1199,404 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/organizations/{id}/projects/{projectId}/repository/rotate-webhook-secret", wrapper.RotateWebhookSecret)
 	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/instance/git-providers/github", wrapper.GetGitHubApp)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/instance/git-providers/github/manifest", wrapper.StartGitHubManifest)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/instance/git-providers/github/manifest-callback", wrapper.FinishGitHubManifest)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/instance/git-providers/github/remove", wrapper.RemoveGitHubApp)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{id}/git-connections", wrapper.ListGitConnections)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{id}/git-connections/github/install", wrapper.StartGitHubInstall)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{id}/git-connections/github/install-callback", wrapper.FinishGitHubInstall)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{id}/git-connections/{connectionId}/revoke", wrapper.RevokeGitConnection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{id}/git-connections/{connectionId}/repositories", wrapper.ListGitConnectionRepositories)
+	})
 
 	return r
 }
 
 type ErrorJSONResponse ErrorResponse
+
+type GetGitHubAppRequestObject struct {
+}
+
+type GetGitHubAppResponseObject interface {
+	VisitGetGitHubAppResponse(w http.ResponseWriter) error
+}
+
+type GetGitHubApp200JSONResponse GitHubAppResponse
+
+func (response GetGitHubApp200JSONResponse) VisitGetGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGitHubAppdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response GetGitHubAppdefaultJSONResponse) VisitGetGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartGitHubManifestRequestObject struct {
+	Body *StartGitHubManifestJSONRequestBody
+}
+
+type StartGitHubManifestResponseObject interface {
+	VisitStartGitHubManifestResponse(w http.ResponseWriter) error
+}
+
+type StartGitHubManifest200JSONResponse GitHubManifestResponse
+
+func (response StartGitHubManifest200JSONResponse) VisitStartGitHubManifestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartGitHubManifestdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response StartGitHubManifestdefaultJSONResponse) VisitStartGitHubManifestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishGitHubManifestRequestObject struct {
+	Body *FinishGitHubManifestJSONRequestBody
+}
+
+type FinishGitHubManifestResponseObject interface {
+	VisitFinishGitHubManifestResponse(w http.ResponseWriter) error
+}
+
+type FinishGitHubManifest200JSONResponse GitHubAppResponse
+
+func (response FinishGitHubManifest200JSONResponse) VisitFinishGitHubManifestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishGitHubManifestdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response FinishGitHubManifestdefaultJSONResponse) VisitFinishGitHubManifestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGitHubAppRequestObject struct {
+}
+
+type RemoveGitHubAppResponseObject interface {
+	VisitRemoveGitHubAppResponse(w http.ResponseWriter) error
+}
+
+type RemoveGitHubApp200JSONResponse GitHubAppResponse
+
+func (response RemoveGitHubApp200JSONResponse) VisitRemoveGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGitHubAppdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response RemoveGitHubAppdefaultJSONResponse) VisitRemoveGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGitConnectionsRequestObject struct {
+	Id Id `json:"id"`
+}
+
+type ListGitConnectionsResponseObject interface {
+	VisitListGitConnectionsResponse(w http.ResponseWriter) error
+}
+
+type ListGitConnections200JSONResponse GitConnectionsResponse
+
+func (response ListGitConnections200JSONResponse) VisitListGitConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGitConnectionsdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response ListGitConnectionsdefaultJSONResponse) VisitListGitConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartGitHubInstallRequestObject struct {
+	Id Id `json:"id"`
+}
+
+type StartGitHubInstallResponseObject interface {
+	VisitStartGitHubInstallResponse(w http.ResponseWriter) error
+}
+
+type StartGitHubInstall200JSONResponse GitHubInstallResponse
+
+func (response StartGitHubInstall200JSONResponse) VisitStartGitHubInstallResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartGitHubInstalldefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response StartGitHubInstalldefaultJSONResponse) VisitStartGitHubInstallResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishGitHubInstallRequestObject struct {
+	Id   Id `json:"id"`
+	Body *FinishGitHubInstallJSONRequestBody
+}
+
+type FinishGitHubInstallResponseObject interface {
+	VisitFinishGitHubInstallResponse(w http.ResponseWriter) error
+}
+
+type FinishGitHubInstall200JSONResponse GitConnectionResponse
+
+func (response FinishGitHubInstall200JSONResponse) VisitFinishGitHubInstallResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishGitHubInstall201JSONResponse GitConnectionResponse
+
+func (response FinishGitHubInstall201JSONResponse) VisitFinishGitHubInstallResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishGitHubInstalldefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response FinishGitHubInstalldefaultJSONResponse) VisitFinishGitHubInstallResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGitConnectionRepositoriesRequestObject struct {
+	Id           Id              `json:"id"`
+	ConnectionId GitConnectionId `json:"connectionId"`
+}
+
+type ListGitConnectionRepositoriesResponseObject interface {
+	VisitListGitConnectionRepositoriesResponse(w http.ResponseWriter) error
+}
+
+type ListGitConnectionRepositories200JSONResponse GitConnectionRepositoriesResponse
+
+func (response ListGitConnectionRepositories200JSONResponse) VisitListGitConnectionRepositoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGitConnectionRepositoriesdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response ListGitConnectionRepositoriesdefaultJSONResponse) VisitListGitConnectionRepositoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeGitConnectionRequestObject struct {
+	Id           Id              `json:"id"`
+	ConnectionId GitConnectionId `json:"connectionId"`
+}
+
+type RevokeGitConnectionResponseObject interface {
+	VisitRevokeGitConnectionResponse(w http.ResponseWriter) error
+}
+
+type RevokeGitConnection200JSONResponse GitConnectionResponse
+
+func (response RevokeGitConnection200JSONResponse) VisitRevokeGitConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeGitConnectiondefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response RevokeGitConnectiondefaultJSONResponse) VisitRevokeGitConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type UnlinkRepositoryRequestObject struct {
 	Id        Id        `json:"id"`
@@ -1018,6 +1896,33 @@ func (response RotateWebhookSecretdefaultJSONResponse) VisitRotateWebhookSecretR
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetGitHubApp Show the GitHub App of this server
+	// (GET /instance/git-providers/github)
+	GetGitHubApp(ctx context.Context, request GetGitHubAppRequestObject) (GetGitHubAppResponseObject, error)
+	// StartGitHubManifest Start making the GitHub App
+	// (POST /instance/git-providers/github/manifest)
+	StartGitHubManifest(ctx context.Context, request StartGitHubManifestRequestObject) (StartGitHubManifestResponseObject, error)
+	// FinishGitHubManifest Finish making the GitHub App
+	// (POST /instance/git-providers/github/manifest-callback)
+	FinishGitHubManifest(ctx context.Context, request FinishGitHubManifestRequestObject) (FinishGitHubManifestResponseObject, error)
+	// RemoveGitHubApp Remove the GitHub App from this server
+	// (POST /instance/git-providers/github/remove)
+	RemoveGitHubApp(ctx context.Context, request RemoveGitHubAppRequestObject) (RemoveGitHubAppResponseObject, error)
+	// ListGitConnections List the Git connections of an organization
+	// (GET /organizations/{id}/git-connections)
+	ListGitConnections(ctx context.Context, request ListGitConnectionsRequestObject) (ListGitConnectionsResponseObject, error)
+	// StartGitHubInstall Start connecting a GitHub installation
+	// (POST /organizations/{id}/git-connections/github/install)
+	StartGitHubInstall(ctx context.Context, request StartGitHubInstallRequestObject) (StartGitHubInstallResponseObject, error)
+	// FinishGitHubInstall Finish connecting a GitHub installation
+	// (POST /organizations/{id}/git-connections/github/install-callback)
+	FinishGitHubInstall(ctx context.Context, request FinishGitHubInstallRequestObject) (FinishGitHubInstallResponseObject, error)
+	// ListGitConnectionRepositories List the repositories a connection can read
+	// (GET /organizations/{id}/git-connections/{connectionId}/repositories)
+	ListGitConnectionRepositories(ctx context.Context, request ListGitConnectionRepositoriesRequestObject) (ListGitConnectionRepositoriesResponseObject, error)
+	// RevokeGitConnection Close a Git connection
+	// (POST /organizations/{id}/git-connections/{connectionId}/revoke)
+	RevokeGitConnection(ctx context.Context, request RevokeGitConnectionRequestObject) (RevokeGitConnectionResponseObject, error)
 	// UnlinkRepository Unlink the repository from a project
 	// (DELETE /organizations/{id}/projects/{projectId}/repository)
 	UnlinkRepository(ctx context.Context, request UnlinkRepositoryRequestObject) (UnlinkRepositoryResponseObject, error)
@@ -1078,6 +1983,255 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// GetGitHubApp operation middleware
+func (sh *strictHandler) GetGitHubApp(w http.ResponseWriter, r *http.Request) {
+	var request GetGitHubAppRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetGitHubApp(ctx, request.(GetGitHubAppRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetGitHubApp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetGitHubAppResponseObject); ok {
+		if err := validResponse.VisitGetGitHubAppResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartGitHubManifest operation middleware
+func (sh *strictHandler) StartGitHubManifest(w http.ResponseWriter, r *http.Request) {
+	var request StartGitHubManifestRequestObject
+
+	var body StartGitHubManifestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartGitHubManifest(ctx, request.(StartGitHubManifestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartGitHubManifest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartGitHubManifestResponseObject); ok {
+		if err := validResponse.VisitStartGitHubManifestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FinishGitHubManifest operation middleware
+func (sh *strictHandler) FinishGitHubManifest(w http.ResponseWriter, r *http.Request) {
+	var request FinishGitHubManifestRequestObject
+
+	var body FinishGitHubManifestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.FinishGitHubManifest(ctx, request.(FinishGitHubManifestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishGitHubManifest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishGitHubManifestResponseObject); ok {
+		if err := validResponse.VisitFinishGitHubManifestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveGitHubApp operation middleware
+func (sh *strictHandler) RemoveGitHubApp(w http.ResponseWriter, r *http.Request) {
+	var request RemoveGitHubAppRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveGitHubApp(ctx, request.(RemoveGitHubAppRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveGitHubApp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveGitHubAppResponseObject); ok {
+		if err := validResponse.VisitRemoveGitHubAppResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListGitConnections operation middleware
+func (sh *strictHandler) ListGitConnections(w http.ResponseWriter, r *http.Request, id Id) {
+	var request ListGitConnectionsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListGitConnections(ctx, request.(ListGitConnectionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGitConnections")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGitConnectionsResponseObject); ok {
+		if err := validResponse.VisitListGitConnectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartGitHubInstall operation middleware
+func (sh *strictHandler) StartGitHubInstall(w http.ResponseWriter, r *http.Request, id Id) {
+	var request StartGitHubInstallRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartGitHubInstall(ctx, request.(StartGitHubInstallRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartGitHubInstall")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartGitHubInstallResponseObject); ok {
+		if err := validResponse.VisitStartGitHubInstallResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FinishGitHubInstall operation middleware
+func (sh *strictHandler) FinishGitHubInstall(w http.ResponseWriter, r *http.Request, id Id) {
+	var request FinishGitHubInstallRequestObject
+
+	request.Id = id
+
+	var body FinishGitHubInstallJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.FinishGitHubInstall(ctx, request.(FinishGitHubInstallRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishGitHubInstall")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishGitHubInstallResponseObject); ok {
+		if err := validResponse.VisitFinishGitHubInstallResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListGitConnectionRepositories operation middleware
+func (sh *strictHandler) ListGitConnectionRepositories(w http.ResponseWriter, r *http.Request, id Id, connectionId GitConnectionId) {
+	var request ListGitConnectionRepositoriesRequestObject
+
+	request.Id = id
+	request.ConnectionId = connectionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListGitConnectionRepositories(ctx, request.(ListGitConnectionRepositoriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGitConnectionRepositories")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGitConnectionRepositoriesResponseObject); ok {
+		if err := validResponse.VisitListGitConnectionRepositoriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeGitConnection operation middleware
+func (sh *strictHandler) RevokeGitConnection(w http.ResponseWriter, r *http.Request, id Id, connectionId GitConnectionId) {
+	var request RevokeGitConnectionRequestObject
+
+	request.Id = id
+	request.ConnectionId = connectionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RevokeGitConnection(ctx, request.(RevokeGitConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeGitConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeGitConnectionResponseObject); ok {
+		if err := validResponse.VisitRevokeGitConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // UnlinkRepository operation middleware

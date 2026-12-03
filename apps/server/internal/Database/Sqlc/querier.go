@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
@@ -56,6 +57,9 @@ type Querier interface {
 	CountDataKeysToSupersede(ctx context.Context, cutoff time.Time) (int64, error)
 	CountDeployments(ctx context.Context, arg CountDeploymentsParams) (int64, error)
 	CountEnvironments(ctx context.Context, arg CountEnvironmentsParams) (int64, error)
+	CountGitHubAppClientSecretsUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
+	CountGitHubAppPrivateKeysUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
+	CountGitHubAppWebhookSecretsUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
 	CountIdentitiesByProvider(ctx context.Context) ([]CountIdentitiesByProviderRow, error)
 	CountIngestTokens(ctx context.Context, arg CountIngestTokensParams) (int64, error)
 	CountIngestedArtifacts(ctx context.Context, arg CountIngestedArtifactsParams) (int64, error)
@@ -246,6 +250,24 @@ type Querier interface {
 	GetUserPreferences(ctx context.Context, userID uuid.UUID) (GetUserPreferencesRow, error)
 	GetUserReleaseNotesSeen(ctx context.Context, userID uuid.UUID) (string, error)
 	GetVariableForUpdate(ctx context.Context, arg GetVariableForUpdateParams) (Variable, error)
+	GitHubAccessByRepository(ctx context.Context, arg GitHubAccessByRepositoryParams) (GitHubAccessByRepositoryRow, error)
+	GitHubAppActive(ctx context.Context) (GitHubApp, error)
+	GitHubAppInsert(ctx context.Context, arg GitHubAppInsertParams) (GitHubApp, error)
+	GitHubAppLockActive(ctx context.Context) (GitHubApp, error)
+	GitHubAppRemove(ctx context.Context, arg GitHubAppRemoveParams) (GitHubApp, error)
+	GitHubConnectionByInstallation(ctx context.Context, installationID pgtype.Int8) (GitConnection, error)
+	GitHubConnectionGet(ctx context.Context, arg GitHubConnectionGetParams) (GitConnection, error)
+	GitHubConnectionInsert(ctx context.Context, arg GitHubConnectionInsertParams) (GitConnection, error)
+	GitHubConnectionRevoke(ctx context.Context, arg GitHubConnectionRevokeParams) (GitConnection, error)
+	GitHubConnectionSetState(ctx context.Context, arg GitHubConnectionSetStateParams) ([]GitConnection, error)
+	GitHubConnectionsList(ctx context.Context, organizationID uuid.UUID) ([]GitConnection, error)
+	GitHubInstallationOfConnection(ctx context.Context, arg GitHubInstallationOfConnectionParams) (GitHubInstallationOfConnectionRow, error)
+	GitHubRepositoriesByExternal(ctx context.Context, arg GitHubRepositoriesByExternalParams) ([]GitHubRepositoriesByExternalRow, error)
+	GitHubRepositoryInsert(ctx context.Context, arg GitHubRepositoryInsertParams) (Repository, error)
+	GitHubRepositoryRename(ctx context.Context, arg GitHubRepositoryRenameParams) (Repository, error)
+	GitHubRevokeAllConnections(ctx context.Context, now time.Time) ([]GitHubRevokeAllConnectionsRow, error)
+	GitHubSetupFlowConsume(ctx context.Context, arg GitHubSetupFlowConsumeParams) (uuid.UUID, error)
+	GitHubSetupFlowInsert(ctx context.Context, arg GitHubSetupFlowInsertParams) error
 	GroupBlocked(ctx context.Context, arg GroupBlockedParams) (bool, error)
 	HasIdentityForProvider(ctx context.Context, arg HasIdentityForProviderParams) (bool, error)
 	HideNotificationInboxOfOrganization(ctx context.Context, arg HideNotificationInboxOfOrganizationParams) (int64, error)
@@ -583,6 +605,9 @@ type Querier interface {
 	ReopenRun(ctx context.Context, arg ReopenRunParams) error
 	RepairRelease(ctx context.Context, arg RepairReleaseParams) error
 	RepairReleaseHost(ctx context.Context, arg RepairReleaseHostParams) error
+	ReplaceGitHubAppClientSecrets(ctx context.Context, arg ReplaceGitHubAppClientSecretsParams) (int64, error)
+	ReplaceGitHubAppPrivateKeys(ctx context.Context, arg ReplaceGitHubAppPrivateKeysParams) (int64, error)
+	ReplaceGitHubAppWebhookSecrets(ctx context.Context, arg ReplaceGitHubAppWebhookSecretsParams) (int64, error)
 	ReplaceInstanceSettingSecrets(ctx context.Context, arg ReplaceInstanceSettingSecretsParams) (int64, error)
 	ReplaceKeyEncryptionKeyCheck(ctx context.Context, arg ReplaceKeyEncryptionKeyCheckParams) (int64, error)
 	ReplaceNotificationChannelConfig(ctx context.Context, arg ReplaceNotificationChannelConfigParams) (NotificationChannel, error)
@@ -644,6 +669,9 @@ type Querier interface {
 	RunCreatorIsMember(ctx context.Context, arg RunCreatorIsMemberParams) (bool, error)
 	RunVisible(ctx context.Context, arg RunVisibleParams) (bool, error)
 	RunnerSlots(ctx context.Context, runnerID uuid.UUID) (RunnerSlotsRow, error)
+	ScanGitHubAppClientSecrets(ctx context.Context, arg ScanGitHubAppClientSecretsParams) ([]ScanGitHubAppClientSecretsRow, error)
+	ScanGitHubAppPrivateKeys(ctx context.Context, arg ScanGitHubAppPrivateKeysParams) ([]ScanGitHubAppPrivateKeysRow, error)
+	ScanGitHubAppWebhookSecrets(ctx context.Context, arg ScanGitHubAppWebhookSecretsParams) ([]ScanGitHubAppWebhookSecretsRow, error)
 	ScanInstanceSettingSecrets(ctx context.Context, arg ScanInstanceSettingSecretsParams) ([]ScanInstanceSettingSecretsRow, error)
 	ScanNotificationConfigs(ctx context.Context, arg ScanNotificationConfigsParams) ([]ScanNotificationConfigsRow, error)
 	ScanOidcProviderSecrets(ctx context.Context, arg ScanOidcProviderSecretsParams) ([]ScanOidcProviderSecretsRow, error)

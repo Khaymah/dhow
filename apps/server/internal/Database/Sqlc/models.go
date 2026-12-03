@@ -399,6 +399,21 @@ type GitConnection struct {
 	TokenExpiresAt  *time.Time
 	State           string
 	CreatedByUserId uuid.UUID
+	AccountLogin    pgtype.Text
+}
+
+type GitHubApp struct {
+	Id                  uuid.UUID
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	IsDeleted           bool
+	AppId               int64
+	Slug                string
+	ClientId            string
+	PrivateKeySealed    []byte
+	WebhookSecretSealed []byte
+	ClientSecretSealed  []byte
+	CreatedByUserId     uuid.UUID
 }
 
 type GitSetupFlow struct {

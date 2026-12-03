@@ -4526,6 +4526,224 @@ paths:
                 $ref: "#/components/schemas/WebhookSecretResponse"
         default:
           $ref: "#/components/responses/Error"
+  /instance/git-providers/github:
+    get:
+      operationId: getGitHubApp
+      tags: [sources]
+      summary: Show the GitHub App of this server
+      description: >-
+        Needs `instance.settings.manage`. Shows whether a GitHub App is set up, its id, its slug and the addresses
+        GitHub uses. Never shows the private key, the webhook secret or the client secret.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: The GitHub App, or `Configured` set to false.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubAppResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /instance/git-providers/github/manifest:
+    post:
+      operationId: startGitHubManifest
+      tags: [sources]
+      summary: Start making the GitHub App
+      description: >-
+        Needs `instance.settings.manage`. Answers the address to post the manifest to on GitHub and the manifest itself.
+        The `state` in the address is single use, tied to the caller's account and expires after 10 minutes. Needs
+        `DHOW_PUBLIC_URL`. An existing App answers `409 GITHUB_APP_EXISTS`.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartGitHubManifestRequest"
+      responses:
+        "200":
+          description: Where to send the browser and what to send.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubManifestResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /instance/git-providers/github/manifest-callback:
+    post:
+      operationId: finishGitHubManifest
+      tags: [sources]
+      summary: Finish making the GitHub App
+      description: >-
+        Needs `instance.settings.manage`. The page GitHub sends the browser back to posts the `code` and the `state`
+        once. A `state` that is unknown, expired, used, or made by another account answers `400 GITHUB_SETUP_INVALID`.
+        The server trades the code for the App and keeps its keys sealed. None of them comes back.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitHubCodeRequest"
+      responses:
+        "200":
+          description: The new GitHub App.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubAppResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /instance/git-providers/github/remove:
+    post:
+      operationId: removeGitHubApp
+      tags: [sources]
+      summary: Remove the GitHub App from this server
+      description: >-
+        Needs `instance.settings.manage`. Forgets the App's keys and closes every GitHub connection. The repositories stay
+        linked and show `connection_revoked` until someone connects GitHub again. The App itself stays on GitHub until
+        its owner deletes it there.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      responses:
+        "200":
+          description: The server without a GitHub App.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubAppResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/git-connections:
+    get:
+      operationId: listGitConnections
+      tags: [sources]
+      summary: List the Git connections of an organization
+      description: Needs `project.read` in the organization.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The connections, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnectionsResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/git-connections/github/install:
+    post:
+      operationId: startGitHubInstall
+      tags: [sources]
+      summary: Start connecting a GitHub installation
+      description: >-
+        Needs `git.connect`. Answers the GitHub address where the App is installed. Its `state` is single use, tied to
+        the caller's account and this organization, and expires after 10 minutes. Without a GitHub App on the server it
+        answers `409 GITHUB_APP_NOT_CONFIGURED`.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubInstallResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/git-connections/github/install-callback:
+    post:
+      operationId: finishGitHubInstall
+      tags: [sources]
+      summary: Finish connecting a GitHub installation
+      description: >-
+        Needs `git.connect`. The page GitHub sends the browser back to posts the `installation_id`, the `code` and the
+        `state` once. The server trades the code for the person's own token, keeps it only for this call, and connects
+        the installation only if it is in that person's list on GitHub (`403 GITHUB_INSTALLATION_NOT_YOURS`
+        otherwise). An installation that another organization already uses answers `409 GITHUB_INSTALLATION_TAKEN`.
+        The same organization connecting it again answers 200 with the same connection.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinishGitHubInstallRequest"
+      responses:
+        "200":
+          description: The connection already existed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnectionResponse"
+        "201":
+          description: The new connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnectionResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/git-connections/{connectionId}/revoke:
+    post:
+      operationId: revokeGitConnection
+      tags: [sources]
+      summary: Close a Git connection
+      description: >-
+        Needs `git.connect`. The repositories that use the connection stay linked and show `connection_revoked`. The
+        installation stays on GitHub until its owner removes it there.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/GitConnectionId"
+      responses:
+        "200":
+          description: The closed connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnectionResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/git-connections/{connectionId}/repositories:
+    get:
+      operationId: listGitConnectionRepositories
+      tags: [sources]
+      summary: List the repositories a connection can read
+      description: >-
+        Needs `project.manage` in the organization. Asks GitHub for the repositories of the installation, so the list is
+        what GitHub shows now. A closed connection answers `409 GIT_CONNECTION_UNAVAILABLE`.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/GitConnectionId"
+      responses:
+        "200":
+          description: The repositories, at most 500.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnectionRepositoriesResponse"
+        default:
+          $ref: "#/components/responses/Error"
   /organizations/{id}/projects/{projectId}/runs:
     get:
       operationId: listRuns
@@ -5866,6 +6084,13 @@ components:
         A personal API token. Accepted only on the routes that list it, never together with a session cookie, and
         without the CSRF token or the Origin check because a browser never sends it on its own.
   parameters:
+    GitConnectionId:
+      name: connectionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ProviderId:
       name: providerId
       in: path
@@ -11073,10 +11298,11 @@ components:
       enum: [https, ssh]
     RepositoryState:
       type: string
-      enum: [ready, host_key_unconfirmed]
+      enum: [ready, host_key_unconfirmed, connection_suspended, connection_revoked]
       description: >-
         `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded
-        and ignored until someone confirms the fingerprint.
+        and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub
+        installation of the repository is suspended or closed, so nothing can be read from it.
     Repository:
       type: object
       additionalProperties: false
@@ -11139,7 +11365,6 @@ components:
     LinkRepositoryRequest:
       type: object
       additionalProperties: false
-      required: [CloneUrl]
       properties:
         CloneUrl:
           type: string
@@ -11147,7 +11372,19 @@ components:
           maxLength: 2048
           description: >-
             `ssh://user@host[:port]/path`, `user@host:path` or `https://host[:port]/path`. A DNS name, never an IP
-            address, and no password, query, `..` or leading dash.
+            address, and no password, query, `..` or leading dash. Required unless `ConnectionId` is sent.
+        ConnectionId:
+          type: string
+          format: uuid
+          description: >-
+            A GitHub connection of the organization. With `ExternalId` it links a GitHub repository instead of a clone
+            address. Dhow asks GitHub for the repository, so a name or address sent by the caller is never trusted.
+        ExternalId:
+          type: string
+          minLength: 1
+          maxLength: 32
+          pattern: "^[0-9]+$"
+          description: The repository id from the list of the connection. Needs `ConnectionId`.
         DefaultBranch:
           type: string
           minLength: 1
@@ -11187,6 +11424,180 @@ components:
           minLength: 50
           maxLength: 50
           pattern: "^SHA256:[A-Za-z0-9+/]{43}$"
+    GitHubApp:
+      type: object
+      additionalProperties: false
+      required: [Configured, WebhookUrl]
+      properties:
+        Configured:
+          type: boolean
+        AppId:
+          type: integer
+          format: int64
+        Slug:
+          type: string
+        InstallUrl:
+          type: string
+          description: Where an organization installs the App on GitHub.
+        WebhookUrl:
+          type: string
+          description: Where GitHub sends events. The same address for every repository.
+        CreatedAt:
+          type: string
+          format: date-time
+    GitHubAppResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              $ref: "#/components/schemas/GitHubApp"
+    StartGitHubManifestRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        Name:
+          type: string
+          minLength: 1
+          maxLength: 34
+          description: The App name on GitHub. Defaults to `Dhow`. GitHub needs a name nobody uses.
+        Organization:
+          type: string
+          minLength: 1
+          maxLength: 39
+          pattern: "^[A-Za-z0-9][A-Za-z0-9-]*$"
+          description: A GitHub organization that owns the App. Without it the App belongs to the person who registers it.
+    GitHubManifest:
+      type: object
+      additionalProperties: false
+      required: [PostUrl, Manifest, ExpiresAt]
+      properties:
+        PostUrl:
+          type: string
+          description: The GitHub address to post the manifest to, with the single use `state`.
+        Manifest:
+          type: string
+          description: The manifest as JSON text, for the form field named `manifest`.
+        ExpiresAt:
+          type: string
+          format: date-time
+    GitHubManifestResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              $ref: "#/components/schemas/GitHubManifest"
+    GitHubCodeRequest:
+      type: object
+      additionalProperties: false
+      required: [Code, State]
+      properties:
+        Code:
+          type: string
+          minLength: 1
+          maxLength: 256
+        State:
+          type: string
+          minLength: 1
+          maxLength: 256
+    GitHubInstall:
+      type: object
+      additionalProperties: false
+      required: [InstallUrl, ExpiresAt]
+      properties:
+        InstallUrl:
+          type: string
+        ExpiresAt:
+          type: string
+          format: date-time
+    GitHubInstallResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              $ref: "#/components/schemas/GitHubInstall"
+    FinishGitHubInstallRequest:
+      type: object
+      additionalProperties: false
+      required: [InstallationId, Code, State]
+      properties:
+        InstallationId:
+          type: integer
+          format: int64
+          minimum: 1
+        Code:
+          type: string
+          minLength: 1
+          maxLength: 256
+        State:
+          type: string
+          minLength: 1
+          maxLength: 256
+    GitConnectionState:
+      type: string
+      enum: [active, suspended, revoked]
+    GitConnection:
+      type: object
+      additionalProperties: false
+      required: [Id, Provider, State, CreatedAt]
+      properties:
+        Id:
+          type: string
+          format: uuid
+        Provider:
+          $ref: "#/components/schemas/GitProvider"
+        AccountLogin:
+          type: string
+          description: The GitHub account or organization the App is installed on.
+        InstallationId:
+          type: integer
+          format: int64
+        State:
+          $ref: "#/components/schemas/GitConnectionState"
+        CreatedAt:
+          type: string
+          format: date-time
+    GitConnectionResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              $ref: "#/components/schemas/GitConnection"
+    GitConnectionsResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              type: array
+              items:
+                $ref: "#/components/schemas/GitConnection"
+    GitConnectionRepository:
+      type: object
+      additionalProperties: false
+      required: [ExternalId, FullName, DefaultBranch, Private]
+      properties:
+        ExternalId:
+          type: string
+          description: The repository id on the provider. Send it to link the repository.
+        FullName:
+          type: string
+        DefaultBranch:
+          type: string
+        Private:
+          type: boolean
+    GitConnectionRepositoriesResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              type: array
+              items:
+                $ref: "#/components/schemas/GitConnectionRepository"
     OverviewJobs:
       type: object
       nullable: true
