@@ -12,6 +12,7 @@ The assets to protect are:
 - Source code and artifacts.
 - The audit trail.
 - User accounts and sessions.
+- The backup file (M9.1, being built): one file that holds the database, the secrets and the keyring, encrypted with one key ([section 16](#162-the-backup-the-new-asset)).
 
 ## 2. Threat model
 
@@ -51,7 +52,7 @@ The assets to protect are:
 - **Recovery codes.** Ten codes of 80 random bits each, shown once and stored as HMAC-SHA256 under a derived key. Each works once, and each use is audited.
 - **Passkeys.** The RP ID and the only accepted origin come from `DHOW_PUBLIC_URL`. Challenges are stored on the server, live 5 minutes and work once. Passwordless sign-in requires user verification. A sign-count that goes backwards is refused and audited.
 - **Changing a factor.** Turning TOTP on, off or replacing it, making new recovery codes, and adding or removing a passkey need a current factor in the same request: the password while the account has no second factor, and a TOTP code, recovery code or passkey afterwards. Every such change revokes the user's other sessions and is audited.
-- **Credential alerts.** When email is configured (`DHOW_SMTP_*`), the user gets an email in their own language after a password change, turning TOTP on or off, adding or removing a passkey, new recovery codes, linking or unlinking an external identity, a new API token, and an admin's MFA reset. It says what changed, when (UTC), the network (`/24` for IPv4, `/48` for IPv6) and the browser family, and links to the account page with the open sessions. The MFA-reset email leaves out the network and browser, which are the admin's. It never carries a secret value, a token name or a code. The email is sent in the background after the change is committed and audited, so a slow or failing mail server neither delays nor undoes the change; a failure is only logged, and at most 32 sends wait at once. Both the audit record and the alert are detached from the request, so a client that drops the connection right after the commit cannot skip them. Without email the audit log is the only record.
+- **Credential alerts.** When email is configured (`DHOW_SMTP_*`), the user gets an email in their own language after a password change, turning TOTP on or off, adding or removing a passkey, new recovery codes, linking or unlinking an external identity, a new API token, and an admin's MFA reset. It says what changed, when (UTC), the network (`/24` for IPv4, `/48` for IPv6) and the browser family, and links to the account page with the open sessions. The MFA-reset email leaves out the network and browser, which are the admin's. It never carries a secret value, a token name or a code. The email goes into the delivery queue (the outbox) after the change is committed and audited, and the worker sends it in the background with retries, so a slow or failing mail server neither delays nor undoes the change. One user keeps at most 32 pending alerts: the newest stay and the oldest are replaced. Both the audit record and the alert are detached from the request, so a client that drops the connection right after the commit cannot skip them. Without email the audit log is the only record.
 
 **External identity providers (ADR-0039).** Providers are configured only through the environment (`DHOW_OIDC_PROVIDERS`, see [Sign in with OIDC](guides/oidc.md)), and any invalid provider stops the server. Two providers cannot share an issuer. Discovery happens on first use, so an unreachable provider disables only that provider (`503 OIDC_PROVIDER_UNAVAILABLE`); one discovery runs at a time and no caller waits past its own deadline. The authorization, token and JWKS endpoints the provider announces must be `https` (plain `http` only with `DHOW_DEV=true`), otherwise the provider counts as unavailable. Flow rows are deleted a day after they expire (see [Retention of temporary rows](#retention-of-temporary-rows)).
 
@@ -175,7 +176,7 @@ These are the only deletes in the code base, all in one query file that a projec
 - **CI:**
   - It is **required** for merge: tests, lint with zero warnings allowed, type checks, `govulncheck`/`npm audit` blocking on high and critical, CodeQL, secret scanning and license checks.
   - Dependabot updates are merged only on green CI.
-- An external penetration test is required before GA, and again yearly.
+- There is no external penetration test and no paid external audit, before the beta and before GA (ADR-0120). The review before the first release is internal and independent for each area: a reviewer with a clean context, who did not write the code, does it (section 16). Private vulnerability reporting is the only channel for an outside party.
 - The disclosure policy is in [`SECURITY.md`](../../SECURITY.en.md).
 
 ## 11. Lessons from the Deploy Center v3 audit
@@ -253,8 +254,8 @@ The review of 2026-11-03 covers what M3 and M4 added. Each row is one STRIDE thr
 - **Masking:** a secret shorter than 4 characters cannot be masked, and the job log says so.
 - **Read access of a runner:** a runner that runs a checkout job gets the repository's read-only deploy key for that job. A compromised runner host can keep it until the key is rotated.
 - **Cache trust:** whoever can push to a branch can fill that branch's cache; this is the same trust as the branch's code.
-- **Audit:** `runner.revoked` is published after the commit, so a crash between them loses the audit event (no outbox yet).
-- **External review:** moved to M9 (ADR-0040). The checklist below is what it starts from.
+- **Audit:** `runner.revoked` used to be published after the commit, so a crash between them lost the audit event. This was closed in M7.2a: the event is now published inside the revoke transaction (ADR-0108).
+- **External review:** there is none, by decision ADR-0120. The checklist below is the starting point of the internal independent review (M9.7).
 
 ### 12.3 Credential leak sweep
 
@@ -268,7 +269,7 @@ The review of 2026-11-03 covers what M3 and M4 added. Each row is one STRIDE thr
 
 It prints only the name of a credential and the file it was found in, never the value.
 
-### 12.4 Checklist for the external review
+### 12.4 Checklist for the independent review
 
 - Run `make runner-isolation` and `make runner-chaos` on a cgroup v2 host, and read the escape probes in `apps/runner/Test/Isolation/Probe`.
 - Try to escape the egress proxy: IPv6 forms, DNS rebinding, `CONNECT` to an address, and redirects.
@@ -322,7 +323,7 @@ The 2026-11-05 review covers what M5 added: the keyring and envelope encryption,
 
 `deploy/m5-demo/run.sh` goes through a full path and then runs `deploy/m4-demo/leak-sweep.sh`: a `production` environment with a reviewer and a second factor, secrets in the three scopes that reach a job deployed after the approval, a key-encryption key rotation in the middle (`generate`, a restart, `activate` and re-wrapping), and a second deploy after the rotation. The sweep looks for the value of every secret, the registry password, the TOTP secrets, both versions of the key-encryption key, and the data keys after they are opened. It looks in the same places listed in 12.3.
 
-### 13.4 Additions to the external-review checklist
+### 13.4 Additions to the independent-review checklist
 
 - Run `deploy/m5-demo/run.sh` and read the leak sweep after the rotation.
 - Take the database dump alone, then the keyring alone, and try to open any value. Then try an old keyring with a database copy from before `keys rekey`.
@@ -369,9 +370,9 @@ The 2026-11-06 review covers what M6 added: deploy targets, their servers and ho
 - **The hook text and the reload command.** It is free text that an admin writes and that runs on the remote server as the deploy account. It is the only exception to the rule against running text in a shell, and it is written in the M6 plan. The validation stops multi-line text and control characters only (ADR-0090). The protection is the admin role and a deploy account with least privilege.
 - **The key-names race with the lock (ADR-0100).** Reading the key names of targets happens before the secrets are locked. So if an admin links a target to an existing secret at the very moment someone else writes that secret, that one write may pass without a second factor. It needs the permission to manage targets and exact timing, and every write after it asks for the factor.
 - **The limit of the second factor.** Whoever holds a live session and knows the account password (for an account with no second factor) can change the key. The organization policy `RequireSecondFactor` makes members turn it on.
-- **The `secret-edit-*`, `variable-edit-*` and `registry-edit-*` slides have no role gate in the UI.** `Panels.ts` does not check the role for them, and only the server refuses the request. The `secret-new`, `variable-new`, `registry-new` and `environment-new` slides do have a gate that follows the permission.
+- **The `secret-edit-*`, `variable-edit-*` and `registry-edit-*` slides had no role gate in the UI.** This item was closed on 2026-12-03: `Panels.ts` checks the role for them with the same gate that `secret-new`, `variable-new` and `registry-new` follow, and the proof is in `apps/web/Src/App/SlideGates.test.tsx`. The server stays the judge.
 - **The first CI run of `make proxy-check`.** It found two real breaks that went unseen while it was run by hand only: the read-only server had no writable blob folder (fixed with a tmpfs in `deploy/proxy-check/run.sh`), and the Traefik gateway check read an empty value on newer Docker (it is now derived from the subnet). So manual checks alone are not enough.
-- **`runner.revoked` has no outbox.** The event is published on the event bus after the commit, so if the process dies between the two, the audit line is lost. This is not specific to deploys, but it touches revoking a runner that is running a deploy. The fix is an outbox, or publishing the event inside the same transaction.
+- **`runner.revoked` has no outbox (closed).** The event used to be published on the event bus after the commit, so if the process died between the two, the audit line was lost. This was closed in M7.2a: the event is published inside the revoke transaction, so the audit record and the notification are written with the revoke or not at all (ADR-0108).
 - **The `Actor` field of release events.** It comes from the provider or the Git author, and Dhow does not verify it. The authoritative field is `ActorUserID`.
 - **`DEPLOY_INTERRUPTED`.** If the runner dies after a step that changes something began, the job becomes `lost` and is not retried, the release is `unknown`, and the server may be on the old release, the new one or between them. Success is never assumed. The fix is "Check the target" or a new deploy, and the next deploy waits for the dead lock to expire. The job shows in the UI with this reason, so it is not lost silently.
 - **A failed manual rollback.** If it fails on a server, the group becomes `rollback_failed` and an event with high severity is recorded. It is not retried by itself, because "rolling back the rollback" repeats the mistake. A person steps in.
@@ -382,15 +383,15 @@ The 2026-11-06 review covers what M6 added: deploy targets, their servers and ho
 
 **Remaining gaps**
 
-- **UI access.** The `secret-edit-*`, `variable-edit-*` and `registry-edit-*` slides have no role gate (listed above), and the server is the only protection.
+- **UI access.** Closed: the `secret-edit-*`, `variable-edit-*` and `registry-edit-*` slides now have a role gate (listed above), and the server stays the judge.
 - **A run on a clean machine.** `deploy/m6-demo/run.sh` passed in CI on `ubuntu-26.04`. A run on a clean Debian 13 virtual machine is not yet recorded, and it is part of the condition to close M6.
-- **The external review.** It comes in M9 (ADR-0040), so everything above is an internal review.
+- **The external review.** There is none (ADR-0120). Everything above is an internal review, and the internal independent review follows it in M9.7.
 
 ### 14.3 The leak sweep after a deploy
 
 `deploy/m6-demo/run.sh` goes through a full path and then runs `deploy/m4-demo/leak-sweep.sh` with `DHOW_DEMO_EXPECT_TARGETS=1`: an SSH target and a Compose target with two generated keys, pinning the fingerprint by confirmation, a successful deploy, a deploy that fails its health check and rolls back by itself, a manual rollback, an upload with `dhow artifact push`, and a server whose key changed. The sweep looks for the private key of the target in every shape (in JSON, on one line, and by its seed), for a pending host key and its `known_hosts` line outside its `DeployTargetHosts` row, and for ingest tokens by their shape and by their value. It fails if it finds no target with a key in the stack. This whole path passed in CI on `ubuntu-26.04`. It looks in the same places listed in 12.3, and in the API responses and event captures that `DHOW_DEMO_SWEEP_EXTRA` adds.
 
-### 14.4 Additions to the external-review checklist
+### 14.4 Additions to the independent-review checklist
 
 - Run `deploy/m6-demo/run.sh` and read the leak sweep, then check a `pg_dump` and the API responses by hand for a private target key.
 - Pin a server fingerprint and then change its key, and check that the deploy stops with `HOST_KEY_MISMATCH` before anything is written, and that the new key stays pending until a person confirms it.
@@ -478,14 +479,14 @@ The 2026-11-14 review covers what M7 added: the notification channels (webhook, 
 
 - **The approval required notification in the demo.** The scenario of `deploy/m7-demo/run.sh` does not go through the "a deployment waits for your approval" notification or through the approval with a second step. That path is covered by Go tests (`deploy/m5-demo/run.sh` for the approval itself, and the `Modules/Notifications` tests for the notification).
 - **The manual accessibility checklist.** No machine closes it. It is in `Plan/A11y-Manual-Checklist.md` and is done before every release.
-- **The independent review of M7.** It has not run yet. The done condition asks that no Critical or High finding stays open.
-- **The external review.** It comes in M9 (ADR-0040), so everything above is an internal review.
+- **The independent review of M7.** It ran inside M9.6, and its result is in 16.4. The done condition asks that no Critical or High finding stays open.
+- **The external review.** There is none (ADR-0120). Everything above is an internal review.
 
 ### 15.3 The leak sweep after M7
 
 `deploy/m7-demo/run.sh` goes through a full path and then runs `deploy/m4-demo/leak-sweep.sh` with `DHOW_DEMO_EXPECT_TARGETS=1` and `DHOW_DEMO_EXPECT_NOTIFY=1`: a channel of each kind (webhook, Slack, Discord, Telegram and the inbox), the refusal of addresses that must not be reached, a successful deploy that sends nothing, a deploy that fails and rolls back by itself so that the messages arrive in the language of each channel with the mention escaped and a valid signature, a log of 50,000 lines that downloads whole, a server killed in the middle of a send and started again, and a delivery that goes `dead` and is sent after Retry. The sweep looks for every secret opened from `"ConfigSealed"` (the secret, the address, the path part of it and the token) in every encoding, and for Slack and Discord addresses, Telegram tokens and signing secrets by their shape even when they are not in the database. It plants one value of each kind in a log, an API answer, an event stream, a dump and an inbox, and checks that each case is found in its own file and nothing else is found. It looks in the places listed in 12.3, and in the API answers, the event stream, the inbox and the doctor answer that the demo collects in `captures`. The logic of the sweep itself is tested without Docker by `go test ./internal/leaksweep/`.
 
-### 15.4 Additions to the external review checklist
+### 15.4 Additions to the independent-review checklist
 
 - Run `deploy/m7-demo/run.sh` and read the result of the leak sweep, then inspect `pg_dump`, the API answers and the event stream for a Slack address, a Telegram token and a signing secret.
 - Make a webhook channel on `169.254.169.254`, on `127.0.0.1`, on a private address, on a name that turns into an internal address after the save, and on an address that answers with a redirect, and check the refusal each time. Then open a range with `DHOW_NOTIFY_ALLOW_PRIVATE_CIDRS` and weigh what it allows to whoever manages channels.
@@ -499,3 +500,120 @@ The 2026-11-14 review covers what M7 added: the notification channels (webhook, 
 - Add HTML or a `javascript:` link to `docs/faq.md` and check that `pnpm gen:help` fails.
 - Read `GET /system/doctor` with the session of an ordinary user and with an API key, and check that `Checks` is absent and that no path or secret is in the answer.
 - Read the gaps in 15.2 and say which ones must not be accepted.
+
+## 16. Threat review across milestones (M9.6)
+
+The review of 2026-12-03 gathers sections 12 to 15. Each of those sections reviewed one milestone. This section follows the attacker across more than one milestone, adds the backup as a new asset, and writes a decision for every accepted risk. **This is an internal review. There is no external audit and no external penetration test (ADR-0120).** An internal independent review of each area follows it (M9.7), done by a reviewer with a clean context who did not write the code. The scope pack and the rules of engagement are in [Review scope and rules of engagement](security/pentest-scope.md).
+
+### 16.1 Attack chains across milestones
+
+Each row is one chain from an attacker to an asset. The "Where it breaks" column names the control at each link, and the "Proof" column points to the sections that hold the test of each link. Trying a whole chain from its first step to its last is the work of the independent review (M9.7).
+
+| Chain | Links | Where it breaks | Proof | What remains |
+|---|---|---|---|---|
+| 1. Forged webhook → pipeline → runner → secrets → deploy target | A notification that claims to come from a Git provider starts a run. The run carries the step definition to a runner. The runner opens the environment secrets. Then it reaches the key of the deploy target and deploys. | **The notification:** HMAC in four formats, one `401` answer for every failure, de-duplication and request limits. **The definition:** it is traced from the raw Git objects to the commit number, and a fork run reads the base file and waits for approval. **The secrets:** they open only at `Start`, after the ref rule, the reviewer's approval and the `RuleVersion` check. **The target:** the server works it out from the environment of the job, the key is a file for the official plugin step alone, and the server fingerprint is pinned. | 12.1 (webhooks, pipeline steps, forks), 13.1 (environments, secrets) and 14.1 (target, key, server key) | Whoever writes to a branch the environment allows and gets the reviewer's approval can take a secret out after transforming it (13.2). The real protection is the ref rule and the reviewer's approval. |
+| 2. Removed member → event stream → log download | A member is removed from the organization or has their role lowered while holding a session, an open event stream, a download in progress, an API token, an ingest token, or a notification channel they created. | **Sessions:** they are revoked at once on removal or a role change, and the API token stops for good (section 5). **The stream:** permission is read again on every send, and a heartbeat every 15 seconds ends the stream on removal. **The inbox:** the organization rows are hidden. **Channels and tokens:** the creator's channel is disabled, and the ingest tokens stop. | Section 5, 14.1 (ingest) and 15.1 (organization event stream, inbox, channel management) | A log download opened before the removal finishes and can last up to 30 minutes, because permission is not checked again during it. But it stops at the last line that existed when the request opened, so it carries nothing the member could not read a moment earlier (15.2, and the decision in 16.3). One stream event may also reach the member during the one-second cache. |
+| 3. Leaked backup + keyring | The `.dhowbak` file is stolen from the disk or from outside storage. Then the backup key, or a keyring, or `DHOW_SECRET_KEY` is stolen with it. Or a copy of the database alone is stolen. | **The file alone:** it is encrypted with AES-256-GCM under a backup key separate from `DHOW_SECRET_KEY`, so the leak of one of them is not enough (16.2). **The database alone:** the values are sealed with data keys wrapped by a key that never enters the database (13.1). **The keyring alone:** it holds wrapping keys only, with no values (13.1). | 13.1 (envelope encryption) and 16.2 (not built yet) | Whoever holds the file and the backup key holds the database, the keyring and `DHOW_SECRET_KEY` together. An old backup carries the old keyring, so rotation does not protect it (13.2). The only technical control is keeping the file apart from the key in storage. |
+| 4. Stolen ingest token → run → deploy | The token of an external CI is stolen, and uploads an archive that declares a branch and a commit. A run starts that deploys to a protected environment. | The token is limited to a project, ref patterns and a duration, and it is revoked even during an upload. The definition is read from the default branch, and the run goes through the gate and the approval. A protected environment needs an explicit "yes", and the checks run again inside the save transaction. The archive is scanned before any write. | 14.1 (ingest, archive) and 14.5 (M69e-1 and L1) | Dhow does not verify the declared branch and commit, and it is enough that the commit is in the history of the ref (14.2, ADR-0102). Verification by identity comes in a later release. |
+| 5. Pull request from a fork → artifact or cache → deploy | An outside contributor changes the steps file, or plants an artifact or a cache entry to reach the deploy of the base branch. | The file comes from the base commit, the run waits for approval, and it has no secrets, no registry credentials, no environments and no target. A fork does not write the cache, its artifacts are `Untrusted` and never feed a deploy, and they take at most a tenth of the project's space. | 12.1 (forks, cache), 13.1 (secrets) and 14.1 (ingest) | A pull request from the same repository (not a fork) gets only the secrets marked for it (13.1). And whoever can upload to a branch can fill the cache of that branch (12.2). |
+| 6. Stolen session → change of credentials, target or channels | A session cookie is stolen. The attacker adds a second factor or an API token, changes the key of a deploy target, creates a notification channel, or removes an organization owner. | Every sensitive change needs the current factor in the same request, and a factor change revokes the other sessions. An API token cannot change a target or confirm a factor. An organization owner is never removed directly. An email arrives when SMTP is set, an inbox notice reaches the account owner when the second factor changes or on a sign-in from a new device, and an audit event is always written. | Section 6, 14.1 (secrets), 15.1 (payload, inbox) and the [authentication review checklist](security/auth-review-checklist.md) | In an account with no second factor, a live session and the password are enough to change a target key (14.2). The remedy is for the organization to require a second factor (`RequireSecondFactor`). The alerts reveal the change; they do not stop it. |
+| 7. Compromised runner → secrets, files and network | A runner is compromised. It tries to read the secrets of other runs, the files of another organization, to impersonate another runner, or to reach the internal network. | The runner receives only the secrets of leases bound to it by the fencing token, and a stranger gets `LEASE_LOST`. An artifact download needs a grant for that exact digest and an open lease. The access token of the runner lives 15 minutes. Egress goes through a proxy that refuses private ranges and metadata. And the runner can be revoked at once. | Section 2, 12.1 (runner channel, egress) and 13.1 (secrets) | The runner sees the secrets of the lease it executes, and keeps the repository read key until the key changes (12.2). The sandbox has no I/O limit (12.2). |
+
+### 16.2 The backup: the new asset
+
+The new asset is **one backup file** (`.dhowbak`) that holds everything needed to restore an installation: the whole database (`pg_dump --format=custom`, which includes the audit log), the whole configuration folder (`/etc/dhow`, or `.env` and the `./secrets/` folder in Compose), which holds `DHOW_SECRET_KEY` and the keyring, and a `manifest.json` with the version, the schema number, the date and a sha256 for each part. The file is encrypted with one backup key, with AES-256-GCM over parts of 1 MiB each. The file does not include `DHOW_BLOB_DIR` (artifacts and cache).
+
+**Status of this section:** the format and the commands are being built in M9.1 and are not merged yet, and the installer and the schedule are in M9.2. The rows below describe what the M9 plan states, and they have no tests yet. After M9.1 merges, the "Proof required" column is replaced with the real test paths.
+
+| Part | STRIDE | Threat | Planned control | Proof required |
+|---|---|---|---|---|
+| The file | I | The backup file alone is stolen | AES-256-GCM over parts of 1 MiB, under a backup key separate from `DHOW_SECRET_KEY`, so the leak of one of them alone is not enough | A `grep` for the secret key, the keyring, the database password and the secret seeds in the file finds nothing, and the leak sweep covers the file (M9.3) |
+| The file and the key | I | The file and the backup key are stolen together | No technical control, because the file holds everything. The only control is to keep the key away from the file, with a warning in `docs/install/backup.md` (M9.2) | Proposed accepted risk (16.3, R16-1) |
+| The file | T | A byte changes, a part is missing or swapped, or the file is cut | A counter nonce, a marked last part (STREAM), and a `manifest.json` with a sha256 for each part. The `verify` command fails with a distinct code | M9.1 tests for the four cases |
+| Restore | T | A database is restored with a keyring that is not its own | `restore` compares the check values in `"KeyEncryptionKeys"` with the keyring of the backup before the server starts, and stops with `KEYRING_MISMATCH` or `KEYRING_MISSING_VERSION` (ADR-0081) | An M9.1 test, and the restore drill (M9.3) |
+| Restore | T | Restore writes over a database that has data | `restore` refuses without `--force` and a confirmation | An M9.1 test |
+| Commands | E | A user value (a path or a file name) reaches a shell | The commands build argv with `exec.CommandContext` and no shell, paths are checked, and `--` comes before every value | The project hook forbids `sh -c`, and M9.7 checks the paths by hand |
+| Disk | I | Another account on the host reads the file or the folder | Files are `0600` and the folder `0700`, and the backup key is owned by root with `0600` (the installer builds it in M9.2) | An M9.1 test for the permissions, and an M9.2 test for the key |
+| Disk | D | A backup fills the disk | It stops before writing when the space is short. The `DHOW_BACKUP_MAX_BYTES` limit and the last N backups come with M9.2 | An M9.1 test (short space) and an M9.2 test (the limit) |
+| Pruning | D | The schedule deletes the last good backup | `verify` before any deletion, and the last good file is never deleted (M9.2) | An M9.2 test |
+| Reader | D | A crafted file crashes the format reader | `FuzzBackupReader` for 60 seconds in `FUZZ_TARGETS` and in the nightly run | `internal/backup` (`FuzzBackupReader`) |
+| Old backups | I | An old backup is stolen after the keys are rotated | No control: the backup carries the old keyring. The remedy is `keys rekey`, then changing the secret at its owner | Accepted risk (13.2) |
+
+### 16.3 Decisions on the accepted risks
+
+This table gathers the accepted risks of 12.2, 13.2, 14.2 and 15.2, and four items from outside them: the backup file, the audit retention, the alert email cap and `GO-2026-5932`. Each risk gets one decision: **accept** (we live with it and write the reason), **fix**, or **defer** (with the reason). A risk of severity Critical or High is never accepted (ADR-0120). In the "Who decides" column, **decided** means a written decision exists (the ADR number is given), and **waits for Sabry** means the decision here is a proposal, and it does not take effect until Sabry writes it. The four risks marked "Review before M9" in 15.2 are R15-13 to R15-16.
+
+| ID | Risk | Decision | Reason and condition | Who decides |
+|---|---|---|---|---|
+| R12-1 | The targets key alone is enough to publish an update (12.2, ADR-0077) | Accept | The key is on two encrypted drives and opens only on a machine with no network. The updater is not built, so it is reviewed in M10 and M11 before any PR in it merges | Decided (ADR-0077) |
+| R12-2 | The `privileged` runner in the development stack (12.2, ADR-0079) | Accept | For development only, and the docs say production never runs this way | Decided (ADR-0079) |
+| R12-3 | GitHub and GitLab (M4.5 and M4.6) are not built (12.2) | Defer | Outside the review for now, and each feature is reviewed when it is built | Decided (the M9 plan) |
+| R12-4 | The sandbox has no I/O limit, `socketcall` on 32-bit is allowed, and cgroup v1 and SELinux in enforcing mode are not supported (12.2) | Defer | SELinux is deferred by decision (ADR-0067, ADR-0068). The I/O limit and `socketcall` are an open item in `Plan/Status.md` with no written decision yet | Waits for Sabry (SELinux decided) |
+| R12-5 | A secret shorter than 4 characters cannot be masked (12.2) | Accept | The run log says so | Waits for Sabry |
+| R12-6 | A compromised runner keeps the repository read key (12.2) | Accept | The key is read-only, and the remedy is to change the key | Waits for Sabry |
+| R12-7 | Whoever uploads to a branch fills the cache of that branch (12.2) | Accept | The same trust as in the branch code, and the cache is scoped per branch | Waits for Sabry |
+| R12-8 | `runner.revoked` is published after the commit (12.2 and 14.2) | Fix (closed) | Closed in M7.2a: the event is published inside the revoke transaction (ADR-0108) | Closed |
+| R13-1 | A secret leaks by transforming its value, such as reversing the characters (13.2) | Accept | No masking covers it. The protection is the ref rule and the reviewer's approval | Waits for Sabry |
+| R13-2 | The identity of whoever pushed in public Git is text with no Dhow account (13.2) | Accept | The self-approval block finds it only if the person linked their account to Dhow, and the interface says so | Waits for Sabry |
+| R13-3 | A compressed or encrypted file inside an artifact is not scanned (13.2) | Accept | The scan reads files as they are before compression | Waits for Sabry |
+| R13-4 | Browser-test trace files are uploaded for 7 days (13.2) | Accept | They hold no real secret, and running the path with real secrets is forbidden | Decided (ADR-0087) |
+| R13-5 | The file `00066` runs without a transaction (13.2) | Accept | If it stops, the constraint stays `NOT VALID` and blocks new writes, and the next run finishes it | Decided (ADR-0088) |
+| R13-6 | Rotation does not protect an old backup (13.2) | Accept | The remedy is `keys rekey`, then changing the secret, and this includes the backup file (16.2) | Waits for Sabry |
+| R13-7 | The OIDC issuer for workloads (M5.8) is not built (13.2) | Defer | After the first release (ADR-0068), and it is reviewed when it is built | Decided (ADR-0068) |
+| R14-1 | The text of the hooks and of the reload command is free text run on the remote server (14.2) | Accept | Only the admin writes it, and the protection is a deploy account with the fewest privileges | Decided (ADR-0090) |
+| R14-2 | The race between reading target key names and the secrets lock (14.2) | Accept | It needs the permission to manage targets and exact timing, and only one write passes | Decided (ADR-0100) |
+| R14-3 | A live session and the password are enough to change a target key in an account with no second factor (14.2) | Accept | The `RequireSecondFactor` policy makes members turn it on | Decided (ADR-0100) |
+| R14-4 | The `secret-edit-*`, `variable-edit-*` and `registry-edit-*` panels have no role gate in the interface (14.2) | Fix (closed) | Closed on 2026-12-03: the panels follow the same role gate as the add panels, and the proof is in `apps/web/Src/App/SlideGates.test.tsx` | Closed |
+| R14-5 | The `Actor` field in release events is not verified by Dhow (14.2) | Accept | The trusted field is `ActorUserID` | Waits for Sabry |
+| R14-6 | `DEPLOY_INTERRUPTED`: the release is `unknown` after a runner dies (14.2) | Accept | Success is never assumed, and the next deploy waits for the lock to expire and finds the state | Waits for Sabry |
+| R14-7 | A failed manual rollback leaves the group `rollback_failed` with no automatic retry (14.2) | Accept | A "rollback of the rollback" repeats the mistake, so a human steps in | Waits for Sabry |
+| R14-8 | Dhow does not verify the declared branch and commit in ingest (14.2) | Accept | The protection is the ref patterns, reading the definition from the default branch, the gate and the approval | Waits for Sabry |
+| R14-9 | The declared sha is enough if it is in the history of the ref (14.2, L6) | Accept | Verification by identity comes in a later release | Decided (ADR-0102) |
+| R14-10 | Compose runs with Docker privilege, and rootless is recommended but not enforced (14.2) | Accept | The policy closes the dangerous options in the file | Waits for Sabry |
+| R14-11 | The admin opens the Compose policy (14.2) | Accept | The admin cannot open the digest pinning | Waits for Sabry |
+| R14-12 | `deploy/m6-demo/run.sh` has not been recorded on a clean Debian 13 machine (14.2) | Defer | A condition before the first tag, done by hand on a clean machine | Waits for Sabry |
+| R15-1 | Delivery is at-least-once (15.2) | Accept | The webhook has a fixed `Idempotency-Key`. Slack, Discord and Telegram may show the message twice | Waits for Sabry |
+| R15-2 | `auth.*` notifications may be lost if the process dies after the commit (15.2) | Defer | The audit log is the governing record, and moving the publish into the transaction is deferred because it touches every sign-in path | Decided (ADR-0108) |
+| R15-3 | Private ranges opened by the operator with `DHOW_NOTIFY_ALLOW_PRIVATE_CIDRS` (15.2) | Accept | The default value is empty, and the operator is the one who opens them | Waits for Sabry |
+| R15-4 | What reaches the outside service: project, environment and branch names (15.2) | Accept | This is what the channel promises, and the name is escaped, not blocked | Waits for Sabry |
+| R15-5 | The Telegram token in the request path (15.2) | Accept | It is part of the service design, and Dhow neither logs nor shows it | Waits for Sabry |
+| R15-6 | Checking the signature is the receiver's duty (15.2) | Accept | Dhow signs and cannot enforce the check | Waits for Sabry |
+| R15-7 | Stream events are hints, and one event may arrive after a removal (15.2) | Accept | A loss becomes a `reset` and a full fetch, and the session ends at the 15-second heartbeat | Waits for Sabry |
+| R15-8 | The stream depends on the proxy (15.2) | Accept | The interface falls back to polling after 10 seconds, and the docs cover nginx, Caddy and Traefik | Waits for Sabry |
+| R15-9 | A large log download holds a connection until it ends (15.2) | Accept | The rate limit, the shared budget and the `DHOW_JOB_LOG_MAX_BYTES` limit reduce this | Waits for Sabry |
+| R15-10 | Trusted Types on Chromium only (15.2) | Accept | `script-src 'self'` protects a browser that does not support the directive | Waits for Sabry |
+| R15-11 | The generator does not judge whether the help content is right (15.2) | Accept | The docs are part of the repository and go through code review | Waits for Sabry |
+| R15-12 | `ServerBuild` is public before sign-in (15.2) | Accept | Only the version, the commit and the build date, and the checks are for the instance owner alone | Waits for Sabry |
+| R15-13 | The log download is not re-authorised during the download (15.2, "Review before M9") | Accept | The download stops at the last line that existed when the request opened, so it carries nothing the member could not read a moment earlier. Its longest duration is 30 minutes (`LogDownloadMaxDuration`). Cutting it half way hands over a partial file | Waits for Sabry |
+| R15-14 | A stream cut under direct h2 may look complete (15.2, "Review before M9") | Accept | The code cuts the connection with a hijack, which does not work on h2, and it writes a warning in the log if that fails. The documented deployment is behind nginx or Caddy over HTTP/1.1, and the interface fetches again on any `reset` | Waits for Sabry |
+| R15-15 | `Network` in the payload of an external account event (15.2, "Review before M9") | Accept | Only the `/24` or `/48` part. The event is not in the default rule, and turning it on needs a second step | Waits for Sabry |
+| R15-16 | Fetching the overview again after every `overview.changed` (15.2, "Review before M9") | Accept | Batching every 200 ms in the interface, `ETag` with `304`, and the rate limit | Waits for Sabry |
+| R15-17 | The APIs of Slack, Discord and Telegram may change, and the live test `make notify-live` is manual (15.2) | Accept | It is run before every release | Waits for Sabry |
+| R15-18 | The "a deployment waits for your approval" path is outside `deploy/m7-demo/run.sh` (15.2) | Accept | `deploy/m5-demo/run.sh` and the `Modules/Notifications` tests cover it | Waits for Sabry |
+| R15-19 | The manual accessibility checklist is not closed by a machine (15.2) | Defer | It is done before every release (`Plan/A11y-Manual-Checklist.md`), and its signature is a condition for the public announcement | Waits for Sabry |
+| R16-1 | The file and the backup key are stolen together (16.2) | Accept | There is no technical control stronger than separate storage. The page `docs/install/backup.md` (M9.2) says where to keep the key | Waits for Sabry |
+| R16-2 | Audit retention of 90 days in Community (section 9) | Defer | We found no code that deletes the log after 90 days, and a trigger refuses `DELETE` on the table. What is needed is an ADR that defines the deletion mechanism, or a change to the text of section 9 | Waits for Sabry |
+| R16-3 | A per-user cap on credential alert emails | Fix (closed) | The cap exists: at most 32 pending alerts per user, and the newest stay (`AlertMaxPendingPerUser`). The open item in `Plan/Status.md` is out of date | Closed |
+| R16-4 | `GO-2026-5932` in `golang.org/x/crypto` | Fix (closed) | `make vuln` on 2026-12-03 found no vulnerability and `go.mod` is on v0.59.0, so the warning is gone. The code does not call `openpgp` (ADR-0037) | Closed |
+
+Two items in 12.2 and 14.2 are not risks and have no decision: "the secrets store was added in M5" and "the first run of `make proxy-check`". The "External review" items in 12.2, 14.2 and 15.2 were updated by decision ADR-0120.
+
+### 16.4 Results of the independent review of M7
+
+An independent static review (without running the code) covered the M7 code (section 15) on `main` on 2026-12-03, the same way as in 14.5. It covered the notifications and their channels, the event stream, `/about` and `/system/doctor`, the help, the interface (CSP and Trusted Types), and the isolation between organizations in the M7 paths. It found nothing of critical, high or medium severity. These are its results.
+
+| ID | Severity | What was found | Status | Proof |
+|---|---|---|---|---|
+| M7R-1 | Low | The notification email reaches a member who was removed from the organization before the pending row was sent. It carries the project name, the environment and the ref, and it carries no secrets and no logs | Open: fixed in M9.8 by checking the membership at send time, or by cancelling the pending rows when the member is removed | No test yet; it is added with the fix |
+| M7R-2 | Low | The notification inbox filters by organization membership only | Not a flaw now, because every member reads every project of their organization. It becomes a flaw if a project-level read permission is added | No test, because it is a design note |
+| M7R-3 | Low | The download of a running log continues for up to 30 minutes after the member is removed | Accepted risk (15.2) | No test, because it is accepted |
+
+What this review did not cover is reviewed in M9.7: a run on a real PostgreSQL, the details of the server checks that only the owner sees, the fix messages and the documentation links in errors, the generated help content, the behaviour of the proxy with HTTP/2, and the concurrency in the outbox worker. The review of the M9.1 code is separate from this one, and its result is recorded when that code merges.
+
+### 16.5 What waits before this section closes
+
+- The fix of M7R-1 and its test in M9.8 (16.4).
+- The fuzz inventory from M9.5: a table of every input that accepts outside data against the `Fuzz*` targets that cover it. It is handed over as text to be added here.
+- The test paths of the rows in 16.2 after M9.1 merges, and a check that the rows match what was built. Any row that was not built is deleted or corrected.
+- Sabry's written decision for every "waits for Sabry" row in 16.3.
+- The rows of the feed, the updater and the importer. They are added here when they are built in M10 and M11, and they are reviewed before any PR in them merges (ADR-0120).
