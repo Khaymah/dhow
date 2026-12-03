@@ -90,3 +90,12 @@ const (
 	MaxCancelGrace     = 60 * time.Second
 	MillisPerCPU       = 1000
 )
+
+const (
+	DefaultImageStoreMax int64 = 20 << 30
+	MinImageStoreMax     int64 = 1 << 30
+	MaxImageStoreMax     int64 = 2 << 40
+	DefaultImageMaxAge         = 7 * 24 * time.Hour
+	MinImageMaxAge             = time.Hour
+	MaxImageMaxAge             = 90 * 24 * time.Hour
+)

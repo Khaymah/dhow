@@ -18,6 +18,7 @@ import (
 
 const (
 	PrepareImagePull = "image_pull"
+	PrepareStoreFull = "image_store_full"
 	PrepareSandbox   = "sandbox"
 )
 
@@ -197,6 +198,8 @@ func (d *Driver) Prepare(ctx context.Context, spec sandbox.PrepareSpec) (sandbox
 	switch d.rec.PrepareError {
 	case PrepareImagePull:
 		return nil, sandbox.ErrImagePull
+	case PrepareStoreFull:
+		return nil, fmt.Errorf("%w: %w", sandbox.ErrImagePull, sandbox.ErrImageStoreFull)
 	case PrepareSandbox:
 		return nil, sandbox.ErrSandbox
 	}

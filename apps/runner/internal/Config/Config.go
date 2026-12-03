@@ -33,6 +33,8 @@ const (
 	EnvAllowUnpinned      = "DHOW_RUNNER_ALLOW_UNPINNED_IMAGES"
 	EnvRunscPath          = "DHOW_RUNNER_RUNSC_PATH"
 	EnvCheckoutImage      = "DHOW_RUNNER_CHECKOUT_IMAGE"
+	EnvImageStoreMax      = "DHOW_RUNNER_IMAGE_STORE_MAX"
+	EnvImageMaxAge        = "DHOW_RUNNER_IMAGE_MAX_AGE"
 	EnvLogLevel           = "DHOW_RUNNER_LOG_LEVEL"
 	EnvCredentialsDir     = "CREDENTIALS_DIRECTORY"
 	EnvInvocationID       = "INVOCATION_ID"
@@ -59,6 +61,8 @@ type Config struct {
 	EgressAllowPrivate  []netip.Prefix
 	AllowUnpinnedImages bool
 	CheckoutImage       string
+	ImageStoreMax       int64
+	ImageMaxAge         time.Duration
 	LogLevel            slog.Level
 	Dev                 bool
 	FakeRecording       string
@@ -93,7 +97,7 @@ func SettableEnv() []string {
 	return append([]string{
 		EnvURL, EnvCAFile, EnvStateDir, EnvServerOrigin, EnvDriver, EnvCapacity, EnvMaxCPU, EnvMaxMemory, EnvMaxPids,
 		EnvMaxDisk, EnvMaxTimeout, EnvDiskMode, EnvCancelGrace, EnvEgressAllowPrivate, EnvAllowUnpinned, EnvRunscPath,
-		EnvLogLevel, EnvCheckoutImage,
+		EnvLogLevel, EnvCheckoutImage, EnvImageStoreMax, EnvImageMaxAge,
 	}, buildEnv()...)
 }
 
@@ -141,6 +145,10 @@ func Load(getenv func(string) string, o Options) (Config, error) {
 	if getenv(EnvRunscPath) != "" {
 		add(EnvRunscPath, ErrGVisorUnsupported)
 	}
+	cfg.ImageStoreMax, err = parseBytesRange(getenv(EnvImageStoreMax), DefaultImageStoreMax, MinImageStoreMax, MaxImageStoreMax)
+	add(EnvImageStoreMax, err)
+	cfg.ImageMaxAge, err = parseDurationRange(getenv(EnvImageMaxAge), DefaultImageMaxAge, MinImageMaxAge, MaxImageMaxAge)
+	add(EnvImageMaxAge, err)
 	cfg.LogLevel, err = parseLevel(getenv(EnvLogLevel))
 	add(EnvLogLevel, err)
 	cfg.CheckoutImage, err = loadCheckoutImage(getenv(EnvCheckoutImage), buildinfo.CheckoutImage())
