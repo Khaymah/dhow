@@ -1,4 +1,4 @@
-package docscheck_test
+package docsmd
 
 import (
 	"fmt"
@@ -7,18 +7,22 @@ import (
 	"unicode"
 )
 
-type link struct {
-	line   int
-	target string
+type Link struct {
+	Line   int
+	Target string
 }
 
-type page struct {
-	headings map[int]int
-	slugs    map[string]bool
-	blocks   []string
-	tables   []int
-	links    []link
-	first    string
+type Page struct {
+	Headings map[int]int
+	Slugs    map[string]bool
+	Blocks   []string
+	Tables   []int
+	Links    []Link
+	First    string
+}
+
+type Slugger struct {
+	counts map[string]int
 }
 
 var (
@@ -27,12 +31,12 @@ var (
 	linkPattern = regexp.MustCompile(`!?\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)`)
 )
 
-func isFence(line string) bool {
+func IsFence(line string) bool {
 	trimmed := strings.TrimLeft(line, " ")
 	return strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~")
 }
 
-func slugOf(heading string) string {
+func SlugOf(heading string) string {
 	text := linkPattern.ReplaceAllString(heading, "$1")
 	text = strings.ToLower(strings.ReplaceAll(text, "`", ""))
 	var out strings.Builder
@@ -47,58 +51,62 @@ func slugOf(heading string) string {
 	return out.String()
 }
 
-func addSlug(slugs map[string]bool, counts map[string]int, heading string) {
-	base := slugOf(heading)
-	slug := base
-	if n := counts[base]; n > 0 {
-		slug = fmt.Sprintf("%s-%d", base, n)
-	}
-	counts[base]++
-	slugs[slug] = true
+func NewSlugger() *Slugger {
+	return &Slugger{counts: map[string]int{}}
 }
 
-func parsePage(text string) page {
-	p := page{headings: map[int]int{}, slugs: map[string]bool{}}
-	counts := map[string]int{}
+func (s *Slugger) Next(heading string) string {
+	base := SlugOf(heading)
+	slug := base
+	if n := s.counts[base]; n > 0 {
+		slug = fmt.Sprintf("%s-%d", base, n)
+	}
+	s.counts[base]++
+	return slug
+}
+
+func Parse(text string) Page {
+	p := Page{Headings: map[int]int{}, Slugs: map[string]bool{}}
+	slugger := NewSlugger()
 	lines := strings.Split(text, "\n")
 	if len(lines) > 0 {
-		p.first = lines[0]
+		p.First = lines[0]
 	}
 	var block []string
 	inTable := false
 	for i, line := range lines {
 		if block != nil {
 			block = append(block, line)
-			if isFence(line) && strings.Trim(strings.TrimSpace(line), "`~") == "" {
-				p.blocks = append(p.blocks, strings.Join(block, "\n"))
+			if IsFence(line) && strings.Trim(strings.TrimSpace(line), "`~") == "" {
+				p.Blocks = append(p.Blocks, strings.Join(block, "\n"))
 				block = nil
 			}
 			continue
 		}
-		if isFence(line) {
+		if IsFence(line) {
 			block = []string{line}
 			inTable = false
 			continue
 		}
 		if strings.HasPrefix(strings.TrimSpace(line), "|") {
 			if !inTable {
-				p.tables = append(p.tables, 0)
+				p.Tables = append(p.Tables, 0)
 				inTable = true
 			}
-			p.tables[len(p.tables)-1]++
+			p.Tables[len(p.Tables)-1]++
 		} else {
 			inTable = false
 		}
 		if m := headingLine.FindStringSubmatch(line); m != nil {
-			p.headings[len(m[1])]++
-			addSlug(p.slugs, counts, m[2])
+			p.Headings[len(m[1])]++
+			p.Slugs[slugger.Next(m[2])] = true
 		}
 		for _, m := range linkPattern.FindAllStringSubmatch(inlineCode.ReplaceAllString(line, ""), -1) {
-			p.links = append(p.links, link{line: i + 1, target: m[2]})
+			p.Links = append(p.Links, Link{Line: i + 1, Target: m[2]})
 		}
 	}
 	if block != nil {
-		p.blocks = append(p.blocks, strings.Join(block, "\n"))
+		p.Blocks = append(p.Blocks, strings.Join(block, "\n"))
 	}
 	return p
 }
