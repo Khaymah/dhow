@@ -4,6 +4,7 @@ import (
 	"net/mail"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 func parseSMTP(raw Raw) (SMTP, []FieldError) {
@@ -57,7 +58,7 @@ func checkSMTPHost(host string) *FieldError {
 	if host == "" {
 		return nil
 	}
-	if len(host) > SMTPHostMaxLength || strings.ContainsAny(host, " \t\r\n/:@") {
+	if len(host) > SMTPHostMaxLength || strings.ContainsAny(host, " \t\r\n/:@") || strings.IndexFunc(host, unicode.IsControl) >= 0 {
 		return &FieldError{Env: EnvSMTPHost, Rule: RuleSMTPHost, Message: "must be a host name or an IP address without a port"}
 	}
 	if BlockedHost(host) {
