@@ -16,6 +16,7 @@ import (
 	"mime/quotedprintable"
 	"net"
 	netmail "net/mail"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	mailer "github.com/Khaymah/dhow/apps/server/internal/Core/Mail"
+	"github.com/Khaymah/dhow/internal/netguard"
 )
 
 type fakeServer struct {
@@ -295,4 +297,61 @@ func TestDisabledSenderNeverSends(t *testing.T) {
 	var d mailer.Disabled
 	assert.False(t, d.Enabled())
 	assert.ErrorIs(t, d.Send(context.Background(), message), mailer.ErrDisabled)
+}
+
+func resolvingTo(addrs ...string) netguard.Lookup {
+	return func(context.Context, string) ([]netip.Addr, error) {
+		out := make([]netip.Addr, 0, len(addrs))
+		for _, a := range addrs {
+			out = append(out, netip.MustParseAddr(a))
+		}
+		return out, nil
+	}
+}
+
+func TestTheRelayIsCheckedAtConnectTimeAfterTheNameResolves(t *testing.T) {
+	f := &fakeServer{}
+	f.start(t)
+	_, port, err := net.SplitHostPort(f.addr)
+	require.NoError(t, err)
+	n, err := strconv.Atoi(port)
+	require.NoError(t, err)
+	for _, c := range []struct {
+		name  string
+		addrs []string
+	}{
+		{"metadata", []string{"169.254.169.254"}},
+		{"link local", []string{"169.254.10.10"}},
+		{"unspecified", []string{"0.0.0.0"}},
+		{"one bad answer among good ones", []string{"127.0.0.1", "169.254.169.254"}},
+		{"mapped metadata", []string{"::ffff:169.254.169.254"}},
+		{"NAT64 metadata", []string{"64:ff9b::a9fe:a9fe"}},
+		{"public cloud metadata", []string{"100.100.100.200"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := mailer.NewSMTP(mailer.SMTPOptions{
+				Host: "relay.example.com", Port: n, TLS: mailer.TLSNone, Timeout: time.Second, Lookup: resolvingTo(c.addrs...),
+				From: netmail.Address{Address: "dhow@example.com"},
+			})
+			err := s.Send(context.Background(), message)
+			require.ErrorIs(t, err, netguard.ErrBlocked)
+		})
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	assert.Empty(t, f.commands)
+}
+
+func TestAPrivateOrLoopbackRelayStillWorksWhenAnAdminChoosesIt(t *testing.T) {
+	f := &fakeServer{}
+	f.start(t)
+	_, port, err := net.SplitHostPort(f.addr)
+	require.NoError(t, err)
+	n, err := strconv.Atoi(port)
+	require.NoError(t, err)
+	s := mailer.NewSMTP(mailer.SMTPOptions{
+		Host: "relay.internal", Port: n, TLS: mailer.TLSNone, Timeout: time.Second, Lookup: resolvingTo("127.0.0.1"),
+		From: netmail.Address{Address: "dhow@example.com"},
+	})
+	require.NoError(t, s.Send(context.Background(), message))
 }

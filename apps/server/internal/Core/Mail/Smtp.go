@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"net"
 	netmail "net/mail"
+	"net/netip"
 	"net/smtp"
 	"strconv"
 	"time"
+
+	"github.com/Khaymah/dhow/internal/netguard"
 )
 
 const (
@@ -45,6 +48,7 @@ type SMTPOptions struct {
 	Timeout   time.Duration
 	TLSConfig *tls.Config
 	Now       func() time.Time
+	Lookup    netguard.Lookup
 }
 
 type SMTP struct {
@@ -98,25 +102,35 @@ func (s *SMTP) Send(ctx context.Context, m Message) error {
 	return s.deliver(c, m.To, body)
 }
 
+func relayPolicy() netguard.Policy {
+	allowed := make([]netip.Prefix, 0, 7)
+	for _, p := range []string{"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "100.64.0.0/10"} {
+		allowed = append(allowed, netip.MustParsePrefix(p))
+	}
+	return netguard.Policy{Allowed: allowed}
+}
+
 func (s *SMTP) dial(ctx context.Context) (net.Conn, error) {
 	addr := net.JoinHostPort(s.o.Host, strconv.Itoa(s.o.Port))
-	d := &net.Dialer{}
+	guarded := netguard.Dialer{Policy: relayPolicy(), Lookup: s.o.Lookup, Timeout: s.o.Timeout}
 	switch s.o.TLS {
-	case TLSImplicit:
-		conn, err := (&tls.Dialer{NetDialer: d, Config: s.tlsConfig()}).DialContext(ctx, "tcp", addr)
-		if err != nil {
-			return nil, fmt.Errorf("connect to mail server: %w", err)
-		}
-		return conn, nil
-	case TLSStartTLS, TLSNone:
-		conn, err := d.DialContext(ctx, "tcp", addr)
-		if err != nil {
-			return nil, fmt.Errorf("connect to mail server: %w", err)
-		}
-		return conn, nil
+	case TLSImplicit, TLSStartTLS, TLSNone:
 	default:
 		return nil, ErrUnknownMode
 	}
+	conn, err := guarded.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("connect to mail server: %w", err)
+	}
+	if s.o.TLS != TLSImplicit {
+		return conn, nil
+	}
+	secure := tls.Client(conn, s.tlsConfig())
+	if err := secure.HandshakeContext(ctx); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("connect to mail server: %w", err)
+	}
+	return secure, nil
 }
 
 func (s *SMTP) deliver(c *smtp.Client, to string, body []byte) error {
