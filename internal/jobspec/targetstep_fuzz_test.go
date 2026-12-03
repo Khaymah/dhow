@@ -38,7 +38,9 @@ func FuzzParseTargetStep(f *testing.F) {
 	seed(func(v map[string]string) { v[jobspec.EnvTargetSettings] = `{"Shared":["../x"]}` })
 	seed(func(v map[string]string) { v[jobspec.EnvTargetSettings] = `{"Unknown":1}` })
 	seed(func(v map[string]string) { v[jobspec.EnvTargetKeyFile] = "relative" })
-	seed(func(v map[string]string) { v[jobspec.EnvTargetHosts] = `[{"HostId":"x","Host":"مثال.com","Port":22,"KnownHostsLine":"x"}]` })
+	seed(func(v map[string]string) {
+		v[jobspec.EnvTargetHosts] = `[{"HostId":"x","Host":"مثال.com","Port":22,"KnownHostsLine":"x"}]`
+	})
 	f.Fuzz(func(t *testing.T, name, kind, user, deployPath, releaseID, keep, hosts, settings, keyFile string) {
 		values := map[string]string{
 			jobspec.EnvTargetName: name, jobspec.EnvTargetKind: kind, jobspec.EnvTargetUser: user, jobspec.EnvTargetDeployPath: deployPath,
