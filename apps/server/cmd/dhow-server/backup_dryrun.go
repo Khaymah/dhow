@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,7 +46,9 @@ var (
 	errDryRunRestore     = errors.New("MIGRATE_DRYRUN_RESTORE_FAILED: the backup could not be restored into the temporary database; the live database was not touched")
 	errDryRunMigrate     = errors.New("MIGRATE_DRYRUN_MIGRATION_FAILED: a pending migration failed on the restored copy of the backup; the live database was not touched")
 	errDryRunSameName    = errors.New("the temporary database name is the name of the live database")
-	errDryRunAdminURL    = errors.New("the admin database address is not usable")
+	errDryRunAdminURL    = errors.New("the database address is not usable for a dry run")
+	errDryRunURLQuery    = fmt.Errorf("%w: its query must not set dbname, host, hostaddr, port, service, servicefile, user or passfile, because they can send the restore to another database", errDryRunAdminURL)
+	errDryRunWrongDB     = errors.New("the connection did not reach the temporary database, so nothing was restored or applied")
 	errDryRunAdminRights = errors.New("the admin database user may not create a database owned by the Dhow database user; pass --admin-url-file with the address of a user that has CREATEDB and is a member of the Dhow database user (a superuser works but is not needed); the restore and the migrations never run as that user")
 	errDryRunLiveURL     = errors.New("the database address has no user name")
 )
@@ -104,6 +107,43 @@ func tempDatabaseName() (string, error) {
 		return "", fmt.Errorf("read random bytes: %w", err)
 	}
 	return tempDatabasePrefix + hex.EncodeToString(b), nil
+}
+
+var forbiddenQueryKeys = []string{"dbname", "host", "hostaddr", "port", "service", "servicefile", "user", "passfile"}
+
+func checkDryRunURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		return errDatabaseDB
+	}
+	for name := range u.Query() {
+		if slices.Contains(forbiddenQueryKeys, strings.ToLower(name)) {
+			return errDryRunURLQuery
+		}
+	}
+	return nil
+}
+
+func requireConnectedTo(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, name string) error {
+	var got string
+	if err := q.QueryRow(ctx, databaseNameSQL).Scan(&got); err != nil {
+		return fmt.Errorf("read the name of the database: %w", err)
+	}
+	if got != name {
+		return errDryRunWrongDB
+	}
+	return nil
+}
+
+func requireAddressReaches(ctx context.Context, address, name string) (retErr error) {
+	conn, err := pgx.Connect(ctx, address)
+	if err != nil {
+		return fmt.Errorf("connect to the temporary database: %w", err)
+	}
+	defer func() { retErr = errors.Join(retErr, conn.Close(ctx)) }()
+	return requireConnectedTo(ctx, conn, name)
 }
 
 func withDatabaseName(raw, name string) (string, error) {
@@ -213,6 +253,11 @@ func migrateAgainstBackup(ctx context.Context, host backupHost, opts dryRunOptio
 	if err != nil {
 		return err
 	}
+	for _, address := range []string{live.DatabaseURL, admin} {
+		if err := checkDryRunURL(address); err != nil {
+			return err
+		}
+	}
 	stage, cleanup, err := stageForRestore(host, backupOptions{File: opts.File, WorkDir: opts.WorkDir})
 	if err != nil {
 		return err
@@ -258,6 +303,9 @@ func restoreIntoTemp(ctx context.Context, stage string, tool []string, temp *dry
 	if err != nil {
 		return err
 	}
+	if err := requireAddressReaches(ctx, temp.url, temp.name); err != nil {
+		return err
+	}
 	if err := listDump(ctx, stage, tool, target); err != nil {
 		return fmt.Errorf("the restore tool cannot read the database dump in the backup: %w", err)
 	}
@@ -270,6 +318,9 @@ func applyOnCopy(ctx context.Context, l *lines, temp *dryRunDatabase, newMigrato
 		return errors.Join(errDryRunRestore, err)
 	}
 	defer pool.Close()
+	if err := requireConnectedTo(ctx, pool, temp.name); err != nil {
+		return errors.Join(errDryRunRestore, err)
+	}
 	m, err := newMigrator(pool, migrations.Binary{Version: buildinfo.Get().Version, Dev: dev})
 	if err != nil {
 		return err
