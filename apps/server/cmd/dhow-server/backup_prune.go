@@ -33,6 +33,23 @@ func requireWithinLimit(limit, estimate uint64) error {
 	return nil
 }
 
+func requireFileWithinLimit(path string, limit uint64) error {
+	if limit == 0 {
+		return nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("read the size of the new backup: %w", err)
+	}
+	if size := uint64(max(info.Size(), 0)); size > limit {
+		return errors.Join(
+			fmt.Errorf("%w: the file is %d bytes and %s is %d; the file was removed and no old backup was removed", errTooLarge, size, config.EnvBackupMaxBytes, limit),
+			os.Remove(path),
+		)
+	}
+	return nil
+}
+
 func listBackupFiles(dir string) ([]backupFile, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {

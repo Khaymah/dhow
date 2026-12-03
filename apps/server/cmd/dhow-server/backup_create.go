@@ -136,8 +136,14 @@ func backupCreateCommand(ctx context.Context, host backupHost, opts backupOption
 		KeyringEntry: keyringEntry, ConfigRoots: roots,
 	}
 	final, err := writeBackup(ctx, host, backupJob{out: out, key: key, manifest: m, tool: tool, target: target, entries: entries})
-	if err != nil || limits.Keep == 0 {
+	if err != nil {
 		return err
+	}
+	if err := requireFileWithinLimit(final, limits.MaxBytes); err != nil {
+		return err
+	}
+	if limits.Keep == 0 {
+		return nil
 	}
 	return pruneBackups(ctx, host, out, limits.Keep, filepath.Base(final), verifyWithKey(ctx, key))
 }
