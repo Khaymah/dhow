@@ -117,7 +117,7 @@ func (a *Activator) Activate(ctx context.Context, r deployrelease.Remote, rel de
 		return err
 	}
 	wait := a.waitTimeout()
-	return a.run(ctx, r, rel, wait+execGrace, "up", "--detach", "--wait", "--no-build", "--wait-timeout="+strconv.Itoa(int(wait.Seconds())))
+	return a.run(ctx, r, rel, wait+execGrace, "up", "--detach", "--wait", "--no-build", "--remove-orphans", "--wait-timeout="+strconv.Itoa(int(wait.Seconds())))
 }
 
 func (a *Activator) readRegular(r deployrelease.Remote, file string, limit int64) ([]byte, error) {

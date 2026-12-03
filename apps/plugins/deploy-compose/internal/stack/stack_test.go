@@ -149,7 +149,7 @@ func args(id string, tail ...string) string {
 }
 
 func up(id string) string {
-	return args(id, "up", "--detach", "--wait", "--no-build", "--wait-timeout=30")
+	return args(id, "up", "--detach", "--wait", "--no-build", "--remove-orphans", "--wait-timeout=30")
 }
 
 func pull(id string) string { return args(id, "pull", "--quiet") }
@@ -274,7 +274,7 @@ func TestAServiceThatDoesNotComeUpHealthyRollsBackToThePreviousImages(t *testing
 	r := newRig(t, "a")
 	okDeploy(t, r, 1)
 	r.hosts[0].docker = func(argv []string) deployrelease.ExecResult {
-		if strings.Contains(strings.Join(argv, " "), "releases/r2") && argv[len(argv)-5] == "up" {
+		if strings.Contains(strings.Join(argv, " "), "releases/r2") && argv[len(argv)-6] == "up" {
 			return deployrelease.ExecResult{ExitCode: 1, Output: []byte("container web is unhealthy")}
 		}
 		return deployrelease.ExecResult{}
@@ -291,10 +291,33 @@ func TestAServiceThatDoesNotComeUpHealthyRollsBackToThePreviousImages(t *testing
 	assert.True(t, group)
 }
 
+func TestEveryUpRemovesTheOrphansIncludingTheRollbackOne(t *testing.T) {
+	r := newRig(t, "a")
+	okDeploy(t, r, 1)
+	r.hosts[0].docker = func(argv []string) deployrelease.ExecResult {
+		if strings.Contains(strings.Join(argv, " "), "releases/r2") && argv[len(argv)-6] == "up" {
+			return deployrelease.ExecResult{ExitCode: 1, Output: []byte("container extra is unhealthy")}
+		}
+		return deployrelease.ExecResult{}
+	}
+	before := len(r.log.forHost("a"))
+	f, _ := r.deploy("r2", rollout{files: map[string]string{"compose.yaml": composeFile(2, "")}})
+	require.NotNil(t, f)
+	assert.Equal(t, deployrelease.ExitRolledBack, f.Exit)
+	var ups int
+	for _, line := range onlyDocker(r.log.forHost("a")[before:]) {
+		if strings.Contains(line, " up ") {
+			ups++
+			assert.Contains(t, line, " --remove-orphans ", line)
+		}
+	}
+	assert.Equal(t, 2, ups, "the failed start and the rollback")
+}
+
 func TestTheFirstReleaseThatDoesNotComeUpIsKeptForTheAdministrator(t *testing.T) {
 	r := newRig(t, "a")
 	r.hosts[0].docker = func(argv []string) deployrelease.ExecResult {
-		if argv[len(argv)-5] == "up" {
+		if argv[len(argv)-6] == "up" {
 			return deployrelease.ExecResult{ExitCode: 1}
 		}
 		return deployrelease.ExecResult{}
@@ -309,7 +332,7 @@ func TestTheSecondServerFailingInTheSecondBatchRollsBackTheFirst(t *testing.T) {
 	r := newRig(t, "a", "b")
 	okDeploy(t, r, 1)
 	r.hosts[1].docker = func(argv []string) deployrelease.ExecResult {
-		if strings.Contains(strings.Join(argv, " "), "releases/r2") && argv[len(argv)-5] == "up" {
+		if strings.Contains(strings.Join(argv, " "), "releases/r2") && argv[len(argv)-6] == "up" {
 			return deployrelease.ExecResult{ExitCode: 1}
 		}
 		return deployrelease.ExecResult{}

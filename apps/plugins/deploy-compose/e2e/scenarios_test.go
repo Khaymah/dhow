@@ -52,6 +52,24 @@ func TestADeployUpdateAndAFailedUpdateRollBackToThePreviousImages(t *testing.T) 
 	assert.Contains(t, h.releases(d.path), releaseTwo)
 }
 
+func TestAServiceThatOnlyTheFailedReleaseHadIsRemovedByTheRollback(t *testing.T) {
+	d := newDeployment(t, "orphan", 8089, 1)
+	h := d.hosts[0]
+	v1, v2 := publishApp(t, "v1"), publishApp(t, "v2")
+
+	first := d.deploy("compose-orphan-first", spec{release: releaseOne, compose: d.compose(v1, healthyCheck(), ""), health: true})
+	require.Equal(t, 0, first.exit, first.output)
+	assert.Empty(t, h.serviceContainers(d.project, "side"))
+
+	side := "  side:\n    image: " + v2 + "\n    healthcheck:\n      test: " + failingCheck() + "\n      interval: 1s\n      timeout: 2s\n      retries: 1\n      start_period: 1s\n"
+	broken := d.deploy("compose-orphan-failed", spec{release: releaseTwo, compose: d.compose(v2, healthyCheck(), side), health: true})
+	assert.Equal(t, deployrelease.ExitRolledBack, broken.exit, broken.output)
+	assert.Equal(t, "releases/"+releaseOne, h.current(d.path))
+	assert.Equal(t, "v1", h.served(d.port))
+	assert.Equal(t, []string{v1}, h.runningImages(d.project), "only the service of the previous release still runs")
+	assert.Empty(t, h.serviceContainers(d.project, "side"), "the service that only the failed release had is gone")
+}
+
 func TestAMissingImageFailsThePullAndLeavesTheRunningServicesAlone(t *testing.T) {
 	d := newDeployment(t, "missing", 8082, 1)
 	h := d.hosts[0]

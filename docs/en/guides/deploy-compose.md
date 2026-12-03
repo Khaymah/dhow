@@ -254,7 +254,7 @@ The same SSH codes for `DEPLOY_ROLLED_BACK` (10), `DEPLOY_HEALTH_FAILED` (11), `
 
 ## Limits of this version
 
-- The plugin does not delete images, volumes or orphan containers. Removing a service from the file does not stop its container.
+- The plugin does not delete images or volumes. Orphan containers are removed by every start with `--remove-orphans`: a service you delete from the file stops at the next deploy, and a service that only a failed release had is removed by the rollback.
 - There is no manual rollback and no "check the target" button yet.
 - Dhow does not write application secrets on the server. Put `shared/.env` there yourself.
 - The plugin does not support `build`, `include` or `extends`, nor more than one Compose file for a target.

@@ -17,7 +17,7 @@ import (
 
 func failUp(id string) func(argv []string) deployrelease.ExecResult {
 	return func(argv []string) deployrelease.ExecResult {
-		if strings.Contains(strings.Join(argv, " "), "releases/"+id) && argv[len(argv)-5] == "up" {
+		if strings.Contains(strings.Join(argv, " "), "releases/"+id) && argv[len(argv)-6] == "up" {
 			return deployrelease.ExecResult{ExitCode: 1}
 		}
 		return deployrelease.ExecResult{}
