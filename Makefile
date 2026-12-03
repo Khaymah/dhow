@@ -277,6 +277,7 @@ FUZZ_TARGETS := \
 	internal/pipelinespec:FuzzParse internal/pipelinespec:FuzzCEL internal/pipelinespec:FuzzMatrix \
 	internal/cachekey:FuzzRender internal/pathglob:FuzzMatchPattern internal/archive:FuzzUnpack internal/archive:FuzzWalk \
 	internal/deployrelease:FuzzRemoteCommand internal/deployrelease:FuzzReleaseID internal/deployrelease:FuzzRollingPlan internal/deployrelease:FuzzStateFile \
+	internal/backup:FuzzBackupReader \
 	apps/plugins/deploy-compose/internal/policy:FuzzComposePolicy
 
 FUZZ_TARGETS += \
