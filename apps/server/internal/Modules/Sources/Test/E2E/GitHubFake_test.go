@@ -21,6 +21,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +38,7 @@ const (
 	fakeRepoID    = int64(7001)
 	fakeRepoName  = "acme/shop"
 	fakeInstallID = int64(5501)
+	publicRepoID  = int64(9001)
 )
 
 type fakeCall struct {
@@ -56,8 +58,15 @@ type fakeRun struct {
 
 type fakeInstall struct {
 	Login     string
+	AccountID int64
+	Type      string
 	Suspended bool
 	Deleted   bool
+}
+
+type fakeMember struct {
+	State string
+	Role  string
 }
 
 type fakeGitHub struct {
@@ -74,6 +83,11 @@ type fakeGitHub struct {
 	calls      []fakeCall
 	installs   map[int64]*fakeInstall
 	userGrants map[string][]int64
+	userIDs    map[string]int64
+	members    map[string]map[string]fakeMember
+	revoked    []string
+	repoName   string
+	repoIDs    []int64
 	tokens     map[string]int64
 	issued     int
 	heads      map[string]string
@@ -100,8 +114,9 @@ func newFakeGitHub(t *testing.T) *fakeGitHub {
 	require.NoError(t, err)
 	f := &fakeGitHub{
 		t: t, key: key, clientSecret: "cs-" + randomHex(t, 12), webhookSecret: "ws-" + randomHex(t, 16),
-		installs:   map[int64]*fakeInstall{fakeInstallID: {Login: "acme"}},
-		userGrants: map[string][]int64{}, tokens: map[string]int64{},
+		installs:   map[int64]*fakeInstall{fakeInstallID: {Login: "acme", AccountID: 77, Type: "Organization"}},
+		userGrants: map[string][]int64{}, userIDs: map[string]int64{}, members: map[string]map[string]fakeMember{},
+		repoName: fakeRepoName, repoIDs: []int64{fakeRepoID}, tokens: map[string]int64{},
 		heads: map[string]string{"refs/heads/main": sha}, files: map[string]string{},
 		pulls: map[int]map[string]any{}, nextRun: 100,
 	}
@@ -207,7 +222,7 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case down:
 		w.WriteHeader(http.StatusBadGateway)
-	case limited && strings.HasPrefix(r.URL.Path, "/repos/"):
+	case limited && (strings.HasPrefix(r.URL.Path, "/repos/") || strings.HasPrefix(r.URL.Path, "/repositories/")):
 		w.Header().Set("X-RateLimit-Remaining", "0")
 		w.Header().Set("Retry-After", "7")
 		w.WriteHeader(http.StatusForbidden)
@@ -223,6 +238,12 @@ func (f *fakeGitHub) route(w http.ResponseWriter, r *http.Request, c fakeCall) {
 		f.convert(w, path)
 	case path == "/login/oauth/access_token":
 		f.exchange(w, c)
+	case path == "/user":
+		f.currentUser(w, c)
+	case strings.HasPrefix(path, "/user/memberships/orgs/"):
+		f.membership(w, c, strings.TrimPrefix(path, "/user/memberships/orgs/"))
+	case strings.HasPrefix(path, "/applications/") && r.Method == http.MethodDelete:
+		f.revoke(w, r, c)
 	case path == "/user/installations":
 		f.userInstallations(w, c)
 	case strings.HasPrefix(path, "/app/installations/"):
@@ -277,7 +298,7 @@ func (f *fakeGitHub) userInstallations(w http.ResponseWriter, c fakeCall) {
 }
 
 func (f *fakeGitHub) installBody(id int64, in *fakeInstall) map[string]any {
-	out := map[string]any{"id": id, "account": map[string]any{"login": in.Login}, "suspended_at": nil}
+	out := map[string]any{"id": id, "account": map[string]any{"login": in.Login, "id": in.AccountID, "type": in.Type}, "suspended_at": nil}
 	if in.Suspended {
 		out["suspended_at"] = "2026-12-01T10:00:00Z"
 	}
@@ -345,7 +366,17 @@ func (f *fakeGitHub) mint(w http.ResponseWriter, id int64, body []byte) {
 	token := fmt.Sprintf("ghs_fake%d%s", f.issued, randomHex(f.t, 6))
 	f.tokens[token] = id
 	widen := f.widen
+	listed := append([]int64(nil), f.repoIDs...)
 	f.mu.Unlock()
+	for _, rid := range req.RepositoryIDs {
+		if !slices.Contains(listed, rid) {
+			f.mu.Lock()
+			delete(f.tokens, token)
+			f.mu.Unlock()
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			return
+		}
+	}
 	perms := map[string]string{"contents": "read", "metadata": "read", "checks": "write", "pull_requests": "read"}
 	repos := []map[string]any{{"id": fakeRepoID, "full_name": fakeRepoName}}
 	if len(req.RepositoryIDs) > 0 {
@@ -364,4 +395,44 @@ func (f *fakeGitHub) mint(w http.ResponseWriter, id int64, body []byte) {
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"token": token, "expires_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339), "permissions": perms, "repositories": repos,
 	})
+}
+
+func (f *fakeGitHub) currentUser(w http.ResponseWriter, c fakeCall) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.userGrants[c.Bearer]; !ok {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": f.userIDs[c.Bearer], "login": "someone"})
+}
+
+func (f *fakeGitHub) membership(w http.ResponseWriter, c fakeCall, org string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.userGrants[c.Bearer]; !ok {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	m, ok := f.members[c.Bearer][org]
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"state": m.State, "role": m.Role})
+}
+
+func (f *fakeGitHub) revoke(w http.ResponseWriter, r *http.Request, c fakeCall) {
+	id, secret, ok := r.BasicAuth()
+	var in map[string]string
+	_ = json.Unmarshal(c.Body, &in)
+	if !ok || id != fakeClientID || secret != f.clientSecret || !strings.HasSuffix(r.URL.Path, "/"+fakeClientID+"/token") {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	f.mu.Lock()
+	delete(f.userGrants, in["access_token"])
+	f.revoked = append(f.revoked, in["access_token"])
+	f.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
 }

@@ -16,16 +16,30 @@ func (f *fakeGitHub) repoRoute(w http.ResponseWriter, r *http.Request, c fakeCal
 		return
 	}
 	path := r.URL.Path
-	repo := map[string]any{"id": fakeRepoID, "full_name": fakeRepoName, "default_branch": "main", "private": true}
+	f.mu.Lock()
+	name, listed := f.repoName, append([]int64(nil), f.repoIDs...)
+	f.mu.Unlock()
+	repo := map[string]any{"id": fakeRepoID, "full_name": name, "default_branch": "main", "private": true}
+	byID := "/repositories/" + strconv.FormatInt(fakeRepoID, 10)
 	switch {
-	case path == "/repositories/"+strconv.FormatInt(fakeRepoID, 10):
+	case path == byID:
 		writeJSON(w, http.StatusOK, repo)
+	case strings.HasPrefix(path, byID+"/"):
+		f.repoContent(w, r, c, strings.TrimPrefix(path, byID+"/"))
+	case path == "/repositories/"+strconv.FormatInt(publicRepoID, 10):
+		writeJSON(w, http.StatusOK, map[string]any{"id": publicRepoID, "full_name": "pub/lib", "default_branch": "main", "private": false})
 	case strings.HasPrefix(path, "/repositories/"):
 		w.WriteHeader(http.StatusNotFound)
 	case path == "/installation/repositories":
-		writeJSON(w, http.StatusOK, map[string]any{"total_count": 1, "repositories": []any{repo}})
-	case strings.HasPrefix(path, "/repos/"+fakeRepoName+"/"):
-		f.repoContent(w, r, c, strings.TrimPrefix(path, "/repos/"+fakeRepoName+"/"))
+		list := []any{}
+		for _, id := range listed {
+			if id == fakeRepoID {
+				list = append(list, repo)
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"total_count": len(list), "repositories": list})
+	case strings.HasPrefix(path, "/repos/"+name+"/"):
+		f.repoContent(w, r, c, strings.TrimPrefix(path, "/repos/"+name+"/"))
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}

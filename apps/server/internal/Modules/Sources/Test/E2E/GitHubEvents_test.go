@@ -59,7 +59,9 @@ func TestARepositoryIsLinkedThroughAConnectionAndNeedsNoCloneUrl(t *testing.T) {
 	again := w.owner.Do(putRequest(w.repoPath(), map[string]any{"ConnectionId": c.Id, "ExternalId": "7001"}))
 	require.Equal(t, http.StatusOK, again.Status, string(again.Raw))
 
-	w.fake.Set(func(f *fakeGitHub) { f.installs[5502] = &fakeInstall{Login: "acme2"} })
+	w.fake.Set(func(f *fakeGitHub) {
+		f.installs[5502] = &fakeInstall{Login: "acme2", AccountID: 78, Type: "Organization"}
+	})
 	w.grant("c2", 5502)
 	other := w.finishInstall(w.owner, w.org, 5502, "c2", w.startInstall(t, w.owner, w.org))
 	require.Equal(t, http.StatusCreated, other.Status, string(other.Raw))

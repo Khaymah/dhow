@@ -37,7 +37,7 @@ func TestTheManifestFlowMakesTheAppOnceAndAsksForNothingWideOrStatuses(t *testin
 		Public             bool
 	}
 	require.NoError(t, json.Unmarshal([]byte(m.Manifest), &manifest))
-	assert.Equal(t, map[string]string{"contents": "read", "metadata": "read", "checks": "write", "pull_requests": "read"}, manifest.DefaultPermissions)
+	assert.Equal(t, map[string]string{"contents": "read", "metadata": "read", "checks": "write", "pull_requests": "read", "members": "read"}, manifest.DefaultPermissions)
 	assert.NotContains(t, manifest.DefaultPermissions, "statuses")
 	assert.ElementsMatch(t, []string{"push", "pull_request", "check_run"}, manifest.DefaultEvents)
 	assert.False(t, manifest.Public)
@@ -104,7 +104,9 @@ func TestABoundInstallationIsProvenWithTheUsersTokenAndTheTheftCasesAreRefused(t
 	requireError(t, w.owner.Do(apptest.Request{Method: http.MethodPost, Path: apptest.OrgPath(w.org, "/git-connections/github/install")}),
 		http.StatusConflict, "GITHUB_APP_NOT_CONFIGURED")
 	w.createApp(t)
-	w.fake.Set(func(f *fakeGitHub) { f.installs[5502] = &fakeInstall{Login: "victim"} })
+	w.fake.Set(func(f *fakeGitHub) {
+		f.installs[5502] = &fakeInstall{Login: "victim", AccountID: 79, Type: "Organization"}
+	})
 
 	w.grant("c1", fakeInstallID)
 	first := w.finishInstall(w.owner, w.org, fakeInstallID, "c1", w.startInstall(t, w.owner, w.org))
@@ -183,12 +185,13 @@ func TestASuspendedInstallationIsNotBoundAndAnInstallStateBelongsToItsStarter(t 
 	assert.Equal(t, 0, w.env.CountRows(`SELECT count(*) FROM "GitConnections"`))
 
 	w.fake.Set(func(f *fakeGitHub) { f.installs[fakeInstallID].Suspended = false })
+	w.grant("c2", fakeInstallID)
 	state := w.startInstall(t, w.owner, w.org)
 	w.env.SeedUser(w.org, "other@example.com", "a long unusual passphrase 93", "owner")
 	thief, login := w.env.Login("other@example.com", "a long unusual passphrase 93")
 	require.Equal(t, http.StatusOK, login.Status, string(login.Raw))
-	requireError(t, w.finishInstall(thief, w.org, fakeInstallID, "c1", state), http.StatusBadRequest, "GITHUB_SETUP_INVALID")
-	ok := w.finishInstall(w.owner, w.org, fakeInstallID, "c1", state)
+	requireError(t, w.finishInstall(thief, w.org, fakeInstallID, "c2", state), http.StatusBadRequest, "GITHUB_SETUP_INVALID")
+	ok := w.finishInstall(w.owner, w.org, fakeInstallID, "c2", state)
 	require.Equal(t, http.StatusCreated, ok.Status, "the state stays valid for its starter after another user failed: %s", ok.Raw)
 }
 

@@ -82,7 +82,7 @@ func TestThePipelineDefinitionIsReadFromGitHubAtTheExactShaAndAnEscapingPathNeve
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Equal(t, "version: 1\n", string(body))
-	reads := w.fake.Calls(http.MethodGet, "/repos/acme/shop/contents/")
+	reads := w.fake.Calls(http.MethodGet, "/repositories/7001/contents/")
 	require.Len(t, reads, 1)
 	assert.Equal(t, "ref="+sha, reads[0].Query)
 	assert.Equal(t, "application/vnd.github.raw+json", reads[0].Accept)
@@ -91,12 +91,12 @@ func TestThePipelineDefinitionIsReadFromGitHubAtTheExactShaAndAnEscapingPathNeve
 	require.NoError(t, err)
 	assert.False(t, found)
 
-	before := len(w.fake.Calls(http.MethodGet, "/repos/"))
+	before := len(w.fake.Calls(http.MethodGet, "/repositories/7001/contents/"))
 	for _, path := range []string{"../secret", ".dhow/../../x", "/etc/passwd", "a//b", "a\\b", ""} {
 		_, _, err := svc.FetchDefinition(t.Context(), w.org, repoID, sha, path)
 		assert.Error(t, err, path)
 	}
-	assert.Equal(t, before, len(w.fake.Calls(http.MethodGet, "/repos/")), "a bad path is refused before any request")
+	assert.Equal(t, before, len(w.fake.Calls(http.MethodGet, "/repositories/7001/contents/")), "a bad path is refused before any request")
 
 	w.fake.Set(func(f *fakeGitHub) { f.limited = true })
 	_, _, err = svc.FetchDefinition(t.Context(), w.org, repoID, sha, ".dhow/pipeline.yml")

@@ -137,7 +137,17 @@ func (w ghWorld) finishInstall(c *apptest.Client, org uuid.UUID, installation in
 }
 
 func (w ghWorld) grant(code string, installations ...int64) {
-	w.fake.Set(func(f *fakeGitHub) { f.userGrants["user-"+code] = installations })
+	w.fake.Set(func(f *fakeGitHub) {
+		token := "user-" + code
+		f.userGrants[token] = installations
+		f.userIDs[token] = 1000
+		f.members[token] = map[string]fakeMember{}
+		for _, id := range installations {
+			if in := f.installs[id]; in != nil {
+				f.members[token][in.Login] = fakeMember{State: "active", Role: "admin"}
+			}
+		}
+	})
 }
 
 func (w ghWorld) connect(t *testing.T, code string) connectionView {

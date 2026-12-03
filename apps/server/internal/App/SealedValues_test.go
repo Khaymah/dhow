@@ -217,7 +217,7 @@ func TestEverySealedColumnIsARegisteredLocationThatFitsItsCheck(t *testing.T) {
 	for name := range notSealed {
 		assert.Contains(t, found, name, "notSealed lists a column that does not exist")
 	}
-	assert.Len(t, registered, 9)
+	assert.Len(t, registered, 12)
 
 	for name, spec := range registered {
 		require.NoError(t, spec.Valid())
@@ -299,12 +299,17 @@ func TestTheSealedFormatContractCoversEveryRegisteredColumn(t *testing.T) {
 	require.NoError(t, err)
 	reg, err := app.ValueRegistry()
 	require.NoError(t, err)
-	born, err := fs.ReadFile(migrations.FS, "00079_notifications.sql")
-	require.NoError(t, err)
-	bornSealed := map[string]bool{"NotificationChannels.ConfigSealed": true}
+	bornSealed := map[string]string{
+		"NotificationChannels.ConfigSealed": "00079_notifications.sql",
+		"GitHubApps.PrivateKeySealed":       "00086_github_apps.sql",
+		"GitHubApps.WebhookSecretSealed":    "00086_github_apps.sql",
+		"GitHubApps.ClientSecretSealed":     "00086_github_apps.sql",
+	}
 	for _, l := range reg.Locations() {
 		spec := l.Spec()
-		if bornSealed[spec.Name()] {
+		if file, isBorn := bornSealed[spec.Name()]; isBorn {
+			born, err := fs.ReadFile(migrations.FS, file)
+			require.NoError(t, err)
 			assert.Contains(t, string(born), `get_byte("`+spec.Column+`", 0) = 3`, "%s: a table born after the contract accepts only the envelope format from the start", spec.Name())
 			continue
 		}
