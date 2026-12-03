@@ -279,6 +279,13 @@ FUZZ_TARGETS := \
 	internal/deployrelease:FuzzRemoteCommand internal/deployrelease:FuzzReleaseID internal/deployrelease:FuzzRollingPlan internal/deployrelease:FuzzStateFile \
 	apps/plugins/deploy-compose/internal/policy:FuzzComposePolicy
 
+FUZZ_TARGETS += \
+	internal/gitproof:FuzzParseLog internal/gitproof:FuzzProve \
+	internal/installer:FuzzParseEnv internal/installer:FuzzParseOSRelease internal/installer:FuzzParseMemTotal internal/installer:FuzzDecodeAnswers \
+	internal/netguard:FuzzParseCIDRs internal/netguard:FuzzPolicyDenial internal/hostname:FuzzCheck \
+	internal/ingestpush:FuzzEndpoint internal/ingestpush:FuzzProvenanceJSON internal/ingestpush:FuzzValidToken \
+	internal/sshhostkey:FuzzParse internal/runnersig:FuzzMessagesAreUnambiguous internal/runnersig:FuzzParseKeys
+
 define fuzz_listed
 	@found=$$(grep -rhoE '^func Fuzz[A-Za-z0-9]+' $(1) --include='*_test.go' | sed 's/^func //' | sort); \
 	listed=$$(printf '%s\n' $(2) | sed 's/.*://' | sort); \
