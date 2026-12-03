@@ -17,7 +17,9 @@
    - دعوة بالدور ده،
    - تغيير دور عضو للدور ده (وبيتضاف لشرط الـ owner الموجود: منح owner أو سحبه),
    - ربط الدور ده بفريق (إنشاء binding أو تغييره)،
-   - إنشاء فريق بـ `Role` ده (بيعمل binding في نفس الطلب).
+   - إنشاء فريق بـ `Role` ده (بيعمل binding في نفس الطلب)،
+   - **إعادة إرسال دعوة** (`/resend`) دورها المخزّن admin أو أعلى: الدور بيتقرا من الصف المقفول مش من الطلب، والعامل بيتفحص قبل `ReissueInvitation`، لأن الرابط الجديد لدعوة admin هو نفسه منح admin،
+   - **إضافة أي عضو لفريق** عنده binding بدور admin أو أعلى (`POST /teams/{teamId}/members`): القاعدة بسيطة ومقصودة، أي إضافة لفريق من النوع ده بتطلب جلسة متصفح والعامل الحالي. القراءة بتحصل جوه نفس الـ transaction اللي بتقفل الفريق، ومش بنقارن بالدور الفعلي للعضو المضاف عشان ما نعملش قراءة تانية ممكن تتسابق معاها.
 3. **الأدوار الأقل** (maintainer وتحت) ماتغيّرتش: بتشتغل بـ PAT ومن غير عامل حالي.
 4. **ترتيب الفحص:** الجلسة (`SESSION_REQUIRED`) الأول، وبعدين غياب العامل (`VALIDATION_FAILED` على `CurrentFactor` في المسارات الأربعة بتاعة الأعضاء، وهي نفس الرد الموجود لمنح owner، و`INVALID_CURRENT_FACTOR` في registration token زي كل مسارات الـ step-up الجديدة)، وبعدين فحص العامل نفسه، وده اللي بيتعدّ في الـ throttle. فحص `CanGrant` بيجي قبل العامل في الـ bindings عشان طلب مرفوض لدور ما ياكلش محاولات.
 5. **الواجهة** بتسأل عن العامل في نفس المكوّن اللي بيستخدمه باقي الـ step-up (`useFactorAction` و`FactorFields`): نموذج رمز التسجيل دايمًا، ونموذج الدعوة ونموذج تغيير الدور ونموذج دور الفريق ونموذج فريق جديد لما الدور المختار admin أو أعلى بس.
@@ -36,9 +38,9 @@
 ## التبعات
 - **خطوة زيادة للمستخدم** في إنشاء رمز التسجيل ودعوة admin: كتابة العامل. ده مقصود، ومتّسق مع باقي العمليات الحساسة.
 - **الـ throttle مشترك** مع باقي عمليات الـ step-up: محاولات غلط هنا بتقفل التأكيد في أماكن تانية لنفس المستخدم، وده نفس السلوك الموجود.
-- **ماتعالجش هنا:** إضافة عضو لفريق عنده binding admin بيرفع دور العضو الفعلي من غير عامل (`POST /teams/{teamId}/members`). ده محتاج قرار منفصل لأنه بيغيّر مسار إدارة الفرق اليومي.
-- اختبارات الـ regression: `TestARegistrationTokenNeedsTheCurrentFactor` و`TestAWrongFactorIsRefusedAndCountedByTheThrottle` و`TestAnAPITokenCannotCreateARegistrationToken` و`TestACorrectFactorCreatesARegistrationToken` في `Modules/Runners/Test/E2E/TokenFactor_test.go`، و`TestGrantingAdminWithoutTheCurrentFactorIsRefused` و`TestGrantingAdminWithAWrongFactorIsRefusedAndThrottled` و`TestAnAPITokenCannotGrantAdmin` و`TestGrantingAdminWithTheCurrentFactorSucceeds` و`TestLowerRolesStillWorkWithAnAPITokenAndNoFactor` في `Modules/Identity/Test/E2E/AdminGrant_test.go`. وجدول الـ routes (`RouteTable_test.go`) بيغطي صف لكل دور وصف بـ API token للمسار اللي اتشال منه `AllowTokens`.
+- **اتقبل ومش هيتصلح (M98A-3):** دعوات admin اللي اتعملت قبل الترقية بتفضل صالحة لحد ما تنتهي (7 أيام). قبولها مش بيعدّي على العامل لأنه بيتم من صاحب الرابط مش من المنفّذ. لو في شك في دعوة قديمة، تتلغي وتتعمل من جديد.
+- ربط admin بفريق فيه أعضاء بالفعل متغطي بمسارات الـ binding نفسها (طلب بدون عامل بيتقفل)، وفيه اختبار ليه.
+- اختبارات الـ regression: `TestARegistrationTokenNeedsTheCurrentFactor` و`TestAWrongFactorIsRefusedAndCountedByTheThrottle` و`TestAnAPITokenCannotCreateARegistrationToken` و`TestACorrectFactorCreatesARegistrationToken` في `Modules/Runners/Test/E2E/TokenFactor_test.go`، و`TestGrantingAdminWithoutTheCurrentFactorIsRefused` و`TestGrantingAdminWithAWrongFactorIsRefusedAndThrottled` و`TestAnAPITokenCannotGrantAdmin` و`TestGrantingAdminWithTheCurrentFactorSucceeds` و`TestLowerRolesStillWorkWithAnAPITokenAndNoFactor` في `Modules/Identity/Test/E2E/AdminGrant_test.go`، واختبارات إعادة الإرسال وإضافة العضو للفريق وقراءة الدور بحزم وTOTP وكود الاسترداد في `AdminGrantFollowUp_test.go`. وجدول الـ routes (`RouteTable_test.go`) بيغطي صف لكل دور وصف بـ API token للمسار اللي اتشال منه `AllowTokens`.
 
 ## اللي لسه
-- **قرار:** هل إضافة عضو لفريق عنده دور admin تطلب العامل هي كمان.
 - **قرار:** لو ظهرت حاجة لأتمتة تسجيل runners، تصميم مخصوص بدل الرجوع لـ PAT.
