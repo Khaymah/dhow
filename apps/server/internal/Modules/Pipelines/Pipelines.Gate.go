@@ -183,7 +183,7 @@ func (s *Service) Reopen(ctx context.Context, id uuid.UUID) error {
 		if err := s.resume(ctx, q, run); err != nil {
 			return err
 		}
-		return q.TouchRun(ctx, id)
+		return q.TouchRun(ctx, sqlc.TouchRunParams{OrganizationID: run.OrganizationId, ID: id})
 	})
 }
 

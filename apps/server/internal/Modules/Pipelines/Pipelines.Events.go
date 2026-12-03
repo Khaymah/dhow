@@ -95,7 +95,7 @@ func (s *Service) JobFinished(ctx context.Context, q *sqlc.Queries, f runevents.
 		reason = models.ReasonOutputsTruncated
 	}
 	if _, err := q.FinishRunJob(ctx, sqlc.FinishRunJobParams{
-		ID: rj.Id, State: state, FailureReason: reason, Outputs: outputs,
+		OrganizationID: run.OrganizationId, ID: rj.Id, State: state, FailureReason: reason, Outputs: outputs,
 	}); err != nil {
 		return err
 	}
@@ -126,7 +126,7 @@ func (s *Service) resume(ctx context.Context, q *sqlc.Queries, run sqlc.Pipeline
 }
 
 func (s *Service) abandon(ctx context.Context, q *sqlc.Queries, run sqlc.PipelineRun, reason string) error {
-	if err := q.RequestRunCancel(ctx, sqlc.RequestRunCancelParams{ID: run.Id}); err != nil {
+	if err := q.RequestRunCancel(ctx, sqlc.RequestRunCancelParams{OrganizationID: run.OrganizationId, ID: run.Id}); err != nil {
 		return err
 	}
 	rows, err := q.ListRunJobs(ctx, run.Id)
@@ -136,13 +136,13 @@ func (s *Service) abandon(ctx context.Context, q *sqlc.Queries, run sqlc.Pipelin
 	for _, rj := range rows {
 		if rj.State == models.JobWaiting {
 			if _, err := q.FinishRunJob(ctx, sqlc.FinishRunJobParams{
-				ID: rj.Id, State: models.JobCanceled, FailureReason: models.ReasonCanceled, Outputs: []byte("{}"),
+				OrganizationID: run.OrganizationId, ID: rj.Id, State: models.JobCanceled, FailureReason: models.ReasonCanceled, Outputs: []byte("{}"),
 			}); err != nil {
 				return err
 			}
 		}
 	}
-	if err := q.FinishRun(ctx, sqlc.FinishRunParams{ID: run.Id, State: models.RunFailed, FailureReason: reason}); err != nil {
+	if err := q.FinishRun(ctx, sqlc.FinishRunParams{OrganizationID: run.OrganizationId, ID: run.Id, State: models.RunFailed, FailureReason: reason}); err != nil {
 		return err
 	}
 	if err := s.runFinished(ctx, q, run, models.RunFailed, reason); err != nil {
@@ -183,11 +183,11 @@ func (s *Service) discovered(ctx context.Context, q *sqlc.Queries, run sqlc.Pipe
 		return s.endPending(ctx, q, run, models.RunSkipped, models.ReasonDefinitionNotFound)
 	}
 	digest := sha256.Sum256(proof.Source)
-	return q.SetRunSource(ctx, sqlc.SetRunSourceParams{ID: run.Id, DefinitionSource: text(string(proof.Source)), DefinitionDigest: digest[:]})
+	return q.SetRunSource(ctx, sqlc.SetRunSourceParams{OrganizationID: run.OrganizationId, ID: run.Id, DefinitionSource: text(string(proof.Source)), DefinitionDigest: digest[:]})
 }
 
 func (s *Service) endPending(ctx context.Context, q *sqlc.Queries, run sqlc.PipelineRun, state, reason string) error {
-	if err := q.FinishRun(ctx, sqlc.FinishRunParams{ID: run.Id, State: state, FailureReason: reason}); err != nil {
+	if err := q.FinishRun(ctx, sqlc.FinishRunParams{OrganizationID: run.OrganizationId, ID: run.Id, State: state, FailureReason: reason}); err != nil {
 		return err
 	}
 	if err := s.runFinished(ctx, q, run, state, reason); err != nil {
@@ -226,6 +226,6 @@ func (s *Service) launchDiscovery(ctx context.Context, q *sqlc.Queries, run sqlc
 	if err != nil {
 		return err
 	}
-	_, err = q.ActivateRunJob(ctx, sqlc.ActivateRunJobParams{ID: rj.Id, JobID: &out.JobID})
+	_, err = q.ActivateRunJob(ctx, sqlc.ActivateRunJobParams{OrganizationID: run.OrganizationId, ID: rj.Id, JobID: &out.JobID})
 	return err
 }

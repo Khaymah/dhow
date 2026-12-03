@@ -92,59 +92,59 @@ RETURNING *;
 -- name: ReleaseRunClaim :exec
 UPDATE "PipelineRuns"
 SET "ClaimedUntil" = NULL, "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = 'pending';
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = 'pending';
 
 -- name: SetRunDefinition :exec
 UPDATE "PipelineRuns"
 SET "DefinitionSource" = @definition_source, "DefinitionDigest" = @definition_digest, "ImagePins" = @image_pins,
     "Issues" = @issues, "Inputs" = @inputs, "ConcurrencyGroup" = sqlc.narg('concurrency_group')::text, "CancelInProgress" = @cancel_in_progress,
     "ClaimedUntil" = NULL, "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = 'pending';
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = 'pending';
 
 -- name: SetRunSource :exec
 UPDATE "PipelineRuns"
 SET "DefinitionSource" = @definition_source, "DefinitionDigest" = @definition_digest,
     "Sha" = COALESCE("Sha", sqlc.narg('sha')::text), "DefinitionSha" = COALESCE("DefinitionSha", sqlc.narg('sha')::text),
     "ClaimedUntil" = NULL, "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = 'pending';
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = 'pending';
 
 -- name: SetRunIssues :exec
 UPDATE "PipelineRuns"
 SET "Issues" = @issues, "UpdatedAt" = now()
-WHERE "Id" = @id;
+WHERE "OrganizationId" = @organization_id AND "Id" = @id;
 
 -- name: QueueRun :exec
 UPDATE "PipelineRuns"
 SET "State" = 'queued', "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = 'pending';
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = 'pending';
 
 -- name: StartRun :exec
 UPDATE "PipelineRuns"
 SET "State" = 'running', "StartedAt" = COALESCE("StartedAt", now()), "ClaimedUntil" = NULL, "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" IN ('pending', 'queued');
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" IN ('pending', 'queued');
 
 -- name: FinishRun :exec
 UPDATE "PipelineRuns"
 SET "State" = @state, "FailureReason" = @failure_reason, "FinishedAt" = now(), "ClaimedUntil" = NULL, "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" IN ('awaiting_approval', 'pending', 'queued', 'running');
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" IN ('awaiting_approval', 'pending', 'queued', 'running');
 
 -- name: ApproveRun :exec
 UPDATE "PipelineRuns"
 SET "State" = 'pending', "ApprovedAt" = now(), "ApprovedByUserId" = @user_id, "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = 'awaiting_approval';
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = 'awaiting_approval';
 
 -- name: RequestRunCancel :exec
 UPDATE "PipelineRuns"
 SET "CancelRequestedAt" = COALESCE("CancelRequestedAt", now()),
     "CancelRequestedBy" = COALESCE("CancelRequestedBy", sqlc.narg('user_id')::uuid),
     "FailureReason" = CASE WHEN "CancelRequestedAt" IS NULL THEN @reason ELSE "FailureReason" END, "UpdatedAt" = now()
-WHERE "Id" = @id;
+WHERE "OrganizationId" = @organization_id AND "Id" = @id;
 
 -- name: ReopenRun :exec
 UPDATE "PipelineRuns"
 SET "State" = 'running', "FailureReason" = '', "FinishedAt" = NULL, "CancelRequestedAt" = NULL, "CancelRequestedBy" = NULL,
     "Round" = "Round" + 1, "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" IN ('failed', 'canceled');
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" IN ('failed', 'canceled');
 
 -- name: LockConcurrencyGroup :exec
 SELECT pg_advisory_xact_lock(hashtextextended('dhow.run-group:' || (@project_id::uuid)::text || ':' || @concurrency_group::text, 0));
@@ -179,7 +179,7 @@ LIMIT @batch;
 -- name: TouchRun :exec
 UPDATE "PipelineRuns"
 SET "UpdatedAt" = now()
-WHERE "Id" = @id;
+WHERE "OrganizationId" = @organization_id AND "Id" = @id;
 
 -- name: InsertRunJob :one
 INSERT INTO "RunJobs" ("OrganizationId", "RunId", "Kind", "Key", "JobName", "JobId", "Matrix", "Needs", "Position", "Digest")
@@ -201,19 +201,19 @@ WHERE "Id" = @id AND "OrganizationId" = @organization_id;
 UPDATE "RunJobs"
 SET "State" = 'active', "CurrentJobId" = @job_id, "Attempts" = "Attempts" + 1, "EnvironmentId" = @environment_id,
     "Gate" = NULL, "StartedAt" = now(), "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = 'waiting';
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = 'waiting';
 
 -- name: FinishRunJob :execrows
 UPDATE "RunJobs"
 SET "State" = @state, "FailureReason" = @failure_reason, "Outputs" = @outputs, "Gate" = NULL,
     "FinishedAt" = now(), "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" IN ('waiting', 'active');
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" IN ('waiting', 'active');
 
 -- name: ResetRunJob :exec
 UPDATE "RunJobs"
 SET "State" = 'waiting', "FailureReason" = '', "FailureDetail" = '{}', "Outputs" = '{}', "StartedAt" = NULL, "FinishedAt" = NULL,
     "EnvironmentId" = NULL, "Gate" = NULL, "GateOpensAt" = NULL, "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" IN ('failed', 'canceled', 'skipped');
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" IN ('failed', 'canceled', 'skipped');
 
 -- name: ListRunCancellations :many
 SELECT rj."CurrentJobId"::uuid AS "JobId", r."OrganizationId", r."CancelRequestedBy"

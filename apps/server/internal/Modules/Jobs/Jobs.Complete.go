@@ -202,7 +202,7 @@ func (s *Service) finalize(ctx context.Context, q *sqlc.Queries, leaseID uuid.UU
 		exit = pgtype.Int4{Int32: *o.ExitCode, Valid: true}
 	}
 	attempt, err := q.FinishAttempt(ctx, sqlc.FinishAttemptParams{
-		State: o.State, FailureReason: o.FailureReason, ExitCode: exit, CompletionDigest: o.Digest, ID: lease.AttemptId,
+		OrganizationID: lease.OrganizationId, State: o.State, FailureReason: o.FailureReason, ExitCode: exit, CompletionDigest: o.Digest, ID: lease.AttemptId,
 	})
 	if err != nil {
 		return fmt.Errorf("finish attempt: %w", err)
@@ -210,7 +210,7 @@ func (s *Service) finalize(ctx context.Context, q *sqlc.Queries, leaseID uuid.UU
 	if err := q.NotifyLogAppended(ctx, attempt.Id.String()+":"+strconv.FormatInt(attempt.LastSeq, 10)); err != nil {
 		return err
 	}
-	if _, err := q.EndLease(ctx, sqlc.EndLeaseParams{State: o.LeaseState, ID: leaseID}); err != nil {
+	if _, err := q.EndLease(ctx, sqlc.EndLeaseParams{OrganizationID: lease.OrganizationId, State: o.LeaseState, ID: leaseID}); err != nil {
 		return err
 	}
 	if err := q.InterruptAttemptSteps(ctx, attempt.Id); err != nil {
@@ -225,12 +225,12 @@ func (s *Service) finalize(ctx context.Context, q *sqlc.Queries, leaseID uuid.UU
 		return fmt.Errorf("job %s from %s to %s: %w", job.Id, job.State, to, errInvalidTransition)
 	}
 	if to == models.JobQueued {
-		if _, err := q.RequeueJob(ctx, sqlc.RequeueJobParams{ID: job.Id, FromState: job.State}); err != nil {
+		if _, err := q.RequeueJob(ctx, sqlc.RequeueJobParams{OrganizationID: job.OrganizationId, ID: job.Id, FromState: job.State}); err != nil {
 			return err
 		}
 		return q.NotifyJobsQueued(ctx, job.OrganizationId.String())
 	}
-	finished, err := q.FinishJob(ctx, sqlc.FinishJobParams{ID: job.Id, State: to, FailureReason: reason, FromState: job.State})
+	finished, err := q.FinishJob(ctx, sqlc.FinishJobParams{OrganizationID: job.OrganizationId, ID: job.Id, State: to, FailureReason: reason, FromState: job.State})
 	if err != nil {
 		return err
 	}

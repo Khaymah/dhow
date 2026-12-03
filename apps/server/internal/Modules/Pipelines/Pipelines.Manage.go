@@ -97,7 +97,7 @@ func (s *Service) cancelLocked(ctx context.Context, q *sqlc.Queries, id uuid.UUI
 	if err != nil || models.RunFinished(run.State) {
 		return err
 	}
-	if err := q.RequestRunCancel(ctx, sqlc.RequestRunCancelParams{ID: id, UserID: user, Reason: reason}); err != nil {
+	if err := q.RequestRunCancel(ctx, sqlc.RequestRunCancelParams{OrganizationID: run.OrganizationId, ID: id, UserID: user, Reason: reason}); err != nil {
 		return err
 	}
 	if s.gate != nil {
@@ -114,7 +114,7 @@ func (s *Service) cancelLocked(ctx context.Context, q *sqlc.Queries, id uuid.UUI
 		switch rj.State {
 		case models.JobWaiting:
 			if _, err := q.FinishRunJob(ctx, sqlc.FinishRunJobParams{
-				ID: rj.Id, State: models.JobCanceled, FailureReason: reason, Outputs: []byte("{}"),
+				OrganizationID: run.OrganizationId, ID: rj.Id, State: models.JobCanceled, FailureReason: reason, Outputs: []byte("{}"),
 			}); err != nil {
 				return err
 			}
@@ -125,7 +125,7 @@ func (s *Service) cancelLocked(ctx context.Context, q *sqlc.Queries, id uuid.UUI
 	if active && run.State == models.RunRunning {
 		return nil
 	}
-	if err := q.FinishRun(ctx, sqlc.FinishRunParams{ID: id, State: models.RunCanceled, FailureReason: reason}); err != nil {
+	if err := q.FinishRun(ctx, sqlc.FinishRunParams{OrganizationID: run.OrganizationId, ID: id, State: models.RunCanceled, FailureReason: reason}); err != nil {
 		return err
 	}
 	if err := s.releaseRun(ctx, q, run); err != nil {
@@ -226,12 +226,12 @@ func (s *Service) Rerun(ctx context.Context, org, project, id uuid.UUID) (models
 		}
 		for _, rj := range rows {
 			if rerunnable(rj) {
-				if err := q.ResetRunJob(ctx, rj.Id); err != nil {
+				if err := q.ResetRunJob(ctx, sqlc.ResetRunJobParams{OrganizationID: run.OrganizationId, ID: rj.Id}); err != nil {
 					return err
 				}
 			}
 		}
-		if err := q.ReopenRun(ctx, id); err != nil {
+		if err := q.ReopenRun(ctx, sqlc.ReopenRunParams{OrganizationID: run.OrganizationId, ID: id}); err != nil {
 			return err
 		}
 		if after, err = q.LockRun(ctx, id); err != nil {
@@ -269,7 +269,7 @@ func (s *Service) Approve(ctx context.Context, org, project, id uuid.UUID) (mode
 		if run.State != models.RunAwaitingApproval {
 			return apperrors.RunNotAwaitingApproval()
 		}
-		if err := q.ApproveRun(ctx, sqlc.ApproveRunParams{ID: id, UserID: &p.UserID}); err != nil {
+		if err := q.ApproveRun(ctx, sqlc.ApproveRunParams{OrganizationID: run.OrganizationId, ID: id, UserID: &p.UserID}); err != nil {
 			return err
 		}
 		after, err = q.LockRun(ctx, id)

@@ -119,7 +119,7 @@ func (s *Service) consider(ctx context.Context, q *sqlc.Queries, st *step, i int
 }
 
 func (s *Service) endRunJob(ctx context.Context, q *sqlc.Queries, st *step, i int, state, reason string) error {
-	if _, err := q.FinishRunJob(ctx, sqlc.FinishRunJobParams{ID: st.rows[i].Id, State: state, FailureReason: reason, Outputs: []byte("{}")}); err != nil {
+	if _, err := q.FinishRunJob(ctx, sqlc.FinishRunJobParams{OrganizationID: st.run.OrganizationId, ID: st.rows[i].Id, State: state, FailureReason: reason, Outputs: []byte("{}")}); err != nil {
 		return err
 	}
 	st.rows[i].State, st.rows[i].FailureReason = state, reason
@@ -346,7 +346,7 @@ func (s *Service) enqueue(
 	if err != nil {
 		return "", err
 	}
-	if _, err := q.ActivateRunJob(ctx, sqlc.ActivateRunJobParams{ID: rj.Id, JobID: &out.JobID, EnvironmentID: env}); err != nil {
+	if _, err := q.ActivateRunJob(ctx, sqlc.ActivateRunJobParams{OrganizationID: st.run.OrganizationId, ID: rj.Id, JobID: &out.JobID, EnvironmentID: env}); err != nil {
 		return "", err
 	}
 	i := st.byKey[rj.Key]
@@ -404,7 +404,7 @@ func (s *Service) settle(ctx context.Context, q *sqlc.Queries, st *step) error {
 	case canceled || st.run.CancelRequestedAt != nil:
 		state, reason, status = models.RunCanceled, cancelReason(st.run), commitstatus.StateCanceled
 	}
-	if err := q.FinishRun(ctx, sqlc.FinishRunParams{ID: st.run.Id, State: state, FailureReason: reason}); err != nil {
+	if err := q.FinishRun(ctx, sqlc.FinishRunParams{OrganizationID: st.run.OrganizationId, ID: st.run.Id, State: state, FailureReason: reason}); err != nil {
 		return err
 	}
 	if err := s.runFinished(ctx, q, st.run, state, reason); err != nil {

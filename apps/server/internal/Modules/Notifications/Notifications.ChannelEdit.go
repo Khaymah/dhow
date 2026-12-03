@@ -130,7 +130,7 @@ func (s *Service) RemoveChannel(ctx context.Context, scope models.Scope, id uuid
 		if row, err = q.RemoveNotificationChannel(ctx, sqlc.RemoveNotificationChannelParams{ID: id, OrganizationID: scope.OrganizationID}); err != nil {
 			return err
 		}
-		if err := q.RemoveNotificationRulesOfChannel(ctx, id); err != nil {
+		if err := q.RemoveNotificationRulesOfChannel(ctx, sqlc.RemoveNotificationRulesOfChannelParams{OrganizationID: scope.OrganizationID, ChannelID: id}); err != nil {
 			return err
 		}
 		actor := p.UserID

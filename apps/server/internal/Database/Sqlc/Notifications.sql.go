@@ -117,17 +117,18 @@ func (q *Queries) CountRecentChannelEmails(ctx context.Context, arg CountRecentC
 const disableNotificationChannel = `-- name: DisableNotificationChannel :one
 UPDATE "NotificationChannels"
 SET "Enabled" = false, "DisabledReason" = $1::text, "Version" = "Version" + 1, "UpdatedAt" = now()
-WHERE "Id" = $2 AND "Enabled" AND NOT "IsDeleted"
+WHERE "OrganizationId" = $2 AND "Id" = $3 AND "Enabled" AND NOT "IsDeleted"
 RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Kind", "Name", "Locale", "Enabled", "DisabledReason", "ConsecutiveFailures", "Host", "ConfigSealed", "Version", "CreatedByUserId"
 `
 
 type DisableNotificationChannelParams struct {
-	Reason string
-	ID     uuid.UUID
+	Reason         string
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
 }
 
 func (q *Queries) DisableNotificationChannel(ctx context.Context, arg DisableNotificationChannelParams) (NotificationChannel, error) {
-	row := q.db.QueryRow(ctx, disableNotificationChannel, arg.Reason, arg.ID)
+	row := q.db.QueryRow(ctx, disableNotificationChannel, arg.Reason, arg.OrganizationID, arg.ID)
 	var i NotificationChannel
 	err := row.Scan(
 		&i.Id,
@@ -1150,17 +1151,22 @@ func (q *Queries) OpenRunnerOutage(ctx context.Context, arg OpenRunnerOutagePara
 
 const recordNotificationFailure = `-- name: RecordNotificationFailure :one
 UPDATE "NotificationChannels" SET "ConsecutiveFailures" = "ConsecutiveFailures" + 1, "UpdatedAt" = now()
-WHERE "Id" = $1 AND NOT "IsDeleted"
+WHERE "OrganizationId" = $1 AND "Id" = $2 AND NOT "IsDeleted"
 RETURNING "ConsecutiveFailures", "Enabled"
 `
+
+type RecordNotificationFailureParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
 
 type RecordNotificationFailureRow struct {
 	ConsecutiveFailures int32
 	Enabled             bool
 }
 
-func (q *Queries) RecordNotificationFailure(ctx context.Context, id uuid.UUID) (RecordNotificationFailureRow, error) {
-	row := q.db.QueryRow(ctx, recordNotificationFailure, id)
+func (q *Queries) RecordNotificationFailure(ctx context.Context, arg RecordNotificationFailureParams) (RecordNotificationFailureRow, error) {
+	row := q.db.QueryRow(ctx, recordNotificationFailure, arg.OrganizationID, arg.ID)
 	var i RecordNotificationFailureRow
 	err := row.Scan(&i.ConsecutiveFailures, &i.Enabled)
 	return i, err
@@ -1168,11 +1174,16 @@ func (q *Queries) RecordNotificationFailure(ctx context.Context, id uuid.UUID) (
 
 const recordNotificationSuccess = `-- name: RecordNotificationSuccess :exec
 UPDATE "NotificationChannels" SET "ConsecutiveFailures" = 0, "UpdatedAt" = now()
-WHERE "Id" = $1 AND "ConsecutiveFailures" <> 0
+WHERE "OrganizationId" = $1 AND "Id" = $2 AND "ConsecutiveFailures" <> 0
 `
 
-func (q *Queries) RecordNotificationSuccess(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, recordNotificationSuccess, id)
+type RecordNotificationSuccessParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) RecordNotificationSuccess(ctx context.Context, arg RecordNotificationSuccessParams) error {
+	_, err := q.db.Exec(ctx, recordNotificationSuccess, arg.OrganizationID, arg.ID)
 	return err
 }
 
@@ -1213,11 +1224,16 @@ func (q *Queries) RemoveNotificationChannel(ctx context.Context, arg RemoveNotif
 }
 
 const removeNotificationRulesOfChannel = `-- name: RemoveNotificationRulesOfChannel :exec
-UPDATE "NotificationRules" SET "IsDeleted" = true, "UpdatedAt" = now() WHERE "ChannelId" = $1 AND NOT "IsDeleted"
+UPDATE "NotificationRules" SET "IsDeleted" = true, "UpdatedAt" = now() WHERE "OrganizationId" = $1 AND "ChannelId" = $2 AND NOT "IsDeleted"
 `
 
-func (q *Queries) RemoveNotificationRulesOfChannel(ctx context.Context, channelID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, removeNotificationRulesOfChannel, channelID)
+type RemoveNotificationRulesOfChannelParams struct {
+	OrganizationID uuid.UUID
+	ChannelID      uuid.UUID
+}
+
+func (q *Queries) RemoveNotificationRulesOfChannel(ctx context.Context, arg RemoveNotificationRulesOfChannelParams) error {
+	_, err := q.db.Exec(ctx, removeNotificationRulesOfChannel, arg.OrganizationID, arg.ChannelID)
 	return err
 }
 
@@ -1352,16 +1368,17 @@ const updateNotificationRule = `-- name: UpdateNotificationRule :one
 UPDATE "NotificationRules"
 SET "Events" = $1, "Environments" = $2, "Statuses" = $3, "Roles" = $4,
     "Version" = "Version" + 1, "UpdatedAt" = now()
-WHERE "ChannelId" = $5 AND NOT "IsDeleted"
+WHERE "OrganizationId" = $5 AND "ChannelId" = $6 AND NOT "IsDeleted"
 RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "ChannelId", "Events", "Environments", "Statuses", "Roles", "Version"
 `
 
 type UpdateNotificationRuleParams struct {
-	Events       []string
-	Environments []string
-	Statuses     []string
-	Roles        []string
-	ChannelID    uuid.UUID
+	Events         []string
+	Environments   []string
+	Statuses       []string
+	Roles          []string
+	OrganizationID uuid.UUID
+	ChannelID      uuid.UUID
 }
 
 func (q *Queries) UpdateNotificationRule(ctx context.Context, arg UpdateNotificationRuleParams) (NotificationRule, error) {
@@ -1370,6 +1387,7 @@ func (q *Queries) UpdateNotificationRule(ctx context.Context, arg UpdateNotifica
 		arg.Environments,
 		arg.Statuses,
 		arg.Roles,
+		arg.OrganizationID,
 		arg.ChannelID,
 	)
 	var i NotificationRule

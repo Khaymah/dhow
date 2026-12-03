@@ -17,17 +17,18 @@ const cancelQueuedJob = `-- name: CancelQueuedJob :one
 UPDATE "Jobs"
 SET "State" = 'canceled', "FailureReason" = 'CANCELED', "FinishedAt" = now(), "CancelRequestedAt" = now(),
     "CancelRequestedBy" = $1::uuid, "UpdatedAt" = now()
-WHERE "Id" = $2 AND "State" = 'queued'
+WHERE "OrganizationId" = $2 AND "Id" = $3 AND "State" = 'queued'
 RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "CreatedByUserId", "Name", "Spec", "SpecDigest", "Image", "Labels", "Isolation", "Priority", "State", "FailureReason", "QueuedAt", "StartedAt", "FinishedAt", "Deadline", "QueueDeadline", "CancelRequestedAt", "CancelRequestedBy", "AttemptCount", "MaxInfraRetries", "OriginKind", "OriginId", "RequiredFeatures"
 `
 
 type CancelQueuedJobParams struct {
-	UserID *uuid.UUID
-	ID     uuid.UUID
+	UserID         *uuid.UUID
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
 }
 
 func (q *Queries) CancelQueuedJob(ctx context.Context, arg CancelQueuedJobParams) (Job, error) {
-	row := q.db.QueryRow(ctx, cancelQueuedJob, arg.UserID, arg.ID)
+	row := q.db.QueryRow(ctx, cancelQueuedJob, arg.UserID, arg.OrganizationID, arg.ID)
 	var i Job
 	err := row.Scan(
 		&i.Id,
@@ -215,16 +216,17 @@ func (q *Queries) EndAttemptStep(ctx context.Context, arg EndAttemptStepParams) 
 const endLease = `-- name: EndLease :execrows
 UPDATE "Leases"
 SET "State" = $1, "EndedAt" = now(), "UpdatedAt" = now()
-WHERE "Id" = $2 AND "State" = 'active'
+WHERE "OrganizationId" = $2 AND "Id" = $3 AND "State" = 'active'
 `
 
 type EndLeaseParams struct {
-	State string
-	ID    uuid.UUID
+	State          string
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
 }
 
 func (q *Queries) EndLease(ctx context.Context, arg EndLeaseParams) (int64, error) {
-	result, err := q.db.Exec(ctx, endLease, arg.State, arg.ID)
+	result, err := q.db.Exec(ctx, endLease, arg.State, arg.OrganizationID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -234,17 +236,18 @@ func (q *Queries) EndLease(ctx context.Context, arg EndLeaseParams) (int64, erro
 const extendLease = `-- name: ExtendLease :one
 UPDATE "Leases"
 SET "ExpiresAt" = now() + make_interval(secs => $1::float8), "LastHeartbeatAt" = now(), "UpdatedAt" = now()
-WHERE "Id" = $2 AND "State" = 'active'
+WHERE "OrganizationId" = $2 AND "Id" = $3 AND "State" = 'active'
 RETURNING "ExpiresAt"
 `
 
 type ExtendLeaseParams struct {
-	TtlSeconds float64
-	ID         uuid.UUID
+	TtlSeconds     float64
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
 }
 
 func (q *Queries) ExtendLease(ctx context.Context, arg ExtendLeaseParams) (time.Time, error) {
-	row := q.db.QueryRow(ctx, extendLease, arg.TtlSeconds, arg.ID)
+	row := q.db.QueryRow(ctx, extendLease, arg.TtlSeconds, arg.OrganizationID, arg.ID)
 	var ExpiresAt time.Time
 	err := row.Scan(&ExpiresAt)
 	return ExpiresAt, err
@@ -314,7 +317,7 @@ const finishAttempt = `-- name: FinishAttempt :one
 UPDATE "JobAttempts"
 SET "State" = $1, "FailureReason" = $2, "ExitCode" = $3::integer,
     "CompletionDigest" = $4::bytea, "FinishedAt" = now(), "UpdatedAt" = now()
-WHERE "Id" = $5 AND "State" IN ('leased', 'running')
+WHERE "OrganizationId" = $5 AND "Id" = $6 AND "State" IN ('leased', 'running')
 RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "JobId", "OrganizationId", "RunnerId", "Number", "FencingToken", "State", "FailureReason", "ExitCode", "LeasedAt", "StartedAt", "FinishedAt", "MutationStartedAt", "CompletionDigest", "LastSeq", "LogBytes", "LogTruncatedAt", "LateResultLoggedAt", "LogMaxBytes"
 `
 
@@ -323,6 +326,7 @@ type FinishAttemptParams struct {
 	FailureReason    string
 	ExitCode         pgtype.Int4
 	CompletionDigest []byte
+	OrganizationID   uuid.UUID
 	ID               uuid.UUID
 }
 
@@ -332,6 +336,7 @@ func (q *Queries) FinishAttempt(ctx context.Context, arg FinishAttemptParams) (J
 		arg.FailureReason,
 		arg.ExitCode,
 		arg.CompletionDigest,
+		arg.OrganizationID,
 		arg.ID,
 	)
 	var i JobAttempt
@@ -365,21 +370,23 @@ func (q *Queries) FinishAttempt(ctx context.Context, arg FinishAttemptParams) (J
 const finishJob = `-- name: FinishJob :one
 UPDATE "Jobs"
 SET "State" = $1, "FailureReason" = $2, "FinishedAt" = now(), "UpdatedAt" = now()
-WHERE "Id" = $3 AND "State" = $4
+WHERE "OrganizationId" = $3 AND "Id" = $4 AND "State" = $5
 RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "CreatedByUserId", "Name", "Spec", "SpecDigest", "Image", "Labels", "Isolation", "Priority", "State", "FailureReason", "QueuedAt", "StartedAt", "FinishedAt", "Deadline", "QueueDeadline", "CancelRequestedAt", "CancelRequestedBy", "AttemptCount", "MaxInfraRetries", "OriginKind", "OriginId", "RequiredFeatures"
 `
 
 type FinishJobParams struct {
-	State         string
-	FailureReason string
-	ID            uuid.UUID
-	FromState     string
+	State          string
+	FailureReason  string
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+	FromState      string
 }
 
 func (q *Queries) FinishJob(ctx context.Context, arg FinishJobParams) (Job, error) {
 	row := q.db.QueryRow(ctx, finishJob,
 		arg.State,
 		arg.FailureReason,
+		arg.OrganizationID,
 		arg.ID,
 		arg.FromState,
 	)
@@ -537,17 +544,18 @@ func (q *Queries) GetJobRun(ctx context.Context, arg GetJobRunParams) (GetJobRun
 }
 
 const getLeaseAttempt = `-- name: GetLeaseAttempt :one
-SELECT l."Id", l."AttemptId", l."JobId", a."State" AS "AttemptState"
+SELECT l."Id", l."AttemptId", l."JobId", l."OrganizationId", a."State" AS "AttemptState"
 FROM "Leases" l
 JOIN "JobAttempts" a ON a."Id" = l."AttemptId"
 WHERE l."Id" = $1
 `
 
 type GetLeaseAttemptRow struct {
-	Id           uuid.UUID
-	AttemptId    uuid.UUID
-	JobId        uuid.UUID
-	AttemptState string
+	Id             uuid.UUID
+	AttemptId      uuid.UUID
+	JobId          uuid.UUID
+	OrganizationId uuid.UUID
+	AttemptState   string
 }
 
 func (q *Queries) GetLeaseAttempt(ctx context.Context, id uuid.UUID) (GetLeaseAttemptRow, error) {
@@ -557,6 +565,7 @@ func (q *Queries) GetLeaseAttempt(ctx context.Context, id uuid.UUID) (GetLeaseAt
 		&i.Id,
 		&i.AttemptId,
 		&i.JobId,
+		&i.OrganizationId,
 		&i.AttemptState,
 	)
 	return i, err
@@ -1264,12 +1273,17 @@ func (q *Queries) LockRunnerSlots(ctx context.Context, runnerID string) error {
 const markJobLeased = `-- name: MarkJobLeased :one
 UPDATE "Jobs"
 SET "State" = 'leased', "AttemptCount" = "AttemptCount" + 1, "UpdatedAt" = now()
-WHERE "Id" = $1 AND "State" = 'queued'
+WHERE "OrganizationId" = $1 AND "Id" = $2 AND "State" = 'queued'
 RETURNING "AttemptCount"
 `
 
-func (q *Queries) MarkJobLeased(ctx context.Context, id uuid.UUID) (int32, error) {
-	row := q.db.QueryRow(ctx, markJobLeased, id)
+type MarkJobLeasedParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) MarkJobLeased(ctx context.Context, arg MarkJobLeasedParams) (int32, error) {
+	row := q.db.QueryRow(ctx, markJobLeased, arg.OrganizationID, arg.ID)
 	var AttemptCount int32
 	err := row.Scan(&AttemptCount)
 	return AttemptCount, err
@@ -1279,17 +1293,18 @@ const markJobRunning = `-- name: MarkJobRunning :one
 UPDATE "Jobs"
 SET "State" = 'running', "StartedAt" = COALESCE("StartedAt", now()),
     "Deadline" = now() + make_interval(secs => $1::float8), "UpdatedAt" = now()
-WHERE "Id" = $2 AND "State" = 'leased'
+WHERE "OrganizationId" = $2 AND "Id" = $3 AND "State" = 'leased'
 RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "CreatedByUserId", "Name", "Spec", "SpecDigest", "Image", "Labels", "Isolation", "Priority", "State", "FailureReason", "QueuedAt", "StartedAt", "FinishedAt", "Deadline", "QueueDeadline", "CancelRequestedAt", "CancelRequestedBy", "AttemptCount", "MaxInfraRetries", "OriginKind", "OriginId", "RequiredFeatures"
 `
 
 type MarkJobRunningParams struct {
 	TimeoutSeconds float64
+	OrganizationID uuid.UUID
 	ID             uuid.UUID
 }
 
 func (q *Queries) MarkJobRunning(ctx context.Context, arg MarkJobRunningParams) (Job, error) {
-	row := q.db.QueryRow(ctx, markJobRunning, arg.TimeoutSeconds, arg.ID)
+	row := q.db.QueryRow(ctx, markJobRunning, arg.TimeoutSeconds, arg.OrganizationID, arg.ID)
 	var i Job
 	err := row.Scan(
 		&i.Id,
@@ -1326,11 +1341,16 @@ func (q *Queries) MarkJobRunning(ctx context.Context, arg MarkJobRunningParams) 
 const markMutationStarted = `-- name: MarkMutationStarted :exec
 UPDATE "JobAttempts"
 SET "MutationStartedAt" = COALESCE("MutationStartedAt", now()), "UpdatedAt" = now()
-WHERE "Id" = $1 AND "State" = 'running'
+WHERE "OrganizationId" = $1 AND "Id" = $2 AND "State" = 'running'
 `
 
-func (q *Queries) MarkMutationStarted(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, markMutationStarted, id)
+type MarkMutationStartedParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) MarkMutationStarted(ctx context.Context, arg MarkMutationStartedParams) error {
+	_, err := q.db.Exec(ctx, markMutationStarted, arg.OrganizationID, arg.ID)
 	return err
 }
 
@@ -1463,17 +1483,18 @@ func (q *Queries) PickUnstartedLease(ctx context.Context, startSeconds float64) 
 const requestJobCancel = `-- name: RequestJobCancel :one
 UPDATE "Jobs"
 SET "CancelRequestedAt" = now(), "CancelRequestedBy" = $1::uuid, "UpdatedAt" = now()
-WHERE "Id" = $2 AND "State" IN ('leased', 'running') AND "CancelRequestedAt" IS NULL
+WHERE "OrganizationId" = $2 AND "Id" = $3 AND "State" IN ('leased', 'running') AND "CancelRequestedAt" IS NULL
 RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "CreatedByUserId", "Name", "Spec", "SpecDigest", "Image", "Labels", "Isolation", "Priority", "State", "FailureReason", "QueuedAt", "StartedAt", "FinishedAt", "Deadline", "QueueDeadline", "CancelRequestedAt", "CancelRequestedBy", "AttemptCount", "MaxInfraRetries", "OriginKind", "OriginId", "RequiredFeatures"
 `
 
 type RequestJobCancelParams struct {
-	UserID *uuid.UUID
-	ID     uuid.UUID
+	UserID         *uuid.UUID
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
 }
 
 func (q *Queries) RequestJobCancel(ctx context.Context, arg RequestJobCancelParams) (Job, error) {
-	row := q.db.QueryRow(ctx, requestJobCancel, arg.UserID, arg.ID)
+	row := q.db.QueryRow(ctx, requestJobCancel, arg.UserID, arg.OrganizationID, arg.ID)
 	var i Job
 	err := row.Scan(
 		&i.Id,
@@ -1510,17 +1531,18 @@ func (q *Queries) RequestJobCancel(ctx context.Context, arg RequestJobCancelPara
 const requeueJob = `-- name: RequeueJob :one
 UPDATE "Jobs"
 SET "State" = 'queued', "Deadline" = NULL, "UpdatedAt" = now()
-WHERE "Id" = $1 AND "State" = $2
+WHERE "OrganizationId" = $1 AND "Id" = $2 AND "State" = $3
 RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "CreatedByUserId", "Name", "Spec", "SpecDigest", "Image", "Labels", "Isolation", "Priority", "State", "FailureReason", "QueuedAt", "StartedAt", "FinishedAt", "Deadline", "QueueDeadline", "CancelRequestedAt", "CancelRequestedBy", "AttemptCount", "MaxInfraRetries", "OriginKind", "OriginId", "RequiredFeatures"
 `
 
 type RequeueJobParams struct {
-	ID        uuid.UUID
-	FromState string
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+	FromState      string
 }
 
 func (q *Queries) RequeueJob(ctx context.Context, arg RequeueJobParams) (Job, error) {
-	row := q.db.QueryRow(ctx, requeueJob, arg.ID, arg.FromState)
+	row := q.db.QueryRow(ctx, requeueJob, arg.OrganizationID, arg.ID, arg.FromState)
 	var i Job
 	err := row.Scan(
 		&i.Id,
@@ -1580,12 +1602,17 @@ func (q *Queries) RunnerSlots(ctx context.Context, runnerID uuid.UUID) (RunnerSl
 const startAttempt = `-- name: StartAttempt :one
 UPDATE "JobAttempts"
 SET "State" = 'running', "StartedAt" = now(), "UpdatedAt" = now()
-WHERE "Id" = $1 AND "State" = 'leased'
+WHERE "OrganizationId" = $1 AND "Id" = $2 AND "State" = 'leased'
 RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "JobId", "OrganizationId", "RunnerId", "Number", "FencingToken", "State", "FailureReason", "ExitCode", "LeasedAt", "StartedAt", "FinishedAt", "MutationStartedAt", "CompletionDigest", "LastSeq", "LogBytes", "LogTruncatedAt", "LateResultLoggedAt", "LogMaxBytes"
 `
 
-func (q *Queries) StartAttempt(ctx context.Context, id uuid.UUID) (JobAttempt, error) {
-	row := q.db.QueryRow(ctx, startAttempt, id)
+type StartAttemptParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) StartAttempt(ctx context.Context, arg StartAttemptParams) (JobAttempt, error) {
+	row := q.db.QueryRow(ctx, startAttempt, arg.OrganizationID, arg.ID)
 	var i JobAttempt
 	err := row.Scan(
 		&i.Id,

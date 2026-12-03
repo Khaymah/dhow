@@ -148,7 +148,7 @@ func (s *Service) resumeUnsettled(ctx context.Context, out *ReconcileResult) err
 			if err := s.resume(ctx, q, run); err != nil {
 				return err
 			}
-			return q.TouchRun(ctx, id)
+			return q.TouchRun(ctx, sqlc.TouchRunParams{OrganizationID: run.OrganizationId, ID: id})
 		})
 		if err != nil {
 			s.isolate(ctx, id, "unsettled", err, out)
@@ -175,7 +175,7 @@ func (s *Service) reopenGates(ctx context.Context, out *ReconcileResult) error {
 			if err := s.resume(ctx, q, run); err != nil {
 				return err
 			}
-			return q.TouchRun(ctx, id)
+			return q.TouchRun(ctx, sqlc.TouchRunParams{OrganizationID: run.OrganizationId, ID: id})
 		})
 		if err != nil {
 			s.isolate(ctx, id, "gated", err, out)

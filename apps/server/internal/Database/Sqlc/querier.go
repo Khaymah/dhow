@@ -480,12 +480,12 @@ type Querier interface {
 	MarkHostCheckRepaired(ctx context.Context, arg MarkHostCheckRepairedParams) error
 	MarkInstanceOwner(ctx context.Context, arg MarkInstanceOwnerParams) error
 	MarkInvitationAccepted(ctx context.Context, arg MarkInvitationAcceptedParams) (int64, error)
-	MarkJobLeased(ctx context.Context, id uuid.UUID) (int32, error)
+	MarkJobLeased(ctx context.Context, arg MarkJobLeasedParams) (int32, error)
 	MarkJobRunning(ctx context.Context, arg MarkJobRunningParams) (Job, error)
 	MarkKeyringExported(ctx context.Context, versions []int32) (int64, error)
 	MarkLateResultLogged(ctx context.Context, arg MarkLateResultLoggedParams) error
 	MarkMfaReset(ctx context.Context, arg MarkMfaResetParams) error
-	MarkMutationStarted(ctx context.Context, id uuid.UUID) error
+	MarkMutationStarted(ctx context.Context, arg MarkMutationStartedParams) error
 	MarkNotificationInboxRead(ctx context.Context, arg MarkNotificationInboxReadParams) (MarkNotificationInboxReadRow, error)
 	MarkNotificationInboxReadIfUnread(ctx context.Context, arg MarkNotificationInboxReadIfUnreadParams) (int64, error)
 	MarkReleaseDeploymentRunning(ctx context.Context, arg MarkReleaseDeploymentRunningParams) error
@@ -536,10 +536,10 @@ type Querier interface {
 	PurgeRateLimits(ctx context.Context, arg PurgeRateLimitsParams) (int64, error)
 	PurgeRunnerThrottles(ctx context.Context, arg PurgeRunnerThrottlesParams) (int64, error)
 	PurgeSetupTokens(ctx context.Context, arg PurgeSetupTokensParams) (int64, error)
-	QueueRun(ctx context.Context, id uuid.UUID) error
+	QueueRun(ctx context.Context, arg QueueRunParams) error
 	RecheckIngestToken(ctx context.Context, id uuid.UUID) (RecheckIngestTokenRow, error)
-	RecordNotificationFailure(ctx context.Context, id uuid.UUID) (RecordNotificationFailureRow, error)
-	RecordNotificationSuccess(ctx context.Context, id uuid.UUID) error
+	RecordNotificationFailure(ctx context.Context, arg RecordNotificationFailureParams) (RecordNotificationFailureRow, error)
+	RecordNotificationSuccess(ctx context.Context, arg RecordNotificationSuccessParams) error
 	RecordPasskeyUse(ctx context.Context, arg RecordPasskeyUseParams) (int64, error)
 	RefundRunnerThrottle(ctx context.Context, arg RefundRunnerThrottleParams) error
 	RefundThrottle(ctx context.Context, arg RefundThrottleParams) error
@@ -551,7 +551,7 @@ type Querier interface {
 	ReleaseExists(ctx context.Context, arg ReleaseExistsParams) (bool, error)
 	ReleaseOutboxLock(ctx context.Context, lockKey int64) (bool, error)
 	ReleaseRetentionLock(ctx context.Context, lockKey int64) (bool, error)
-	ReleaseRunClaim(ctx context.Context, id uuid.UUID) error
+	ReleaseRunClaim(ctx context.Context, arg ReleaseRunClaimParams) error
 	ReleaseStaleEnvironments(ctx context.Context) (int64, error)
 	RemoveAllTeamBindings(ctx context.Context, arg RemoveAllTeamBindingsParams) error
 	RemoveAllTeamMembers(ctx context.Context, arg RemoveAllTeamMembersParams) error
@@ -567,7 +567,7 @@ type Querier interface {
 	RemoveMemberTeams(ctx context.Context, arg RemoveMemberTeamsParams) error
 	RemoveMembership(ctx context.Context, arg RemoveMembershipParams) (int64, error)
 	RemoveNotificationChannel(ctx context.Context, arg RemoveNotificationChannelParams) (NotificationChannel, error)
-	RemoveNotificationRulesOfChannel(ctx context.Context, channelID uuid.UUID) error
+	RemoveNotificationRulesOfChannel(ctx context.Context, arg RemoveNotificationRulesOfChannelParams) error
 	RemoveOidcProvider(ctx context.Context, arg RemoveOidcProviderParams) (int64, error)
 	RemovePasskey(ctx context.Context, arg RemovePasskeyParams) (int64, error)
 	RemoveRegistryCredential(ctx context.Context, arg RemoveRegistryCredentialParams) (RemoveRegistryCredentialRow, error)
@@ -576,7 +576,7 @@ type Querier interface {
 	RemoveUserIdentity(ctx context.Context, arg RemoveUserIdentityParams) (string, error)
 	RemoveVariable(ctx context.Context, arg RemoveVariableParams) (Variable, error)
 	RenamePasskey(ctx context.Context, arg RenamePasskeyParams) (RenamePasskeyRow, error)
-	ReopenRun(ctx context.Context, id uuid.UUID) error
+	ReopenRun(ctx context.Context, arg ReopenRunParams) error
 	RepairRelease(ctx context.Context, arg RepairReleaseParams) error
 	RepairReleaseHost(ctx context.Context, arg RepairReleaseHostParams) error
 	ReplaceInstanceSettingSecrets(ctx context.Context, arg ReplaceInstanceSettingSecretsParams) (int64, error)
@@ -596,7 +596,7 @@ type Querier interface {
 	RequeueOutbox(ctx context.Context, arg RequeueOutboxParams) (int64, error)
 	RescheduleOutbox(ctx context.Context, arg RescheduleOutboxParams) (int64, error)
 	ResetReleaseHosts(ctx context.Context, arg ResetReleaseHostsParams) error
-	ResetRunJob(ctx context.Context, id uuid.UUID) error
+	ResetRunJob(ctx context.Context, arg ResetRunJobParams) error
 	ResetThrottle(ctx context.Context, arg ResetThrottleParams) error
 	ResolveApiToken(ctx context.Context, arg ResolveApiTokenParams) (ResolveApiTokenRow, error)
 	ResolveRegistryCredential(ctx context.Context, arg ResolveRegistryCredentialParams) (ResolveRegistryCredentialRow, error)
@@ -674,8 +674,8 @@ type Querier interface {
 	SettleDeployments(ctx context.Context, arg SettleDeploymentsParams) ([]SettleDeploymentsRow, error)
 	ShiftDeployTargetHostPositions(ctx context.Context, arg ShiftDeployTargetHostPositionsParams) error
 	SignInProviderActive(ctx context.Context, arg SignInProviderActiveParams) (bool, error)
-	StartAttempt(ctx context.Context, id uuid.UUID) (JobAttempt, error)
-	StartRun(ctx context.Context, id uuid.UUID) error
+	StartAttempt(ctx context.Context, arg StartAttemptParams) (JobAttempt, error)
+	StartRun(ctx context.Context, arg StartRunParams) error
 	SupersedeDataKey(ctx context.Context, id uuid.UUID) (int64, error)
 	SupersedeDecidedApproval(ctx context.Context, arg SupersedeDecidedApprovalParams) (int64, error)
 	SupersedeOlderHostChecks(ctx context.Context, arg SupersedeOlderHostChecksParams) error
@@ -694,7 +694,7 @@ type Querier interface {
 	TouchMembership(ctx context.Context, arg TouchMembershipParams) error
 	TouchNotificationDevice(ctx context.Context, arg TouchNotificationDeviceParams) (bool, error)
 	TouchRepositoryDelivery(ctx context.Context, arg TouchRepositoryDeliveryParams) error
-	TouchRun(ctx context.Context, id uuid.UUID) error
+	TouchRun(ctx context.Context, arg TouchRunParams) error
 	TouchRunner(ctx context.Context, arg TouchRunnerParams) error
 	TouchSecretsUsed(ctx context.Context, arg TouchSecretsUsedParams) error
 	TouchServerInstance(ctx context.Context, id uuid.UUID) (int64, error)
