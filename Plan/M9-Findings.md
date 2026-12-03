@@ -15,7 +15,7 @@
 | M112-2 | بروتوكول الـ runner: النزول مابيترجعش | Low | اتقفل | #173 | `TestStepDownIsLoggedAndExpires` في نفس الملف |
 | M112-3 | بروتوكول الـ runner: اختبارات ناقصة | Low | اتقفل | #173 | `TestProtocolHeaderShapes` و`TestProtocolIsCheckedBeforeCredentials` في السيرفر، و`TestBlobPathNegotiates` في الـ runner |
 | M112-4 | بروتوكول الـ runner: الأرقام المقبولة ظاهرة قبل الدخول | Info | مقبول ومكتوب في ADR-0126 | — | — |
-| M94-1 | دخول الـ runners: الحد لكل عنوان بيرفض runners سليمة لما تبدأ مع بعض | Low | مفتوح، في M9.8 | — | — |
+| M94-1 | دخول الـ runners: الحد لكل عنوان بيرفض runners سليمة لما تبدأ مع بعض | Low | اتقفل (ADR-0132) | #174 | `TestManyValidRunnersFromOneAddressStartTogether` في `apps/server/internal/Modules/Runners/Test/Integration/AuthThrottle_test.go` |
 | M94-2 | حد `Lease` لكل runner أشد من المكتوب في ADR-0042 | Info | مفتوح، يتراجع في M9.8 | — | — |
 | M94-3 | الـ outbox: قاطع الدايرة بيحوّل الباقي لـ `dead` | Info | سلوك مقصود، يتوثّق | — | — |
 | M95-1 | النشر بـ Compose: فحص الملف بعد الحل ناقص مفاتيح | Medium | اتقفل | #173 | `TestWhateverTheParserMissedFailsClosedAfterInterpolation` و`TestRealComposeOutputOfAcceptedFilesPassesAndOfDangerousFilesDoesNot` في `apps/plugins/deploy-compose/internal/resolved/resolved_test.go` |
@@ -31,20 +31,20 @@
 | M91-7 | النسخ الاحتياطي: مجلد الشغل مابيتفحصش بعد ما يتعمل | Low (Medium لو المشغّل اختار مجلد حد تاني يكتب فيه) | اتقفل جزء (الفحص بعد الإنشاء)، والباقي في M9.8 | #173 | `TestAWorkDirectoryThatAppearsBetweenTheCheckAndItsUseIsCheckedAgain` و`TestARestoreWorkDirectoryMustBePrivate` |
 | M91-8 | النسخ الاحتياطي: الملف المؤقت وقت الكتابة باسم متوقَّع من غير `O_EXCL` | Low | اتقفل | #173 | `TestRestoreNeverWritesOverExistingConfigFilesWithoutForceAndConfirmation` (مفيش ملف مؤقت بيفضل) |
 | M91-9 | النسخ الاحتياطي: نافذة بين فحص مجلدات الوجهة والكتابة تحت `--in-place-root` | Low | اتقفل جزء (الفحص بيتعاد قبل الكتابة)، والمشي بـ `openat` في M9.8 | #173 | `TestAnAllowedRootSwappedForALinkWhileTheDatabaseRestoresIsNotFollowed` |
-| M91-10 | النسخ الاحتياطي: `backup create` مابيفحصش مجلد `--out` بقاعدة مجلد الشغل | Low | مفتوح، في M9.8 | — | — |
-| M97A-1 | الـ runners: إنشاء registration token من غير العامل الحالي، ومسموح بـ PAT | Medium | مفتوح، في M9.8 | — | — |
-| M97A-2 | العضوية: منح دور admin (دعوة أو تغيير دور أو binding) من غير العامل الحالي، ومسموح بـ PAT | Medium | مفتوح، في M9.8 | — | — |
+| M91-10 | النسخ الاحتياطي: `backup create` مابيفحصش مجلد `--out` بقاعدة مجلد الشغل | Low | اتقفل | #174 | `TestCreateRefusesAnOutputDirectoryOthersCanOpen` في `apps/server/cmd/dhow-server/backup_prune_test.go` |
+| M97A-1 | الـ runners: إنشاء registration token من غير العامل الحالي، ومسموح بـ PAT | Medium | الإصلاح مكتوب (ADR-0129) ومتراجع، وهيدخل مع إصلاح M98A | — | `TokenFactor_test.go` |
+| M97A-2 | العضوية: منح دور admin (دعوة أو تغيير دور أو binding) من غير العامل الحالي، ومسموح بـ PAT | Medium | الإصلاح مكتوب (ADR-0129)، والمراجعة لقت مسارين ناقصين (M98A-1 وM98A-2) بيتصلّحوا قبل ما يدخل | — | `AdminGrant_test.go` |
 | M97A-3 | الدخول: ترتيب الأقفال في `Session.Throttle.go` معكوس بين `reserve` و`settleSuccess` (deadlock محتمل، مش متجرّب) | Low | مفتوح، في M9.8 | — | — |
 | M97A-4 | الدخول: `failLogin` بيكتب صف تدقيق لكل مؤسسة، فالتوقيت ممكن يفرّق حساب في مؤسسات كتير (مش متقاس) | Low | مفتوح، في M9.8 | — | — |
 | M97A-5 | المؤسسات: مع `DHOW_ORG_CREATION=any-user` مفيش حد لعدد المؤسسات لكل مستخدم | Low | مفتوح، في M9.8 | — | — |
 | M97A-6 | MFA: مفتاح القفل مشترك بين الدخول والـ step-up، فاللي معاه كلمة السر يقدر يقفل TOTP مؤقتًا | Info | يتكتب جنب F14 في نموذج الأمان | — | — |
 | M97B-1 | الصلاحيات: binding على مستوى المشروع بينزّل الدور، ومسارات المؤسسة (قايمة الـ jobs والموافقات والـ inbox) مابتشوفوش | Info | مش ممكن دلوقتي (مفيش طريقة تعمل binding بنطاق مشروع). يتكتب في ADR الميزة، زي M7R-2 | — | — |
 | M97B-2 | الاستعلامات: `UPDATE` بالـ `"Id"` بس في Jobs وPipelines وNotifications، ومحمية بقفل بنطاق المؤسسة قبلها | Info | دفاع في العمق، في M9.8: إضافة `"OrganizationId"` واختبار بيمنع الرجوع | — | — |
-| M97C-1 | دخول الـ runners: الحد بالعنوان بس وبيتحسب قبل التحقق، فـ job يقدر يقفل كل الـ runners اللي ورا نفس الـ NAT (الشكل العدائي لـ M94-1) | Medium | مفتوح، في M9.8 مع M94-1 | — | — |
-| M97C-2 | الـ runner: `DHOW_RUNNER_RUNSC_PATH` بيعلن `gvisor` ومفيش كود بيستخدمه، فـ job بـ `Isolation: gvisor` بيشتغل في crun عادي | Medium | مفتوح، في M9.8 | — | — |
-| M97C-3 | الـ runner: الصور المسحوبة مابتتمسحش ومالهاش حد حجم، فالقرص ممكن يتملى | Medium | مفتوح، في M9.8 | — | — |
+| M97C-1 | دخول الـ runners: الحد بالعنوان بس وبيتحسب قبل التحقق، فـ job يقدر يقفل كل الـ runners اللي ورا نفس الـ NAT (الشكل العدائي لـ M94-1) | Medium | اتقفل (ADR-0132): الفشل بيتحسب بعد التحقق وبالـ runner، والإثبات الصحيح عمره ما بيترفض | #174 | `TestBrokenRequestsFromOneAddressDoNotLockRunnersThatProveTheirSecret` و`TestThePerAddressCeilingAnswersQuicklyAndNeverBlocksAValidProof` و`TestAValidProofSucceedsWhileItsRunnerIsLockedAndClearsTheCount` في `apps/server/internal/Modules/Runners/Test/Integration/AuthThrottle_test.go` |
+| M97C-2 | الـ runner: `DHOW_RUNNER_RUNSC_PATH` بيعلن `gvisor` ومفيش كود بيستخدمه، فـ job بـ `Isolation: gvisor` بيشتغل في crun عادي | Medium | اتقفل (ADR-0130): `gvisor` مابيتعلنش، والمتغيّر بيوقف الإقلاع | #174 | `TestGVisorIsNeverAdvertised` في `apps/runner/internal/App/Isolation_test.go` |
+| M97C-3 | الـ runner: الصور المسحوبة مابتتمسحش ومالهاش حد حجم، فالقرص ممكن يتملى | Medium | اتقفل (ADR-0130): حد حجم 20 GiB وعمر 7 أيام، والمسح قبل كل سحب | #174 | `TestPlanPruneRemovesByAgeThenBySize` في `Podman.Images_test.go`، وخمس اختبارات `TestRealPodman*` على Podman حقيقي في `Podman.Images_real_test.go` (بتشتغل في `make runner-isolation`) |
 | M97C-4 | الاسترجاع: تسلسل `FencingTokens` بيرجع لورا بعد استرجاع نسخة قديمة، فالـ runners بترفض كل منحة | Low | مفتوح، في M9.8 (مع تمرين M9.3) | — | — |
-| M97C-5 | الـ runner: سحب صورة مثبّتة بالـ digest بيروح لأي host من غير فحص `netguard` | Low | مفتوح، في M9.8 | — | — |
+| M97C-5 | الـ runner: سحب صورة مثبّتة بالـ digest بيروح لأي host من غير فحص `netguard` | Low | اتقفل | #174 | `TestThePullChecksTheRegistryHostFirst` في `apps/runner/internal/Sandbox/Podman/Podman.Registry_test.go` |
 | M97D-1 | الـ pipelines: شرط `if:` بيتقيّم بمتغيّرات بيئة محمية قبل فحص الـ ref المسموح | Low | مفتوح، في M9.8 | — | — |
 | M97D-2 | البريد: اتصال SMTP بـ dialer عادي، والفحص على العنوان المكتوب بس (المدير بس) | Low | مفتوح، في M9.8 | — | — |
 | M97D-3 | تثبيت الصور: السيرفر بيكلّم أي registry عام بطلب من الـ pipeline، بمعدّل محدود | Info | مقبول، حد لعدد الـ hosts اختياري | — | — |
@@ -59,6 +59,30 @@
 | M97E-4 | فحص التسريب: مابيمسحش ردود مسارات الأسرار والمفاتيح والتوكنز، ومافيهوش صيغة base64 المقسوم | Low | مفتوح، في M9.8 (مع M9.3) | — | — |
 | M97E-5 | بواقي صغيرة: الـ sealer القديم لسه متبني، و`GitConnections.TokenSealed` من غير `Spec`، وأعمدة بتشارك نفس الـ label، و`ReadSecretFile` من غير فحص الرابط والمالك | Info | دفاع في العمق، في M9.8 | — | — |
 | M97E-6 | قايمة الأسرار بترجّع `SizeBytes` بالظبط (طول السر) | Info | يتوثّق أو يتقرّب لفئات | — | — |
+| M92-1 | `migrate dry-run --against-backup`: الاسترجاع والترحيل على النسخة المؤقتة كانوا بيتعملوا بالـ role الإداري، فنسخة مصنوعة تشغّل SQL بصلاحياته | Medium | اتقفل: الـ role الإداري بيعمل القاعدة المؤقتة ويمسحها بس، والباقي بالـ role العادي | #174 | `TestDryRunRestoresAndMigratesAsTheLiveRoleAndNeverAsTheAdmin` و`TestDryRunHidesTheTemporaryDatabaseFromOtherRoles` في `apps/server/cmd/dhow-server/backup_dryrun_role_test.go` |
+| M92-2 | الـ dry-run: `?dbname=` في العنوان بيغيّر القاعدة اللي الاتصال بيوصلها | Low | اتقفل: `dbname` و`service` و`servicefile` مرفوضين، و`current_database()` بيتفحص مرتين | #174 | `TestADryRunAddressMayNotNameAnotherDatabaseThroughItsQuery` و`TestTheDryRunChecksWhichDatabaseAConnectionReached` في `apps/server/cmd/dhow-server/backup_dryrun_url_test.go` |
+| M92-3 | الـ dry-run: القاعدة المؤقتة بتفضل بعد SIGHUP أو kill، والوثيقة بتقول «في كل الحالات» | Low | اتقفل: SIGHUP بيتعالج، وكل تشغيل بيمسح البواقي الأقدم من 24 ساعة (العمر من comment القاعدة) | #174 | `TestTheStopSignalsIncludeHangUp` و`TestADryRunDropsOnlyOldLeftoverDatabasesAndStampsItsOwn` في `apps/server/cmd/dhow-server/backup_dryrun_sweep_test.go` |
+| M92-4 | الـ dry-run: بيفك `config.tar` (فيه `DHOW_SECRET_KEY`) في مجلد الشغل وهو مش محتاجه | Low | اتقفل: `database.pgdump` بس | #174 | `TestADryRunStagesOnlyTheDatabasePartAndLeavesNothingBehind` في `apps/server/cmd/dhow-server/backup_dryrun_stage_test.go` |
+| M92-5 | النسخ: kill وقت الكتابة بيسيب `.dhowbak.partial`، ومع الوقت بيملى القرص | Low | اتقفل: الملفات النص مكتوبة بتتمسح مع مسح مجلدات التجهيز القديمة | #174 | `TestStaleStagingDirectoriesAreSweptAndNothingElse` في `apps/server/cmd/dhow-server/backup_hardening_test.go` |
+| M92-6 | النسخ: حد الحجم تقدير قبل الكتابة بس | Low | اتقفل: الحجم الحقيقي بيتفحص بعد الكتابة، والملف الزايد بيتمسح برمز خروج 96 ومن غير مسح القديم | #174 | `TestCreateChecksTheRealSizeAfterWritingAndNeverPrunesThen` و`TestAnOversizedFileIsRemovedAndExitsWithTheLimitCode` في `apps/server/cmd/dhow-server/backup_size_test.go` |
+| M92-7 | الوثائق: أمر Compose بيقول «بدّل `PASSWORD`» والكلمة مش في الأمر | Low | اتقفل في `docs/install/backup.md` بالنسختين | #174 | `make docs-check` |
+| M92-8 | الوثائق: مالك مفتاح النسخ في Compose مش دايمًا root | Info | اتقفل في الوثيقة | #174 | — |
+| M92-9 | وحدة الـ timer بتشتغل بـ root، والوثيقة كانت بتقول «نفس حماية خدمة داو» | Info | اتقفل في الوثيقة (root من غير capabilities، ومكتوب ليه) | #174 | — |
+| M92-10 | المثبّت بيمسح `dhow-backup.{service,timer}` حتى لو المشغّل هو اللي كتبهم | Info | اتقفل: بيمسح اللي كتبه بس، وبيطبع سطر باللي سابه | #174 | `TestTurningTheTimerOffLeavesUnitsTheInstallerDidNotWrite` و`TestUninstallLeavesUnitsTheInstallerDidNotWrite` في `apps/server/internal/Core/Installer/Backup_units_test.go` |
+| M92-11 | جملة الحل لـ `BACKUP_RESTORE_REFUSED` بتقول `--force` حتى لو الرفض بسبب وجهة الإعدادات | Info | اتقفل: الجملة بقت تسمّي الأسباب التلاتة | #174 | — |
+| M92-12 | `uninstall --purge` بيمسح مفتاح النسخ والنسخ نفسها بتفضل، فمابتتفتحش | Info | اتقفل: التحذير بيسمّي المفتاح والنسخ اللي محتاجاه | #174 | `TestThePurgeWarningNamesTheBackupKeyAndTheBackupsThatNeedIt` في نفس الملف |
+| M98C-1 | الـ throttle (الإصلاح الأول): عدّ الصفوف بـ prefix بيعمل sequential scan، فطلب فاشل بيكلّف وقت بحجم الجدول (251 ms على 300 ألف صف) | Medium | اتقفل قبل الدمج: العدّاد بقى بالـ runner لوحده، ومفيش عدّ ولا سقف صفوف | #174 | `TestAFreshFailureRunsAFixedNumberOfStatementsWhateverTheTableHolds` في `apps/server/internal/Modules/Runners/Test/Integration/AuthThrottle_test.go` |
+| M98C-2 | الـ throttle مابيحدّش تكلفة إثبات غلط لـ runner معروف (قراءتين وتحقق Ed25519 لكل طلب بعد الـ 20) | Low | خطر مقبول ومقاس في ADR-0132: 800 لـ 1450 طلب في الثانية، ومفيش طلب صحيح فشل | — | — |
+| M98C-3 | فرق توقيت بين runner معروف ومش معروف في أول فشل | Low | اتقفل: عدد الاستعلامات متساوي ومعاه تحقق وهمي | #174 | `TestTimingRunnerAuthenticateDoesNotRevealWhetherARunnerExists` في `make timing` |
+| M98C-4 | 600 طلب بايظ بيقفلوا سقف العنوان، فـ runner سليم طلبه فشل قبل الإثبات بياخد `Retry-After` | Low | خطر مقبول في ADR-0132 (الإثبات الصحيح مابيتأثرش) | — | `TestThePerAddressCeilingAnswersQuicklyAndNeverBlocksAValidProof` |
+| M98C-5 | اختبارات ناقصة: سقف الـ 600، ونفس الـ runner من عنوان تاني | Low | اتقفل | #174 | `TestFailuresCountPerRunnerAcrossAddressesAndNeverPerAddressForOthers` |
+| M98C-6 | ملاحظات: سباق في سقف الصفوف، وصفّين لكل كتابة | Info | السقف اتشال، والباقي محدود ومقبول | — | — |
+| M98A-1 | الدعوات: `resend` لدعوة admin بيرجّع رابط جديد لـ PAT من غير العامل الحالي، والرابط بيعمل حساب admin | Medium | مفتوح، بيتصلّح قبل ما batch الـ step-up يدخل | — | — |
+| M98A-2 | الفِرق: `POST /teams/{id}/members` على فريق عليه binding بدور admin بيرفع العضو لـ admin من غير العامل، ومسموح بـ PAT | Medium | مفتوح، بيتصلّح قبل ما الـ batch يدخل | — | — |
+| M98A-3 | دعوات admin المعمولة قبل الترقية بتفضل صالحة لحد 7 أيام | Low | خطر مقبول، بيتكتب في ADR-0129 | — | — |
+| M98A-4 | ترتيب الفحوص: الـ token بيشوف 404 للهدف الناقص قبل `SESSION_REQUIRED` | Info | مفيش تسريب جديد (الـ token بيقدر يقرا قايمة الأعضاء) | — | — |
+| M98A-5 | سكربتات `deploy/` بتحط كلمة السر أو recovery code في argv بتاع `curl` | Low | مفتوح، بيتصلّح مع الـ batch (`--data-binary @-`) | — | — |
+| M98A-6 | `CurrentFactor` ناقص بيتحسب محاولة فاشلة لمستخدم MFA | Info | نفس سلوك باقي مسارات الـ step-up | — | — |
 
 ## المراجعات
 
@@ -76,6 +100,10 @@
 | M9.7-E (الأسرار والمفاتيح) | 2026-12-03 | الـ envelope وسلسلة المفاتيح، وmodule الأسرار، والتوصيل للـ jobs، والـ masking وفحص الـ artifacts، ومسارات السجل والتدقيق والإشعارات، وملفات Compose وsystemd، وأدوات فحص التسريب. واتجرّب الـ masking على نسخة جانبية | اتراجعت. واحد Medium و3 Low و2 Info |
 | M9.7 (المجموع) | 2026-12-03 | ست مناطق بست مراجعين بسياق نضيف. النسخ الاحتياطي اتراجع 3 مرات في M9.1 | مفيش Critical ولا High. 7 Medium و13 Low و8 Info. كله قراءة وتتبّع من غير قاعدة ولا Podman، فاللي مكتوب عليه «مش متجرّب» لازم يتثبت باختبار وقت الإصلاح |
 | M9.4 (اختبارات الحمل، مش مراجعة) | 2026-12-03 | سبع سيناريوهات بحجم `small` على جهاز التطوير | مفيش خطأ صحة. 3 ملاحظات من الأرقام (M94-1 لـ M94-3) |
+| M9.2 (تشغيل النسخ الاحتياطي) | 2026-12-03 | المفتاح في المثبّت، والحد والاحتفاظ، والـ timer، و`migrate dry-run --against-backup`، ووثيقة النسخ. مراجع مستقل بقراءة بس | مفيش Critical ولا High. واحد Medium (M92-1) و6 Low و5 Info، وكلهم اتقفلوا قبل الدمج |
+| M9.8: الـ throttle (جولتين) | 2026-12-03 | `Runners.Throttle.go` وADR-0132، بتشغيل على PostgreSQL 18 وقياس توقيت و`EXPLAIN` | الهدف اتحقق. واحد Medium (M98C-1) اتقفل بتغيير التصميم، و4 Low (اتنين اتقفلوا واتنين مقبولين في الـ ADR) وواحد Info |
+| M9.8: الـ runner driver | 2026-12-03 | مخزن الصور و`gvisor` وفحص الـ registry، وADR-0130. واتجرّب على Podman 4.9.3 حقيقي | التجربة الحقيقية كشفت خطأين في المسح (صورة بأكتر من tag، وحجم محسوب مرتين) واتصلّحوا. لسه: التشغيل على Podman 5.4 في الـ CI |
+| M9.8: الـ step-up | 2026-12-03 | إنشاء registration token ومنح admin، وADR-0129. بتشغيل على PostgreSQL 18 | 2 Medium (M98A-1 وM98A-2: مسارين منح ناقصين) و2 Low و2 Info. الـ batch مش هيدخل قبل إصلاحهم |
 
 ## التفاصيل
 
@@ -138,6 +166,21 @@
   - **M97E-1:** `wrapped()` في `Masking/Variants.go` بيطابق السطور عند shift 0 بس. اتأكد بتجربة جانبية. الوثيقة بتقول «كل shift»، فده كمان خطأ في الوثيقة.
 - **مداخل جرد الـ fuzz الأربعة (من M9.5):** `Core/Oidc/Github.go` و`Core/Settings/Codec.go` و`apps/runner/internal/Identity` ياخدوا fuzz target صغير، و`Notifications.Config.go` لأ (القيم بتتفحص تاني وقت الإرسال).
 - **اللي طلع سليم:** العزل بين المؤسسات في كل الـ modules، وترتيب `Guard`، وسطر `podman create` والتحقق بعده، وseccomp، والـ checkout، و`netguard` (العناوين بكل صيغها وDNS rebinding)، والـ webhook الداخل، وCEL، ومفاتيح الـ host في SSH، وبناء الأوامر البعيدة، والـ envelope وربط القيمة بصفها، وإصلاح M95-1.
+
+### M92-1 لـ M92-12: مراجعة تشغيل النسخ الاحتياطي (M9.2)
+- **M92-1:** الـ dry-run كان بيعمل `pg_restore` والترحيل على القاعدة المؤقتة بالاتصال الإداري (اللي معاه `CREATEDB`). النسخة مشفّرة بمفتاح النسخ، فالمسار محتاج صاحب المفتاح أو نسخة مزروعة، بس النتيجة SQL بصلاحيات أعلى من داو نفسه. الإصلاح: الاتصال الإداري بيعمل `CREATE DATABASE ... OWNER <role داو>` و`REVOKE CONNECT ... FROM PUBLIC` و`DROP` بس، والاسترجاع والترحيل بالـ role العادي.
+- **غلطة في طلب الإصلاح:** طلبت رفض `host` و`port` في الـ query، وده بيكسر عنوان التنصيب العادي (`?host=<socket>`). اتصحّح: المرفوض `dbname` و`service` و`servicefile` بس، ومعاه `TestDryRunWorksWithTheNativeInstallersAddressShape`.
+- **البواقي:** القاعدة المؤقتة اللي مالهاش تاريخ (من نسخة أقدم) مابتتمسحش، وبيتطبع سطر باسمها وأمر الـ `DROP`.
+
+### M98C-1 لـ M98C-6: مراجعة الـ throttle
+- الإصلاح الأول عدّ بالزوج (runner، عنوان) ومعاه سقف 10000 صف بعدّ `starts_with`. المراجعة قاست: 4.5 ms على جدول فيه صف واحد، و251 ms على 300 ألف صف، والجدول بيتملى بصف لكل عنوان بيبعت طلب بايظ. يعني الإصلاح فتح طريق تكلفة ماكانش موجود.
+- التصميم التاني (اللي دخل): مفتاح `authenticate:runner:<id>` للإثبات الغلط (20 محاولة)، و`authenticate:<ip>` للفشل قبل الإثبات (600)، ومفيش عدّ. عدد الصفوف محدود بعدد الـ runners.
+- **مقبول في ADR-0132 من غير سؤال (قرار تقني):** مفيش حد بالعنوان على مسار `Authenticate` في الـ reverse proxy، لأن أي حد بيرفض قبل فحص الإثبات بيرجّع القفل اللي الإصلاح شاله.
+
+### M98A-1 لـ M98A-6: مراجعة الـ step-up
+- القاعدة اللي Sabry اختارها: registration token ومنح admin أو أعلى بجلسة متصفح والعامل الحالي بس، والـ API token مايعملش الاتنين.
+- المراجعة جرّبت كل مسارات المنح. المسارات الخمسة اللي اتغيّرت سليمة، وفيه مسارين مادخلوش: إعادة إرسال دعوة admin، وإضافة عضو لفريق عليه binding بدور admin. الاتنين بيوصّلوا لنفس نتيجة M97A-2 (حساب admin بيفضل بعد إلغاء الـ PAT).
+- الإصلاح: الاتنين ياخدوا نفس `confirmGrant`. قاعدة الفريق مكتوبة ببساطة: أي إضافة لفريق عليه binding بدور admin أو أعلى محتاجة العامل، من غير مقارنة بدور العضو (المقارنة قراءة تانية ممكن تتسابق).
 
 ## اللي المراجعة ما غطّتهوش
 
