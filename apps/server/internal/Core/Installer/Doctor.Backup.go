@@ -1,10 +1,13 @@
 package installer
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"regexp"
+	"strconv"
 
 	"github.com/Khaymah/dhow/internal/backup"
 )
@@ -61,4 +64,30 @@ func (d Doctor) backupKey() Finding {
 	}
 	clear(key)
 	return ok(title)
+}
+
+const backupMinPgDump = 18
+
+var pgDumpVersionRe = regexp.MustCompile(`(\d+)(?:\.\d+)*`)
+
+func (d Doctor) pgDump(ctx context.Context) Finding {
+	missing := func(version string) Finding {
+		return Finding{Severity: SeverityWarn, Advisory: true, Title: d.M.T(KeyCheckPgDump, version), Advice: d.M.T(KeyAdvicePgDump)}
+	}
+	if !d.Sys.LookPath("pg_dump") {
+		return missing("-")
+	}
+	out, err := d.Sys.Run(ctx, Cmd("pg_dump", "--version"))
+	if err != nil {
+		return missing("?")
+	}
+	match := pgDumpVersionRe.FindStringSubmatch(string(out.Stdout))
+	if match == nil {
+		return missing("?")
+	}
+	major, err := strconv.Atoi(match[1])
+	if err != nil || major < backupMinPgDump {
+		return missing(match[0])
+	}
+	return ok(d.M.T(KeyCheckPgDump, match[0]))
 }

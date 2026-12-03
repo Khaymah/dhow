@@ -21,6 +21,8 @@ var arMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyFixBackupKey:            "ولّد مفتاح النسخ الاحتياطي",
 	KeyBackupKeyMissing:        "الملف غير موجود، فلا يمكن أخذ نسخة احتياطية",
 	KeyBackupKeyNotFile:        "يجب أن يكون ملفًا عاديًا، لا مجلدًا ولا رابطًا رمزيًا",
+	KeyCheckPgDump:             "إصدار pg_dump: %s (النسخ الاحتياطي يحتاج 18 أو أحدث)",
+	KeyAdvicePgDump:            "ثبّت أدوات عميل PostgreSQL 18، أو مرّر --pg-dump إلى dhow-server backup بأمر يشغّل pg_dump 18، مثل أمر داخل حاوية قاعدة البيانات.",
 	KeyAdviceBackupKey:         "أعد مفتاح النسخ الاحتياطي من نسختك الخاصة. لا يصنع doctor مفتاحًا جديدًا فوق ملف معطوب، لأن المفتاح الجديد لا يفتح النسخ التي أُخذت بالقديم.",
 	KeyAdviceBackupKeyNew:      "نفّذ الإصلاح ليُنشأ المفتاح، ثم انسخه بعيدًا عن هذا الجهاز. النسخة الاحتياطية لا تنفع بدونه.",
 	KeyStepSecretsDir:          "أنشئ مجلد الأسرار",

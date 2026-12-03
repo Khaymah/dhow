@@ -21,6 +21,8 @@ var enMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyFixBackupKey:            "Generate the backup key",
 	KeyBackupKeyMissing:        "the file does not exist, so no backup can be made",
 	KeyBackupKeyNotFile:        "must be a regular file, not a directory or a symbolic link",
+	KeyCheckPgDump:             "pg_dump version: %s (a backup needs 18 or newer)",
+	KeyAdvicePgDump:            "Install the PostgreSQL 18 client tools, or pass --pg-dump to dhow-server backup with a command that runs pg_dump 18, for example inside the database container.",
 	KeyAdviceBackupKey:         "Put back the backup key from your own copy. doctor never makes a new one over a broken file: a new key cannot open backups taken with the old one.",
 	KeyAdviceBackupKeyNew:      "Apply the fix to create the key, then copy it away from this machine. A backup is useless without it.",
 	KeyStepSecretsDir:          "Create the secrets directory",

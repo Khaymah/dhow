@@ -56,6 +56,29 @@ func TestThePurgeWarningNamesTheBackupKeyAndTheBackupsThatNeedIt(t *testing.T) {
 	assert.Contains(t, ar, BackupDir)
 }
 
+func TestDoctorChecksTheMajorVersionOfPgDump(t *testing.T) {
+	f, _ := installedHost(t)
+	d := doctorFor(f, Answers{Mode: ModeNative})
+	finding := d.pgDump(context.Background())
+	assert.Equal(t, SeverityOK, finding.Severity)
+	assert.Contains(t, finding.Title, "18.1")
+
+	f.stdout["pg_dump --version"] = "pg_dump (PostgreSQL) 16.4\n"
+	finding = d.pgDump(context.Background())
+	assert.Equal(t, SeverityWarn, finding.Severity)
+	assert.True(t, finding.Advisory, "an old client warns and never makes doctor fail")
+	assert.Contains(t, finding.Title, "16.4")
+	assert.Contains(t, finding.Advice, "--pg-dump")
+
+	f.stdout["pg_dump --version"] = "nothing useful\n"
+	assert.Equal(t, SeverityWarn, d.pgDump(context.Background()).Severity)
+
+	delete(f.bins, "pg_dump")
+	finding = d.pgDump(context.Background())
+	assert.Equal(t, SeverityWarn, finding.Severity)
+	assert.Contains(t, finding.Title, "-")
+}
+
 func TestTheKeptUnitsNoteReadsInArabicToo(t *testing.T) {
 	assert.Contains(t, NewMessages(LangAr).T(KeyNoteBackupUnitsKept, BackupTimerPath), BackupTimerPath)
 }

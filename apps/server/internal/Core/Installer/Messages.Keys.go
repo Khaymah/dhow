@@ -21,6 +21,8 @@ const (
 	KeyFixBackupKey            Key = "fix.backup.key"
 	KeyBackupKeyMissing        Key = "backup.key.missing"
 	KeyBackupKeyNotFile        Key = "backup.key.not.file"
+	KeyCheckPgDump             Key = "check.backup.pgdump"
+	KeyAdvicePgDump            Key = "advice.backup.pgdump"
 	KeyAdviceBackupKey         Key = "advice.backup.key"
 	KeyAdviceBackupKeyNew      Key = "advice.backup.key.new"
 	KeyStepSecretsDir          Key = "step.secrets.dir"

@@ -294,6 +294,8 @@ type service struct {
 }
 
 func liveHost(base *fakeSys) *fakeSys {
+	base.bins["pg_dump"] = true
+	base.stdout["pg_dump --version"] = "pg_dump (PostgreSQL) 18.1 (Debian 18.1-1.pgdg13+1)\n"
 	svc := &service{}
 	pgUp := false
 	base.onRun = func(f *fakeSys, c Command) {
