@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	config "github.com/Khaymah/dhow/apps/server/internal/Config"
 	auth "github.com/Khaymah/dhow/apps/server/internal/Core/Auth"
 	apperrors "github.com/Khaymah/dhow/apps/server/internal/Core/Errors"
 	eventbus "github.com/Khaymah/dhow/apps/server/internal/Core/EventBus"
@@ -36,6 +37,9 @@ func (s *Service) CreateOrganization(ctx context.Context, name, slug string) (mo
 	now := s.now()
 	var org models.Organization
 	err = dbtx.Run(ctx, s.db, func(q *sqlc.Queries) error {
+		if err := s.checkOrganizationCap(ctx, q, p); err != nil {
+			return err
+		}
 		row, err := q.InsertOrganization(ctx, sqlc.InsertOrganizationParams{Name: name, Slug: slug, Now: now})
 		if err != nil {
 			return err
@@ -54,6 +58,23 @@ func (s *Service) CreateOrganization(ctx context.Context, name, slug string) (mo
 	}
 	return org, s.audit(ctx, eventbus.IdentityOrganizationCreated, []uuid.UUID{org.ID}, targetOrganization, org.ID.String(),
 		map[string]string{"Name": org.Name, "Slug": org.Slug})
+}
+
+func (s *Service) checkOrganizationCap(ctx context.Context, q *sqlc.Queries, p auth.Principal) error {
+	if err := q.LockOrganizationCreation(ctx, p.UserID); err != nil {
+		return err
+	}
+	if p.InstanceOwner {
+		return nil
+	}
+	owned, err := q.CountOwnedOrganizations(ctx, p.UserID)
+	if err != nil {
+		return err
+	}
+	if owned >= config.OrganizationsPerUserMax {
+		return apperrors.OrganizationLimit()
+	}
+	return nil
 }
 
 func (s *Service) LeaveOrganization(ctx context.Context, org uuid.UUID) error {

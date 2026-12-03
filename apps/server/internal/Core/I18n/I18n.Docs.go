@@ -101,6 +101,7 @@ var docsRefs = map[string]docsRef{
 	"TOO_MANY_STREAMS":                     refJobPage,
 	"RATE_LIMITED":                         refRateLimit,
 	"LAST_OWNER":                           refOrgRoles,
+	"ORGANIZATION_LIMIT":                   refOrgRoles,
 	"ROLE_NOT_ALLOWED":                     refOrgRoles,
 	"OIDC_FLOW_INVALID":                    refOidcTrouble,
 	"OIDC_SIGN_IN_FAILED":                  refOidcTrouble,

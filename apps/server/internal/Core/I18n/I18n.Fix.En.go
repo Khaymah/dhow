@@ -30,6 +30,7 @@ var enFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"TOO_MANY_STREAMS":                     "Close the live logs you are not reading, then open this one again.",
 	"RATE_LIMITED":                         "Wait for the time shown, then try again. Do not send the same request in a loop.",
 	"LAST_OWNER":                           "Make another member an owner first, then change or remove this owner.",
+	"ORGANIZATION_LIMIT":                   "Transfer the ownership of an organization you do not need to another member, then create the new one.",
 	"ROLE_NOT_ALLOWED":                     "Choose a role that is not above yours, or ask an owner to do it.",
 	"ALREADY_MEMBER":                       "Nothing to do. To change the role of this person, open the members list.",
 	"INVITATION_PENDING":                   "Open the invitations list and resend the open invitation.",

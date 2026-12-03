@@ -80,6 +80,7 @@ type Querier interface {
 	CountOverviewPendingApprovals(ctx context.Context, arg CountOverviewPendingApprovalsParams) (int64, error)
 	CountOverviewRollbackFailed(ctx context.Context, organizationID uuid.UUID) (int64, error)
 	CountOverviewRunners(ctx context.Context, arg CountOverviewRunnersParams) (CountOverviewRunnersRow, error)
+	CountOwnedOrganizations(ctx context.Context, userID uuid.UUID) (int64, error)
 	CountPendingAccountMail(ctx context.Context, arg CountPendingAccountMailParams) (int64, error)
 	CountProjects(ctx context.Context, arg CountProjectsParams) (int64, error)
 	CountQueuedJobs(ctx context.Context, arg CountQueuedJobsParams) (int64, error)
@@ -442,6 +443,7 @@ type Querier interface {
 	LockOpenInvitation(ctx context.Context, arg LockOpenInvitationParams) (LockOpenInvitationRow, error)
 	LockOrganization(ctx context.Context, id uuid.UUID) (LockOrganizationRow, error)
 	LockOrganizationArtifacts(ctx context.Context, organizationID string) error
+	LockOrganizationCreation(ctx context.Context, userID uuid.UUID) error
 	LockOrganizationQueue(ctx context.Context, organizationID string) error
 	LockPendingTotp(ctx context.Context, arg LockPendingTotpParams) (LockPendingTotpRow, error)
 	LockProject(ctx context.Context, arg LockProjectParams) (Project, error)
