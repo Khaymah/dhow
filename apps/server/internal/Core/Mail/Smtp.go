@@ -103,8 +103,8 @@ func (s *SMTP) Send(ctx context.Context, m Message) error {
 }
 
 func relayPolicy() netguard.Policy {
-	allowed := make([]netip.Prefix, 0, 7)
-	for _, p := range []string{"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "100.64.0.0/10"} {
+	allowed := make([]netip.Prefix, 0, 8)
+	for _, p := range []string{"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "100.64.0.0/10", "64:ff9b::/96"} {
 		allowed = append(allowed, netip.MustParsePrefix(p))
 	}
 	return netguard.Policy{Allowed: allowed}

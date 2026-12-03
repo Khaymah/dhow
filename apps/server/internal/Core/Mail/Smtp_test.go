@@ -47,6 +47,11 @@ type fakeServer struct {
 
 func selfSigned(t *testing.T) (*tls.Config, *x509.CertPool) {
 	t.Helper()
+	return selfSignedFor(t, "")
+}
+
+func selfSignedFor(t *testing.T, dnsName string) (*tls.Config, *x509.CertPool) {
+	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
 	tmpl := &x509.Certificate{
@@ -54,6 +59,9 @@ func selfSigned(t *testing.T) (*tls.Config, *x509.CertPool) {
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
 		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, KeyUsage: x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	if dnsName != "" {
+		tmpl.IPAddresses, tmpl.DNSNames, tmpl.Subject.CommonName = nil, []string{dnsName}, dnsName
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	require.NoError(t, err)
@@ -354,4 +362,67 @@ func TestAPrivateOrLoopbackRelayStillWorksWhenAnAdminChoosesIt(t *testing.T) {
 		From: netmail.Address{Address: "dhow@example.com"},
 	})
 	require.NoError(t, s.Send(context.Background(), message))
+}
+
+func TestImplicitTLSRefusesAnUntrustedCertificateBeforeAnyCredential(t *testing.T) {
+	cfg, _ := selfSigned(t)
+	f := &fakeServer{implicit: true, tlsConfig: cfg}
+	f.start(t)
+	err := sender(t, f, mailer.TLSImplicit, "dhow", "relay-credential", nil).Send(context.Background(), message)
+	require.Error(t, err)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	assert.Empty(t, f.auth)
+	assert.Empty(t, f.commands)
+}
+
+func TestImplicitTLSRefusesACertificateForAnotherNameBeforeAnyCredential(t *testing.T) {
+	cfg, pool := selfSignedFor(t, "other.example.com")
+	f := &fakeServer{implicit: true, tlsConfig: cfg}
+	f.start(t)
+	err := sender(t, f, mailer.TLSImplicit, "dhow", "relay-credential", pool).Send(context.Background(), message)
+	require.Error(t, err)
+	var invalid x509.HostnameError
+	require.ErrorAs(t, err, &invalid)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	assert.Empty(t, f.auth)
+	assert.Empty(t, f.commands)
+}
+
+func TestTheRelayPolicyAcceptsNAT64OnlyWhenTheEmbeddedAddressPasses(t *testing.T) {
+	policy := mailer.RelayPolicy()
+	for _, c := range []struct {
+		addr   string
+		accept bool
+	}{
+		{"64:ff9b::808:808", true},
+		{"64:ff9b::a00:1", true},
+		{"64:ff9b::a9fe:a9fe", false},
+		{"64:ff9b::a9fe:1", false},
+		{"64:ff9b::", false},
+		{"169.254.169.254", false},
+		{"100.100.100.200", false},
+		{"127.0.0.1", true},
+	} {
+		err := policy.Check(netip.MustParseAddr(c.addr))
+		if c.accept {
+			assert.NoError(t, err, c.addr)
+		} else {
+			assert.ErrorIs(t, err, netguard.ErrBlocked, c.addr)
+		}
+	}
+}
+
+func TestARefusedRelayAddressNamesItsClassInTheError(t *testing.T) {
+	for addr, class := range map[string]string{"169.254.169.254": "cloud metadata", "169.254.10.10": "private, loopback or reserved", "0.0.0.0": "private, loopback or reserved"} {
+		s := mailer.NewSMTP(mailer.SMTPOptions{
+			Host: "relay.example.com", Port: 25, TLS: mailer.TLSNone, Timeout: time.Second, Lookup: resolvingTo(addr),
+			From: netmail.Address{Address: "dhow@example.com"},
+		})
+		err := s.Send(context.Background(), message)
+		require.ErrorIs(t, err, netguard.ErrBlocked)
+		assert.ErrorContains(t, err, class)
+		assert.NotContains(t, err.Error(), addr)
+	}
 }
