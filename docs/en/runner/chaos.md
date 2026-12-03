@@ -42,4 +42,4 @@ The suite takes 10 to 15 minutes. It sets up everything it needs in a fresh dire
 
 It removes all of this when it ends. If a scenario fails, the server and runner logs are in that directory.
 
-In CI the suite runs nightly, on demand from the Actions tab, and on any pull request that carries the `chaos` label.
+In CI the suite runs nightly and on demand from the Actions tab.

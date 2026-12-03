@@ -42,4 +42,4 @@ make runner-chaos CHAOS_RUN="systemd-run --user --pipe --wait --collect -p Deleg
 
 تحذف كل ذلك عندما تنتهي. إذا فشل سيناريو، فسجلات السيرفر وجهاز التشغيل في ذلك المجلد.
 
-في CI تعمل المجموعة كل ليلة، وعند الطلب من تبويب Actions، ومع أي pull request عليه الوسم `chaos`.
+في CI تعمل المجموعة كل ليلة، وعند الطلب من تبويب Actions.
