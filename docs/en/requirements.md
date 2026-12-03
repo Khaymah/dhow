@@ -109,3 +109,44 @@ make bench-run BENCH_ARGS="-configs 2g:2g -baseline deploy/bench/baseline.json"
 ```
 
 The first run takes about an hour. It writes `bin/bench/results.json` and prints a table. `-configs` takes `server:postgres` memory limits, `-cpus` the CPU limit of each container, and `-baseline` fails the run when a peak is more than 20% over [`baseline.json`](../../deploy/bench/baseline.json), the highest peaks of the published runs. Run it again when a change could move these numbers, and update this page and `Requirements.go` together.
+
+### Load tests
+
+`make bench` measures the resources Dhow needs. The load tests measure something else: whether the documented limits hold under pressure, and whether the rest of the system stays healthy while they do. They run nightly as report only. A run fails only when something is wrong (a wrong status, a lost item, a crash). Speed and memory numbers are printed and saved but never fail a run. The thresholds below are proposed and not yet measured, so they become a gate only after two weeks of stable numbers.
+
+| Scenario | What it does | What fails the run |
+|---|---|---|
+| `sse` | Many users open event streams on one organization. | Any status other than 200, 429 or 503. A user over 5 streams, or an organization over `max(10, DHOW_SSE_MAX_STREAMS / 10)`. A refusal without an error code. A slot that stays taken after the streams close. |
+| `logs` | Jobs on fake runners write twice `DHOW_JOB_LOG_MAX_BYTES` at once, while the log of an earlier job is downloaded again and again. | A job that does not finish. A log that does not stop at the limit or is not marked `Truncated`. A download that is not 200 or 429, or that has a different size from the log page API. |
+| `webhooks` | A flood of correctly signed webhooks, then a flood with a wrong signature. | A signed webhook answered with anything but 202, 429 or 503. A wrong signature that is accepted. A repeated delivery id that is not answered as a duplicate. |
+| `artifacts` | Slow uploads at the same time from several organizations. | More than 8 uploads at once, 2 for one organization, or 2 from one address. A refusal without an error code. A slot that stays taken. |
+| `outbox` | 10,000 notifications for a receiver that answers 500, then slowly, then at once. | A notification lost or added. A notification marked sent that the receiver did not accept. More than 2 requests at once to one channel. More requests than the circuit breaker allows. A healthy receiver that is not drained. |
+| `runners` | Hundreds of fake runners authenticate and lease jobs, then one runner calls `Lease` as fast as it can. | A job leased twice or never, or not completed. A lease signed with another key. A runner that never connects. A failure other than `RESOURCE_EXHAUSTED`. |
+| `login` | A wave of sign-ins with the right password, then with a wrong one, under Argon2id. | A status other than 200, 429 or 503 for the right password. A wrong password that is accepted. |
+
+Every scenario also records the 50th and 99th percentile of a normal API call (`/me`) before and during the load, the server memory before and after, the server CPU time, and the number of error lines in the server log. Three numbers have a proposed limit and are marked in the output when they pass it, without failing the run:
+
+- **Memory after the load** is at most 125% of the memory before it.
+- **The 99th percentile of a normal API call during the load** is under 2 times the value before it.
+- **A refused webhook** costs at most half of an accepted one (median).
+
+The load tests start `bin/dhow-server` as a process against an empty PostgreSQL 18 database, so the memory is the resident memory of the process, not a container limit. The run empties the database, so it refuses a database whose name does not end in `_test` or `_load`. The server runs with `DHOW_DEV=true`, because the database has no TLS. The outbox scenario needs a non-loopback IPv4 address on the machine, for the receiver.
+
+```sh
+export DHOW_LOAD_DATABASE_URL='postgres://127.0.0.1:5432/dhow_load?user=dhow&sslmode=disable'
+make load
+make load LOAD_ARGS="-scale small"
+make load LOAD_ARGS="-scenarios sse,login -runners 300"
+```
+
+`make load` builds the server and a runner with the fake driver, runs all scenarios at full scale, writes `bin/load/results.json` and prints a table. `-scale small` finishes in a few minutes and proves the scenarios work. `-scenarios` picks some of them, and `-runners`, `-outbox-items` and `-login-wave` change one number of the scale. The decision behind the tests is ADR-0122.
+
+**What was measured.** Full-scale numbers (10,000 notifications, 300 runners, 60 users, 8 MiB logs) have not been measured yet. The first nightly run on a CI machine records them here. The run below is a small-scale run on 2026-12-03, on a Linux 6.18 virtual machine with 4 cores shared with other work (load average about 10), so it shows how the limits behave and not how fast they are:
+
+- **`sse`:** 12 users made 72 attempts with `DHOW_SSE_MAX_STREAMS=100`. 10 streams opened (the organization limit), and 62 were answered 429, all with an error code and `Retry-After`.
+- **`artifacts`:** 3 organizations tried 9 uploads at once. 6 were accepted (2 for each organization) and 3 were answered 503. Of 3 uploads from one address, 2 were accepted.
+- **`logs`:** with `DHOW_JOB_LOG_MAX_BYTES` of 1 MiB, every log stopped at 1,048,679 bytes and was marked `Truncated`. More than 100 downloads of a log while 4 jobs wrote all returned the whole log.
+- **`webhooks`:** 200 signed requests were all accepted and 200 with a wrong signature were all answered 401. In two runs the median refusal took 0.2 and 0.26 of the median acceptance.
+- **`outbox`:** with 500 notifications for a receiver that answers 500, 10 or 11 requests reached it, which is the circuit breaker limit. The other 490 became `dead`, and none was lost. With a slow receiver, never more than 2 requests were in flight.
+- **`runners`:** 20 jobs were each leased once by 30 fake runners. With 200 runners starting from one address, 441 authentications with valid credentials were answered `INVALID_RUNNER_CREDENTIALS` and all runners connected after retries within 6.4 seconds. One runner that called `Lease` as fast as it could made 9,063 calls in 5 seconds, and 9,054 were answered `RESOURCE_EXHAUSTED`.
+- **`login`:** a wave of 20 sign-ins had a median of 0.75 to 0.97 seconds. A wave of 20 wrong passwords took 0.4 to 0.6 seconds, and 6 seconds once while the machine was busy.
