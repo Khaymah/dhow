@@ -21,7 +21,7 @@ The file is named `dhow-backup-<version>-<UTC date>.dhowbak`. It is encrypted as
 **Warning: if you lose the backup key, no backup made with it can be opened.** There is no way to recover it, and Dhow keeps no spare key.
 
 - The backup key is a file of 32 random bytes, raw or as 64 hex characters. It is separate from `DHOW_SECRET_KEY` and from the keyring, so one leak is not enough to open the rest.
-- The installer (`dhow-server install`) creates it at `/etc/dhow/credentials/dhow-backup-key` with systemd, and at `secrets/dhow-backup-key` with Compose, with mode `0600` and owned by root. You can run the installer again safely: it never changes a key that is there. `dhow-server doctor` checks that it exists, and its mode and its owner.
+- The installer (`dhow-server install`) creates it at `/etc/dhow/credentials/dhow-backup-key` with systemd, and at `secrets/dhow-backup-key` with Compose, with mode `0600`. With systemd root owns it. With Compose root owns it when the installer made it, and the user that ran `init.sh` owns it when `init.sh` made it. The container never reads this key: the `backup` command reads it on the host. You can run the installer again safely: it never changes a key that is there. `dhow-server doctor` checks that it exists, and its mode and its owner.
 - With a manual install, create it yourself: `umask 077 && openssl rand -hex 32 > /etc/dhow/credentials/dhow-backup-key`.
 - Copy the key to a place that is not this machine, such as a password manager. Do not keep it next to the backup files: whoever holds the file and the key holds all your secrets.
 - The `config.tar` inside every backup holds the backup key itself, but encrypted with itself, so it does not help you recover a lost key.
@@ -48,16 +48,16 @@ Before it writes anything, the command checks that the keyring is the keyring of
 
 The command sets no limit by itself. Set the two variables in the environment, or in `/etc/dhow/dhow.env` for the service, as in [Server variables](configuration.md#server-variables):
 
-- `DHOW_BACKUP_MAX_BYTES` is the largest size of one backup. The command estimates the size (the database plus the config files) before it writes anything, and stops with code `96` when it is over the limit, so it creates no file and no directory. The estimate is an upper bound, because `pg_dump` compresses the file.
+- `DHOW_BACKUP_MAX_BYTES` is the largest size of one backup. The command estimates the size (the database plus the config files) before it writes anything, and stops with code `96` when it is over the limit, so it creates no file and no directory. This check before writing is only an estimate, because it counts the size of the database on disk and `pg_dump` compresses the file. After the file is written the command compares its real size with the limit, and this check is exact: when the file is larger than the limit the command removes it and exits with code `96`, and it prunes no old backup in that run.
 - `DHOW_BACKUP_KEEP` is the number of good backups that stay in the directory after each new backup. The command opens every file and verifies it before it counts it as good. It deletes only a good file beyond the count, never deletes the new backup, and deletes only a file whose name has the backup form in the `--out` directory. A damaged file, or a file made with another key, stays where it is with a warning and is not counted as good. When the variable is not set nothing is deleted. When a deletion fails the command exits with code `97`, and the new backup is good.
 
 Every backup you keep costs space, so work out `DHOW_BACKUP_KEEP` times `DHOW_BACKUP_MAX_BYTES` before you choose them.
 
 ### A daily backup
 
-The installer asks: "Take an encrypted backup every day?". The default is no. On yes it installs `dhow-backup.service` and `dhow-backup.timer` and turns the timer on. The timer runs every day at about 03:00, with a random delay of up to 30 minutes, and runs at start if the machine was off at that time. The service sets `DHOW_BACKUP_KEEP=7`, and a value in `dhow.env` wins over it. It runs with the same protections as the `dhow` service.
+The installer asks: "Take an encrypted backup every day?". The default is no. On yes it installs `dhow-backup.service` and `dhow-backup.timer` and turns the timer on. The timer runs every day at about 03:00, with a random delay of up to 30 minutes, and runs at start if the machine was off at that time. The service sets `DHOW_BACKUP_KEEP=7`, and a value in `dhow.env` wins over it. The service runs as root, not as the `dhow` user, because it reads files that root owns with mode `0600`: the backup key and the keyring. It runs with an empty capability set (`CapabilityBoundingSet` is empty) and `NoNewPrivileges`, and it writes only to its own state directory. The other sandbox options are the same as in the `dhow` service.
 
-For a run without questions, add `daily_backup: true` to the answers file. To turn it off, set it to `false` and run the installer again: it stops the timer and deletes its files, and does not delete the key.
+For a run without questions, add `daily_backup: true` to the answers file. To turn it off, set it to `false` and run the installer again: it stops the timer and deletes its files, and does not delete the key. The installer (and `uninstall`) deletes only the two files it wrote itself, the ones whose content equals its own files exactly. When you edited one or wrote it yourself, it leaves it where it is and prints one line that names the file. Removing `/etc/dhow` with `uninstall --purge` removes the backup key too, and the backups in `/var/lib/dhow-update/backups` cannot be opened without it, so copy the key first.
 
 ```sh
 systemctl list-timers dhow-backup.timer
@@ -113,11 +113,15 @@ dhow-server migrate dry-run --against-backup /var/lib/dhow-update/backups/dhow-b
 The command tries the database updates that this version is waiting to apply on a copy of your data, without touching the live database:
 
 1. It opens the backup and verifies it. A damaged file stops it with one of the codes `80` to `89`, and a wrong key with code `82`, before anything is created.
-2. It creates a temporary database named `dhow_dryrun_` followed by 16 random characters, which can never be the live database.
-3. It restores the database part into it, applies the pending updates, and prints what was applied.
-4. It drops the temporary database in every case.
+2. It creates a temporary database named `dhow_dryrun_` followed by 16 random characters, which can never be the live database. The Dhow database user owns it, and no other user may connect to it.
+3. It restores the database part into it, applies the pending updates, and prints what was applied. The restore and the updates connect with the Dhow database address, so as the Dhow database user, never as the user that creates the database.
+4. It drops the temporary database when it ends, when it fails, and when you stop it with `Ctrl+C` or with the signals `SIGTERM` and `SIGHUP`.
 
-The user that the installer made has no right to create databases. If the server refuses, pass `--admin-url-file FILE`: a file with mode `0600` that holds the `postgres://` address of a user that can create, such as `postgres`. The apply step times out after 10 minutes, and you change that with `--timeout`. If something stops the command after it created the temporary database and the database stays, drop it yourself: it holds only a copy of your data.
+The user that the installer made has no right to create databases. If the server refuses, pass `--admin-url-file FILE`: a file with mode `0600` that holds the `postgres://` address of a user with `CREATEDB` that is a member of the Dhow database user. The `postgres` superuser works but is not needed. The command uses this connection only to create the temporary database and to drop it, and the restore and the updates never run as that user. So a changed backup runs nothing with more rights than a plain `restore` gives it. With Compose the Dhow database user is already a superuser inside the database container, so this limit changes nothing there.
+
+The query of both addresses must not set `dbname`, `host`, `hostaddr`, `port`, `service`, `servicefile`, `user` or `passfile`, because they turn the connection to another database. Before it restores or applies anything, the command checks that the connection reached the temporary database. The apply step times out after 10 minutes, and you change that with `--timeout`.
+
+When something kills the command hard (`SIGKILL`, out of memory or a power cut) a temporary database can stay. The command writes the creation time in the comment of the database, and at the start of every run it drops the temporary databases that are more than 24 hours old, and prints one line for each one it drops. To remove one by hand, list what stayed with `SELECT datname FROM pg_database WHERE datname LIKE 'dhow\_dryrun\_%'`, then drop each one with `DROP DATABASE "dhow_dryrun_..." WITH (FORCE)`. It holds only a copy of your data.
 
 A failed update with code `100` means you should not upgrade until it is fixed. If the backup is newer than this version, the command exits with code `78`, as in [Upgrades and rolling back](upgrades.md).
 
@@ -125,13 +129,22 @@ A failed update with code `100` means you should not upgrade until it is fixed. 
 
 With the Compose bundle the `backup` commands run on the host, and the `--pg-dump` and `--pg-restore` options run `pg_dump` and `pg_restore` inside the PostgreSQL container. The `-e PGPASSWORD` option passes the database password from the environment of the command to the container, so it never shows in the command line.
 
+Before the first backup, make the database address file from `.env` without typing the password yourself. The file keeps mode `0600` and belongs to root, and it is not part of the backup because it is outside `secrets/`. Replace `POSTGRES_ADDRESS` with the address of the PostgreSQL container that the host can reach:
+
 ```sh
-export DHOW_DATABASE_URL="postgres://dhow:${POSTGRES_PASSWORD}@POSTGRES_ADDRESS:5432/dhow?sslmode=require"
+sudo install -m 0600 /dev/null /etc/dhow/compose/backup-database-url
+sudo sed -n 's|^POSTGRES_PASSWORD=\(.*\)$|postgres://dhow:\1@POSTGRES_ADDRESS:5432/dhow?sslmode=require|p' /etc/dhow/compose/.env | sudo tee /etc/dhow/compose/backup-database-url > /dev/null
+```
+
+Then run the command. The variable `DHOW_DATABASE_URL_FILE` reads the address from that file:
+
+```sh
+export DHOW_DATABASE_URL_FILE=/etc/dhow/compose/backup-database-url
 export DHOW_KEYRING_FILE=/etc/dhow/compose/secrets/dhow-keyring
 sudo -E dhow-server backup create --config /etc/dhow/compose/.env --config /etc/dhow/compose/secrets --key-file /etc/dhow/compose/secrets/dhow-backup-key --pg-dump "docker compose --project-directory /etc/dhow/compose exec -T -e PGPASSWORD postgres pg_dump"
 ```
 
-Replace `PASSWORD` with the value of `POSTGRES_PASSWORD` from `.env`, and `POSTGRES_ADDRESS` with the address of the PostgreSQL container that the host can reach. A restore uses the same commands, with the restore option:
+A restore uses the same commands, with the restore option:
 
 ```sh
 docker compose --project-directory /etc/dhow/compose stop dhow
@@ -139,7 +152,7 @@ sudo -E dhow-server backup restore FILE --key-file /etc/dhow/compose/secrets/dho
 docker compose --project-directory /etc/dhow/compose start dhow
 ```
 
-The restored files belong to the user who ran the command, which is root. In Compose the keyring must belong to user `65532`, so `dhow-server doctor` prints the `chown` command to run. For a schedule, put the `backup create` command in a script of your own that reads the password from `.env` and sets `DHOW_BACKUP_KEEP`, and run it from cron or from a systemd timer. The installer sets up no schedule with Compose.
+The restored files belong to the user who ran the command, which is root. In Compose the keyring must belong to user `65532`, so `dhow-server doctor` prints the `chown` command to run. For a schedule, put the `backup create` command in a script of your own that sets `DHOW_DATABASE_URL_FILE` and `DHOW_BACKUP_KEEP`, and run it from cron or from a systemd timer. The installer sets up no schedule with Compose.
 
 ## Exit codes
 
