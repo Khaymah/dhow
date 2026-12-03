@@ -163,6 +163,8 @@ const (
 	exitRestoreWiped   = 93
 	exitNoKeyring      = 94
 	exitConfigWrite    = 95
+	exitTooLarge       = 96
+	exitPrune          = 97
 )
 
 var backupExitCodes = map[string]int{
@@ -193,6 +195,10 @@ func asBackupError(err error) error {
 		return &backupError{code: exitRestoreRefused, err: err}
 	case errors.Is(err, errBackupHasNoKR):
 		return &backupError{code: exitNoKeyring, err: err}
+	case errors.Is(err, errTooLarge):
+		return &backupError{code: exitTooLarge, err: err}
+	case errors.Is(err, errPruneFailed):
+		return &backupError{code: exitPrune, err: err}
 	}
 	if code, ok := backupExitCodes[backup.CodeOf(err)]; ok {
 		return &backupError{code: code, err: fmt.Errorf("%s: %w", backup.CodeOf(err), err)}

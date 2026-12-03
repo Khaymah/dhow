@@ -16,7 +16,7 @@ const (
 	workDirForbiddenBits = fs.FileMode(0o077)
 )
 
-var errWorkDir = errors.New("the work directory is not private")
+var errWorkDir = errors.New("the work or output directory is not private")
 
 var reStagingName = regexp.MustCompile(`^\.staging-[0-9]+$`)
 
@@ -53,7 +53,7 @@ func checkWorkDir(dir string, mayBeMissing bool) error {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("check the work directory: %w", err)
+		return fmt.Errorf("check the private directory: %w", err)
 	}
 	if !info.IsDir() || info.Mode().Perm()&workDirForbiddenBits != 0 {
 		return fmt.Errorf("%w: %s must be a directory that only its owner can open (mode 0700)", errWorkDir, dir)

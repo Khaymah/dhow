@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"log/slog"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -59,6 +60,8 @@ type backupEnv struct {
 	dbURL       string
 	out         *bytes.Buffer
 	freeBytes   func(string) (uint64, error)
+	extraEnv    map[string]string
+	now         time.Time
 }
 
 func randomHex(t *testing.T, n int) string {
@@ -124,6 +127,7 @@ func newBackupEnv(t *testing.T) *backupEnv {
 			require.NoError(t, dropErr)
 		})
 	}
+	e.now = time.Date(2026, 12, 3, 9, 30, 15, 0, time.UTC)
 	e.srcURL, e.dstURL = databaseURL(t, base, e.srcName), databaseURL(t, base, e.dstName)
 	e.dbURL = e.srcURL
 	parsed, err := url.Parse(base)
@@ -191,9 +195,10 @@ func (e *backupEnv) host() backupHost {
 	env := map[string]string{
 		config.EnvDev: "true", config.EnvDatabaseURL: e.dbURL, config.EnvKeyringFile: e.keyringPath,
 	}
+	maps.Copy(env, e.extraEnv)
 	return backupHost{
 		Out: e.out, Getenv: func(k string) string { return env[k] },
-		Now: func() time.Time { return time.Date(2026, 12, 3, 9, 30, 15, 0, time.UTC) }, FreeBytes: e.freeBytes, ConfigDir: e.hostConfig,
+		Now: func() time.Time { return e.now }, FreeBytes: e.freeBytes, ConfigDir: e.hostConfig,
 	}
 }
 
