@@ -389,7 +389,7 @@ runner-chaos: ## Run the chaos scenarios: the real server and runner on Podman, 
 	$(CHAOS_RUN) env DHOW_CHAOS_BIN=$(CHAOS_DIR) DHOW_CHAOS_BUSYBOX=$(CHAOS_BUSYBOX) \
 		$(CHAOS_DIR)/chaos.test -test.v -test.count=1 -test.timeout 60m
 
-RUNNER_FUZZ := $(addprefix apps/runner/internal/,Masking:FuzzMasker Masking:FuzzMaskerKeepsCleanText Masking:FuzzMaskerWrappedBase64 Logs:FuzzChunker \
+RUNNER_FUZZ := $(addprefix apps/runner/internal/,Masking:FuzzMasker Masking:FuzzMaskerKeepsCleanText Masking:FuzzMaskerWrappedBase64 Logs:FuzzChunker Identity:FuzzParse \
 	Logs:FuzzSpillRecords Journal:FuzzJournalOpen Executor:FuzzVerifyGrant Sandbox/Wire:FuzzDecode Executor/Plugin:FuzzManifest \
 	Executor/Plugin:FuzzOutputs Egress:FuzzProxyRequest Egress:FuzzExactEndpoints Executor:FuzzReportLine)
 
