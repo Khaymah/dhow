@@ -52,6 +52,8 @@ A host needs at least 1 CPU core, 2 GiB of memory and 5 GiB of free disk (2 core
 
 ## Documentation
 
+All the documentation is on the [documentation site](https://khaymah.github.io/dhow/en/index.html), built from the files in `docs/`.
+
 | Doc | Contents |
 |---|---|
 | [Architecture](docs/en/architecture.md) | Components, data model, job lifecycle, storage, targets, install methods |

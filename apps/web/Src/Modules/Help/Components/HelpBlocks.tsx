@@ -5,11 +5,14 @@ import type { TBlock, TInline } from '@/Core/Help/HelpTypes';
 import type { TLocale } from '@/I18n/Locale';
 import { useI18n } from '@/I18n/useI18n';
 
-const EXTERNAL_PREFIX = 'https://github.com/Khaymah/dhow';
+const EXTERNAL_PREFIXES = ['https://khaymah.github.io/dhow', 'https://github.com/Khaymah/dhow'];
+
+const isAllowedExternal = (href: string): boolean =>
+  EXTERNAL_PREFIXES.some((prefix) => href === prefix || href.startsWith(`${prefix}/`));
 
 const hrefOf = (node: Extract<TInline, { Type: 'link' }>, locale: TLocale): string | null => {
   if (node.Kind === 'doc') return docsUrl(node.Doc, locale);
-  return node.Href === EXTERNAL_PREFIX || node.Href.startsWith(`${EXTERNAL_PREFIX}/`) ? node.Href : null;
+  return isAllowedExternal(node.Href) ? node.Href : null;
 };
 
 const InlineNode = ({ node }: { node: TInline }) => {

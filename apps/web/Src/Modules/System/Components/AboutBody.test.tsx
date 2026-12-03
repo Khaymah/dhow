@@ -79,11 +79,11 @@ describe('AboutBody', () => {
     for (const link of links) {
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noreferrer noopener');
-      expect(link.getAttribute('href')).toMatch(/^https:\/\/github\.com\/Khaymah\/dhow\/blob\/main\//);
+      expect(link.getAttribute('href')).toMatch(/^https:\/\/(khaymah\.github\.io\/dhow\/ar\/|github\.com\/Khaymah\/dhow\/blob\/main\/)/);
     }
     expect(within(list).getByRole('link', { name: new RegExp(Ar['about.link.editions']) })).toHaveAttribute(
       'href',
-      'https://github.com/Khaymah/dhow/blob/main/docs/editions-and-licensing.md',
+      'https://khaymah.github.io/dhow/ar/editions-and-licensing.html',
     );
   });
 

@@ -1,4 +1,5 @@
 import { isApiError } from '@/Core/Api/ApiError';
+import { DOCS_BASE_URL } from '@/Core/Help/DocsUrl';
 import type { TMessageKey } from '@/I18n/Messages';
 import type { TIngestRefKind, TIngestRefPattern } from '@/Modules/Ingest/Api/IngestApi';
 
@@ -60,13 +61,13 @@ export const protectedReachOf = (error: unknown): string[] | null => {
 };
 
 export const INGEST_GUIDE_URL = {
-  ar: 'https://github.com/Khaymah/dhow/blob/main/docs/guides/ingest.md',
-  en: 'https://github.com/Khaymah/dhow/blob/main/docs/en/guides/ingest.md',
+  ar: `${DOCS_BASE_URL}ar/guides/ingest.html`,
+  en: `${DOCS_BASE_URL}en/guides/ingest.html`,
 } as const;
 
 export const INGEST_ACTION_URL = {
-  ar: 'https://github.com/Khaymah/dhow/blob/main/docs/guides/ingest-action.md',
-  en: 'https://github.com/Khaymah/dhow/blob/main/docs/en/guides/ingest-action.md',
+  ar: `${DOCS_BASE_URL}ar/guides/ingest-action.html`,
+  en: `${DOCS_BASE_URL}en/guides/ingest-action.html`,
 } as const;
 
 export const ACTION_SNIPPET = [

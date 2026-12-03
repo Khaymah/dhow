@@ -37,7 +37,11 @@ describe('inline content', () => {
     expect(nodes[0]).toMatchObject({ Doc: 'install/troubleshooting.md#top' });
   });
 
-  it('allows an https link to the Dhow repository only', () => {
+  it('allows an https link to the documentation site and the Dhow repository only', () => {
+    expect(inline('[site](https://khaymah.github.io/dhow/en/faq.html#a)')[0]).toMatchObject({
+      Kind: 'external',
+      Href: 'https://khaymah.github.io/dhow/en/faq.html#a',
+    });
     expect(inline('[repo](https://github.com/Khaymah/dhow/issues)')[0]).toEqual({
       Type: 'link',
       Kind: 'external',
@@ -64,6 +68,8 @@ describe('what the generator refuses', () => {
     ['an http link', '[x](http://github.com/Khaymah/dhow)'],
     ['a link to another host', '[x](https://evil.example/Khaymah/dhow)'],
     ['a host that only starts like ours', '[x](https://github.com/Khaymah/dhow.evil.example/a)'],
+    ['a docs host that only starts like ours', '[x](https://khaymah.github.io/dhow.evil.example/a)'],
+    ['a docs lookalike host', '[x](https://khaymah.github.io.evil.example/dhow)'],
     ['a protocol-relative link', '[x](//evil.example/a.md)'],
     ['a mailto link', '[x](mailto:a@example.com)'],
     ['a link with a space', '[x](guides/jobs.md "title")'],

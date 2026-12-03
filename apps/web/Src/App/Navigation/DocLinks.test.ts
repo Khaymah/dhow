@@ -24,8 +24,8 @@ describe('DocLinks', () => {
   it.each(Object.entries(DOC_LINKS))('%s opens %s, which exists in docs/ and docs/en/', (_id, path) => {
     expect(existsSync(join(DOCS, path)), `${path} in the Arabic docs`).toBe(true);
     expect(existsSync(join(DOCS, 'en', path)), `${path} in the English docs`).toBe(true);
-    expect(docsUrl(path, 'ar')).toMatch(new RegExp(`/docs/${path.replace('.', '\\.')}$`));
-    expect(docsUrl(path, 'en')).toMatch(new RegExp(`/docs/en/${path.replace('.', '\\.')}$`));
+    expect(docsUrl(path, 'ar')).toBe(`https://khaymah.github.io/dhow/ar/${path.replace(/\.md$/, '.html')}`);
+    expect(docsUrl(path, 'en')).toBe(`https://khaymah.github.io/dhow/en/${path.replace(/\.md$/, '.html')}`);
   });
 
   it('has a hint line for every page in both languages', () => {
