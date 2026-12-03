@@ -380,3 +380,11 @@ vuln: ## Scan Go dependencies for known vulnerabilities
 .PHONY: tidy
 tidy: ## Tidy go.mod
 	$(GO) mod tidy
+
+.PHONY: upgrade-test
+upgrade-test: ## Upgrade a real PostgreSQL 18 database from the base version to this tree and check it (needs Docker or Podman; DHOW_UPGRADE_BASE=<ref>, DHOW_UPGRADE_PG_CONTAINER=<name> reuses a container)
+	bash deploy/upgrade-test/run.sh
+
+.PHONY: upgrade-test-negative
+upgrade-test-negative: ## Check that the upgrade test catches a dropped column, a hidden seed and a raised schema floor
+	bash deploy/upgrade-test/negative.sh
