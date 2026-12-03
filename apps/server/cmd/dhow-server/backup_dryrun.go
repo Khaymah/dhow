@@ -23,6 +23,7 @@ import (
 	app "github.com/Khaymah/dhow/apps/server/internal/App"
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
 	migrations "github.com/Khaymah/dhow/apps/server/internal/Database/Migrations"
+	"github.com/Khaymah/dhow/internal/backup"
 	"github.com/Khaymah/dhow/internal/buildinfo"
 )
 
@@ -269,11 +270,11 @@ func migrateAgainstBackup(ctx context.Context, host backupHost, opts dryRunOptio
 		return err
 	}
 	defer func() { retErr = errors.Join(retErr, cleanup()) }()
-	content, err := readBackupFile(opts.File, key, stage)
+	content, err := readBackupFile(opts.File, key, stage, backup.PartDatabase)
 	if err != nil {
 		return err
 	}
-	if err := requireStaged(stage); err != nil {
+	if err := requireStaged(stage, backup.PartDatabase); err != nil {
 		return err
 	}
 	ring, err := checkBackupKeyring(ctx, content)

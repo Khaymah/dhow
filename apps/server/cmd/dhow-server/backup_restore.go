@@ -50,7 +50,7 @@ func backupRestoreCommand(ctx context.Context, host backupHost, opts backupOptio
 	if err != nil {
 		return err
 	}
-	if err := requireStaged(stage); err != nil {
+	if err := requireStaged(stage, backup.PartDatabase, backup.PartConfig); err != nil {
 		return err
 	}
 	ring, err := checkBackupKeyring(ctx, content)
@@ -112,8 +112,8 @@ func runRestore(ctx context.Context, pool *pgxpool.Pool, stage string, tool []st
 	return err
 }
 
-func requireStaged(stage string) error {
-	for _, name := range []string{backup.PartDatabase, backup.PartConfig} {
+func requireStaged(stage string, parts ...string) error {
+	for _, name := range parts {
 		info, err := os.Stat(filepath.Join(stage, name)) //nolint:gosec // A fixed name inside the staging directory of this run.
 		if err != nil || !info.Mode().IsRegular() {
 			return fmt.Errorf("%w: the part %s was not staged", backup.ErrManifest, name)

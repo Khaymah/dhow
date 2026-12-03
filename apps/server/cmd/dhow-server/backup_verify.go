@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"text/tabwriter"
 
@@ -40,14 +41,18 @@ type backupContent struct {
 	keyring  []byte
 }
 
-func readBackupFile(path string, key []byte, stage string) (content backupContent, retErr error) {
+func readBackupFile(path string, key []byte, stage string, staged ...string) (content backupContent, retErr error) {
 	f, _, err := openBackupFile(path)
 	if err != nil {
 		return backupContent{}, err
 	}
 	defer func() { retErr = errors.Join(retErr, f.Close()) }()
 	sink := func(m backup.Manifest, p backup.Part, r io.Reader) error {
-		data, err := consumePart(stage, m, p, r)
+		target := stage
+		if len(staged) > 0 && !slices.Contains(staged, p.Name) {
+			target = ""
+		}
+		data, err := consumePart(target, m, p, r)
 		if p.Name == backup.PartConfig {
 			content.keyring = data
 		}
