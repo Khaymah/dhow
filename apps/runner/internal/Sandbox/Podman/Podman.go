@@ -17,6 +17,7 @@ import (
 
 	config "github.com/Khaymah/dhow/apps/runner/internal/Config"
 	sandbox "github.com/Khaymah/dhow/apps/runner/internal/Sandbox"
+	"github.com/Khaymah/dhow/internal/netguard"
 	runnerv1 "github.com/Khaymah/dhow/packages/proto/gen/go/dhow/runner/v1"
 )
 
@@ -43,6 +44,7 @@ type Driver struct {
 	paths       paths
 	levels      []runnerv1.Isolation
 	skipPull    bool
+	guard       netguard.Dialer
 	log         *slog.Logger
 	mu          sync.Mutex
 	live        map[string][]idRange
@@ -95,7 +97,7 @@ func New(ctx context.Context, o Options) (*Driver, error) {
 	if len(levels) == 0 {
 		levels = []runnerv1.Isolation{runnerv1.Isolation_ISOLATION_CONTAINER}
 	}
-	return &Driver{binary: binary, attemptsDir: o.Config.AttemptsDir(), agentPath: agentPath, paths: p, levels: levels, skipPull: o.SkipPull, log: o.Log, live: map[string][]idRange{}}, nil
+	return &Driver{binary: binary, attemptsDir: o.Config.AttemptsDir(), agentPath: agentPath, paths: p, levels: levels, skipPull: o.SkipPull, guard: netguard.Dialer{Policy: netguard.Policy{Allowed: o.Config.EgressAllowPrivate}}, log: o.Log, live: map[string][]idRange{}}, nil
 }
 
 func (d *Driver) Name() string { return "podman" }
@@ -203,6 +205,9 @@ func (d *Driver) pull(ctx context.Context, image, authFile string) (string, map[
 	if d.skipPull {
 		out, err = r.run(ctx, "image", "inspect", "--format", "{{.Id}}", "--", image)
 	} else {
+		if err := d.checkRegistry(ctx, image); err != nil {
+			return "", nil, err
+		}
 		args := []string{"pull", "--quiet"}
 		if authFile != "" {
 			args = append(args, "--authfile", authFile)
