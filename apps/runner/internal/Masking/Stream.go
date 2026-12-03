@@ -7,6 +7,8 @@ type Stream struct {
 	c        *compiled
 	state    int32
 	b64State int32
+	plainRun roller
+	b64Run   roller
 	pending  []byte
 	covered  []bool
 	inMask   bool
@@ -18,7 +20,7 @@ func (s *Stream) refresh() {
 		return
 	}
 	s.c = latest
-	s.state, s.b64State = root, root
+	s.resetState()
 	old := s.pending
 	oldCovered := s.covered
 	s.pending, s.covered = s.pending[:0:0], s.covered[:0:0]
@@ -36,6 +38,12 @@ func (s *Stream) feed(b byte) {
 	s.scan(len(s.pending)-1, b)
 }
 
+func (s *Stream) resetState() {
+	s.state, s.b64State = root, root
+	s.plainRun.reset()
+	s.b64Run.reset()
+}
+
 func (s *Stream) scan(at int, b byte) {
 	ac := s.c.ac
 	if s.state == root {
@@ -50,8 +58,16 @@ func (s *Stream) scan(at int, b byte) {
 			}
 		}
 	}
+	if s.c.longPlain != nil && s.plainRun.push(b) && s.c.longPlain.has(s.plainRun.h) {
+		for i := at - longWindow + 1; i <= at; i++ {
+			s.covered[i] = true
+		}
+	}
 	if isBreak(b) {
 		return
+	}
+	if s.c.longB64 != nil && s.b64Run.push(b) && s.c.longB64.has(s.b64Run.h) {
+		s.coverEncoded(at, longWindow)
 	}
 	enc := s.c.b64
 	if s.b64State == root {
@@ -63,18 +79,28 @@ func (s *Stream) scan(at int, b byte) {
 		return
 	}
 	if n := int(enc.out[s.b64State]); n > 0 {
-		for i := at; i >= 0 && n > 0; i-- {
-			if !isBreak(s.pending[i]) {
-				s.covered[i] = true
-				n--
-			}
+		s.coverEncoded(at, n)
+	}
+}
+
+func (s *Stream) coverEncoded(at, n int) {
+	for i := at; i >= 0 && n > 0; i-- {
+		if !isBreak(s.pending[i]) {
+			s.covered[i] = true
+			n--
 		}
 	}
 }
 
 func (s *Stream) holdBack() int {
 	keep := int(s.c.ac.keep[s.state])
+	if s.c.longPlain != nil {
+		keep = max(keep, min(longWindow-1, len(s.pending)))
+	}
 	left := int(s.c.b64.keep[s.b64State])
+	if s.c.longB64 != nil {
+		left = max(left, longWindow-1)
+	}
 	held := 0
 	for i := len(s.pending) - 1; i >= 0 && left > 0; i-- {
 		held++
@@ -87,7 +113,7 @@ func (s *Stream) holdBack() int {
 
 func (s *Stream) Write(p []byte) []byte {
 	s.refresh()
-	if s.c.ac.empty() && s.c.b64.empty() && len(s.pending) == 0 {
+	if s.c.idle() && len(s.pending) == 0 {
 		return append([]byte(nil), p...)
 	}
 	base := len(s.pending)
@@ -102,7 +128,7 @@ func (s *Stream) Write(p []byte) []byte {
 func (s *Stream) Flush() []byte {
 	s.refresh()
 	out := s.emit(len(s.pending))
-	s.state, s.b64State = root, root
+	s.resetState()
 	return out
 }
 

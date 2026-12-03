@@ -38,11 +38,23 @@ func (c *collector) addPlain(v []byte) { c.add(&c.plain, v) }
 
 func (c *collector) addBase64(v []byte) { c.add(&c.b64, v) }
 
-func variantSets(secret []byte) (plain, b64 [][]byte) {
+type variantSet struct {
+	plain     [][]byte
+	b64       [][]byte
+	longPlain [][]byte
+	longB64   [][]byte
+}
+
+func variantSets(secret []byte) variantSet {
 	c := &collector{seen: map[string]bool{}}
+	var out variantSet
 	forms := encodings
-	if len(secret) > LongSecret || !utf8.Valid(secret) || bytes.IndexByte(secret, 0) >= 0 {
+	switch {
+	case !utf8.Valid(secret) || bytes.IndexByte(secret, 0) >= 0:
 		forms = rawOnly
+	case len(secret) > LongSecret:
+		forms = rawOnly
+		out.longPlain, out.longB64 = longForms(secret)
 	}
 	forms(secret, c)
 	if bytes.ContainsAny(secret, "\r\n") {
@@ -50,12 +62,19 @@ func variantSets(secret []byte) (plain, b64 [][]byte) {
 			forms(line, c)
 		}
 	}
+	out.plain, out.b64 = c.plain, c.b64
+	return out
+}
+
+func longForms(secret []byte) (plain, b64 [][]byte) {
+	c := &collector{seen: map[string]bool{string(secret): true}}
+	encodings(secret, c)
 	return c.plain, c.b64
 }
 
 func Variants(secret []byte) [][]byte {
-	plain, b64 := variantSets(secret)
-	return append(plain, b64...)
+	set := variantSets(secret)
+	return append(set.plain, set.b64...)
 }
 
 func rawOnly(v []byte, c *collector) { c.addPlain(v) }

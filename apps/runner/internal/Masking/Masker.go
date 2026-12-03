@@ -12,9 +12,15 @@ const (
 )
 
 type compiled struct {
-	ac  *automaton
-	b64 *automaton
-	gen uint64
+	ac        *automaton
+	b64       *automaton
+	longPlain *chunkSet
+	longB64   *chunkSet
+	gen       uint64
+}
+
+func (c *compiled) idle() bool {
+	return c.ac.empty() && c.b64.empty() && c.longPlain == nil && c.longB64 == nil
 }
 
 type Masker struct {
@@ -22,6 +28,8 @@ type Masker struct {
 	secrets  map[string]bool
 	patterns map[string]bool
 	encoded  map[string]bool
+	plainLng []uint64
+	b64Lng   []uint64
 	gen      uint64
 	current  atomic.Pointer[compiled]
 }
@@ -48,13 +56,15 @@ func (m *Masker) AddAll(secrets [][]byte) []bool {
 			continue
 		}
 		m.secrets[string(secret)] = true
-		plain, b64 := variantSets(secret)
-		for _, v := range plain {
+		set := variantSets(secret)
+		for _, v := range set.plain {
 			m.patterns[string(v)] = true
 		}
-		for _, v := range b64 {
+		for _, v := range set.b64 {
 			m.encoded[string(v)] = true
 		}
+		m.plainLng = append(m.plainLng, chunkHashes(set.longPlain)...)
+		m.b64Lng = append(m.b64Lng, chunkHashes(set.longB64)...)
 		changed = true
 	}
 	if changed {
@@ -69,6 +79,7 @@ func (m *Masker) Clear() {
 	m.secrets = map[string]bool{}
 	m.patterns = map[string]bool{}
 	m.encoded = map[string]bool{}
+	m.plainLng, m.b64Lng = nil, nil
 	m.rebuild()
 }
 
@@ -82,7 +93,10 @@ func patternList(set map[string]bool) [][]byte {
 
 func (m *Masker) rebuild() {
 	m.gen++
-	m.current.Store(&compiled{ac: newAutomaton(patternList(m.patterns)), b64: newAutomaton(patternList(m.encoded)), gen: m.gen})
+	m.current.Store(&compiled{
+		ac: newAutomaton(patternList(m.patterns)), b64: newAutomaton(patternList(m.encoded)),
+		longPlain: newChunkSet(m.plainLng), longB64: newChunkSet(m.b64Lng), gen: m.gen,
+	})
 }
 
 func (m *Masker) Mask(b []byte) []byte {
