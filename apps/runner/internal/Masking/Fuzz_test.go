@@ -2,10 +2,43 @@ package masking_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"testing"
+	"unicode/utf8"
 
 	masking "github.com/Khaymah/dhow/apps/runner/internal/Masking"
 )
+
+func FuzzMaskerWrappedBase64(f *testing.F) {
+	f.Add([]byte("s3cr3t-value-that-is-long"), uint8(0), uint8(64), uint8(0), uint16(3))
+	f.Add([]byte("another secret with a longer body than one line of base64 output"), uint8(2), uint8(76), uint8(1), uint16(11))
+	f.Add([]byte("url+safe/alphabet?"), uint8(1), uint8(9), uint8(3), uint16(1))
+	f.Fuzz(func(t *testing.T, secret []byte, prefix, width, mode uint8, split uint16) {
+		if len(secret) < 10 || len(secret) > 512 || !utf8.Valid(secret) || bytes.IndexByte(secret, 0) >= 0 {
+			t.Skip()
+		}
+		m := masking.New()
+		if !m.Add(secret) {
+			return
+		}
+		enc := base64.StdEncoding
+		if mode&2 != 0 {
+			enc = base64.URLEncoding
+		}
+		eol := "\n"
+		if mode&1 != 0 {
+			eol = "\r\n"
+		}
+		lead := int(prefix) % 6
+		encoded := enc.EncodeToString(append(bytes.Repeat([]byte("u"), lead), secret...))
+		region := secretRegion(encoded, lead, len(secret))
+		data := wrapAt(encoded, int(width)%80+4, eol)
+		out := streamed(m, []byte(data), int(split))
+		if window, found := leaks(string(out), region); found {
+			t.Fatalf("window %q survived in %q", window, out)
+		}
+	})
+}
 
 func FuzzMasker(f *testing.F) {
 	f.Add([]byte("s3cr3t-value"), []byte("prefix "), []byte(" suffix"), uint8(0), uint16(3))

@@ -2,7 +2,10 @@ package masking
 
 import "sort"
 
-const root = 0
+const (
+	root        = 0
+	linearEdges = 6
+)
 
 type edge struct {
 	b  byte
@@ -54,9 +57,21 @@ func (a *automaton) compact() {
 func (a *automaton) child(node int32, b byte) int32 {
 	if a.edges == nil {
 		lo, hi := int(a.starts[node]), int(a.starts[node+1])
-		i := lo + sort.Search(hi-lo, func(i int) bool { return a.labels[lo+i] >= b })
-		if i < hi && a.labels[i] == b {
-			return a.targets[i]
+		for hi-lo > linearEdges {
+			mid := int(uint(lo+hi) >> 1)
+			if a.labels[mid] < b {
+				lo = mid + 1
+			} else {
+				hi = mid
+			}
+		}
+		for ; lo < hi; lo++ {
+			if a.labels[lo] == b {
+				return a.targets[lo]
+			}
+			if a.labels[lo] > b {
+				break
+			}
 		}
 		return -1
 	}

@@ -1,12 +1,15 @@
 package masking
 
+func isBreak(b byte) bool { return b == '\n' || b == '\r' }
+
 type Stream struct {
-	m       *Masker
-	c       *compiled
-	state   int32
-	pending []byte
-	covered []bool
-	inMask  bool
+	m        *Masker
+	c        *compiled
+	state    int32
+	b64State int32
+	pending  []byte
+	covered  []bool
+	inMask   bool
 }
 
 func (s *Stream) refresh() {
@@ -15,7 +18,7 @@ func (s *Stream) refresh() {
 		return
 	}
 	s.c = latest
-	s.state = root
+	s.state, s.b64State = root, root
 	old := s.pending
 	oldCovered := s.covered
 	s.pending, s.covered = s.pending[:0:0], s.covered[:0:0]
@@ -28,33 +31,78 @@ func (s *Stream) refresh() {
 }
 
 func (s *Stream) feed(b byte) {
-	ac := s.c.ac
 	s.pending = append(s.pending, b)
 	s.covered = append(s.covered, false)
-	s.state = ac.step(s.state, b)
-	if n := int(ac.out[s.state]); n > 0 {
-		for i := len(s.covered) - n; i < len(s.covered); i++ {
-			s.covered[i] = true
+	s.scan(len(s.pending)-1, b)
+}
+
+func (s *Stream) scan(at int, b byte) {
+	ac := s.c.ac
+	if s.state == root {
+		s.state = ac.rootTo[b]
+	} else {
+		s.state = ac.step(s.state, b)
+	}
+	if s.state != root {
+		if n := int(ac.out[s.state]); n > 0 {
+			for i := at - n + 1; i <= at; i++ {
+				s.covered[i] = true
+			}
+		}
+	}
+	if isBreak(b) {
+		return
+	}
+	enc := s.c.b64
+	if s.b64State == root {
+		s.b64State = enc.rootTo[b]
+	} else {
+		s.b64State = enc.step(s.b64State, b)
+	}
+	if s.b64State == root {
+		return
+	}
+	if n := int(enc.out[s.b64State]); n > 0 {
+		for i := at; i >= 0 && n > 0; i-- {
+			if !isBreak(s.pending[i]) {
+				s.covered[i] = true
+				n--
+			}
 		}
 	}
 }
 
+func (s *Stream) holdBack() int {
+	keep := int(s.c.ac.keep[s.state])
+	left := int(s.c.b64.keep[s.b64State])
+	held := 0
+	for i := len(s.pending) - 1; i >= 0 && left > 0; i-- {
+		held++
+		if !isBreak(s.pending[i]) {
+			left--
+		}
+	}
+	return max(keep, held)
+}
+
 func (s *Stream) Write(p []byte) []byte {
 	s.refresh()
-	if s.c.ac.empty() && len(s.pending) == 0 {
+	if s.c.ac.empty() && s.c.b64.empty() && len(s.pending) == 0 {
 		return append([]byte(nil), p...)
 	}
-	for _, b := range p {
-		s.feed(b)
+	base := len(s.pending)
+	s.pending = append(s.pending, p...)
+	s.covered = append(s.covered, make([]bool, len(p))...)
+	for i, b := range p {
+		s.scan(base+i, b)
 	}
-	keep := int(s.c.ac.keep[s.state])
-	return s.emit(len(s.pending) - keep)
+	return s.emit(len(s.pending) - s.holdBack())
 }
 
 func (s *Stream) Flush() []byte {
 	s.refresh()
 	out := s.emit(len(s.pending))
-	s.state = root
+	s.state, s.b64State = root, root
 	return out
 }
 

@@ -20,69 +20,65 @@ const (
 
 var base64Alphabets = []*base64.Encoding{base64.StdEncoding, base64.URLEncoding}
 
-func Variants(secret []byte) [][]byte {
-	seen := map[string]bool{}
-	var out [][]byte
-	add := func(v []byte) {
-		if len(v) < MinLength || seen[string(v)] {
-			return
-		}
-		seen[string(v)] = true
-		out = append(out, append([]byte(nil), v...))
+type collector struct {
+	seen  map[string]bool
+	plain [][]byte
+	b64   [][]byte
+}
+
+func (c *collector) add(into *[][]byte, v []byte) {
+	if len(v) < MinLength || c.seen[string(v)] {
+		return
 	}
+	c.seen[string(v)] = true
+	*into = append(*into, append([]byte(nil), v...))
+}
+
+func (c *collector) addPlain(v []byte) { c.add(&c.plain, v) }
+
+func (c *collector) addBase64(v []byte) { c.add(&c.b64, v) }
+
+func variantSets(secret []byte) (plain, b64 [][]byte) {
+	c := &collector{seen: map[string]bool{}}
 	forms := encodings
 	if len(secret) > LongSecret || !utf8.Valid(secret) || bytes.IndexByte(secret, 0) >= 0 {
 		forms = rawOnly
 	}
-	forms(secret, add)
+	forms(secret, c)
 	if bytes.ContainsAny(secret, "\r\n") {
 		for _, line := range bytes.FieldsFunc(secret, func(r rune) bool { return r == '\n' || r == '\r' }) {
-			forms(line, add)
+			forms(line, c)
 		}
 	}
-	return out
+	return c.plain, c.b64
 }
 
-func rawOnly(v []byte, add func([]byte)) { add(v) }
+func Variants(secret []byte) [][]byte {
+	plain, b64 := variantSets(secret)
+	return append(plain, b64...)
+}
 
-func encodings(v []byte, add func([]byte)) {
+func rawOnly(v []byte, c *collector) { c.addPlain(v) }
+
+func encodings(v []byte, c *collector) {
 	if len(v) < MinLength {
 		return
 	}
-	add(v)
+	c.addPlain(v)
 	for _, enc := range base64Alphabets {
-		add([]byte(enc.EncodeToString(v)))
+		c.addBase64([]byte(enc.EncodeToString(v)))
 		raw := enc.WithPadding(base64.NoPadding)
-		add([]byte(raw.EncodeToString(v)))
+		c.addBase64([]byte(raw.EncodeToString(v)))
 		for shift := range base64Shifts {
-			add(base64Window(raw, v, shift))
+			c.addBase64(base64Window(raw, v, shift))
 		}
 	}
-	wrapped(base64.StdEncoding.EncodeToString(v), add)
-	add([]byte(url.QueryEscape(string(v))))
-	add([]byte(url.PathEscape(string(v))))
-	add([]byte(hex.EncodeToString(v)))
-	add([]byte(strings.ToUpper(hex.EncodeToString(v))))
+	c.addPlain([]byte(url.QueryEscape(string(v))))
+	c.addPlain([]byte(url.PathEscape(string(v))))
+	c.addPlain([]byte(hex.EncodeToString(v)))
+	c.addPlain([]byte(strings.ToUpper(hex.EncodeToString(v))))
 	for _, j := range jsonForms(v) {
-		add(j)
-	}
-}
-
-var wrapWidths = []int{64, 76}
-
-const minWrappedTail = 8
-
-func wrapped(encoded string, add func([]byte)) {
-	for _, width := range wrapWidths {
-		if len(encoded) <= width {
-			continue
-		}
-		for i := 0; i < len(encoded); i += width {
-			line := encoded[i:min(i+width, len(encoded))]
-			if len(line) >= minWrappedTail {
-				add([]byte(line))
-			}
-		}
+		c.addPlain(j)
 	}
 }
 
