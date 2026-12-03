@@ -336,6 +336,24 @@ pnpm -C apps/web size
 
 Both need cgroup v2, remove their containers and volumes at the end (`DHOW_DEMO_KEEP=1` keeps them), and use their own ports (`DHOW_DEMO_PORT`, `8480` by default), so they can run beside the development stack. CI runs them on Ubuntu 26.04 (`demo.yml`).
 
+### The upgrade test
+
+`deploy/upgrade-test/run.sh` upgrades a real PostgreSQL 18 database from the previous version to this tree and checks it in four steps:
+
+1. The previous version starts on an empty database, and the API creates an owner, an organization, a project, an environment, three secrets, a deploy target, a runner and a job with a log, and turns on two-step sign-in for the owner.
+2. This tree starts and applies its migrations. The row counts must not change, everything created must be visible, the sealed TOTP secret must open at sign-in, every key of the keyring must unwrap its data keys, and a new job must succeed.
+3. The previous version starts again on the new schema. It must be ready and pass a quick check of sign-in, reads and writes. If the schema floor (`SchemaFloor`) was raised above its version, it must stop with exit code `78`, and that counts as expected.
+4. A plain `pg_dump` is restored into a second database, and the previous version starts on it and passes the same check.
+
+```bash
+make upgrade-test
+make upgrade-test-negative
+```
+
+The previous version is, in order: `DHOW_UPGRADE_BASE` if set, then the latest `v*` tag, then `HEAD^1` when `HEAD` is `main` (merges are squashed, so that is the change of the pull request), then the merge-base with `main`. With no tag and on a branch, fetch `main` first or set `DHOW_UPGRADE_BASE`. The script starts a temporary PostgreSQL container on a free port, or uses a running one with `DHOW_UPGRADE_PG_CONTAINER` (its user and password with `DHOW_UPGRADE_PG_USER` and `DHOW_UPGRADE_PG_PASSWORD`). `DHOW_UPGRADE_ENGINE` picks `docker` or `podman`, `DHOW_UPGRADE_PORT` sets the server port (`18480`), and `DHOW_UPGRADE_KEEP=1` keeps the work files and the databases.
+
+`make upgrade-test-negative` adds a bad migration from `deploy/upgrade-test/testdata` to the tree and checks that the test catches it: dropping a column the previous version uses fails step 3, hiding the rows that were created fails step 2, and a `contract` migration that raises the schema floor stops the previous version with exit code `78` and the test passes. The test runs in the `upgrade` job of `ci.yml` on every merge to `main` and on a manual run (`workflow_dispatch`), together with `shellcheck -x`.
+
 ### The provider tests in CI
 
 `providers.yml` will test real GitHub and GitLab accounts once M4.5 and M4.6 exist. It runs only at night and by hand, only on `main`, and only when the repository variable `DHOW_PROVIDERS_ENABLED` is `true`. It never runs for a pull request, so code from a branch never sees its secrets. Its secrets live in the `providers` environment. Before anyone adds them, a maintainer must do two things in the repository settings on GitHub (Settings, then Environments, then `providers`):
