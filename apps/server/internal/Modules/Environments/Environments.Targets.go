@@ -19,6 +19,7 @@ import (
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 	dbtx "github.com/Khaymah/dhow/apps/server/internal/Database/Tx"
 	models "github.com/Khaymah/dhow/apps/server/internal/Modules/Environments/Models"
+	"github.com/Khaymah/dhow/internal/jobspec"
 )
 
 const (
@@ -273,6 +274,9 @@ func (s *Service) CreateTarget(ctx context.Context, org, project uuid.UUID, envN
 		return models.Target{}, err
 	}
 	normalized := normalizeSettings(in.Kind, in.Name, fields.settings)
+	if composeName, isCompose := composeProjectOf(in.Kind, normalized); isCompose && !jobspec.ValidComposeProject(composeName) {
+		return models.Target{}, apperrors.ValidationFailed(invalid(settingsPath("Compose", "ProjectName")))
+	}
 	settings, err := settingsJSON(normalized)
 	if err != nil {
 		return models.Target{}, err

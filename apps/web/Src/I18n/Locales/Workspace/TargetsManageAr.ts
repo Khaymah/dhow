@@ -140,7 +140,7 @@ export const TargetsManageAr = {
   'targets.form.error.batch': 'عدد السيرفرات في الدفعة رقم من 1 إلى عدد السيرفرات.',
   'targets.form.error.pause': 'الانتظار رقم من 0 إلى 600.',
   'targets.form.error.shared': 'اسم الملف المشترك أحرف وأرقام و . و - و _ فقط.',
-  'targets.form.error.projectName': 'اسم مشروع الحاويات أحرف إنجليزية صغيرة وأرقام و - و _ فقط.',
+  'targets.form.error.projectName': 'اسم مشروع الحاويات أحرف إنجليزية صغيرة وأرقام وشرطة - فقط.',
 
   'targets.history.kind.check': 'فحص',
   'targets.history.check.ok': 'كل السيرفرات سليمة',

@@ -144,7 +144,7 @@ export const TargetsManageEn = {
   'targets.form.error.batch': 'Servers per batch is a number from 1 to the number of servers.',
   'targets.form.error.pause': 'The pause is a number from 0 to 600.',
   'targets.form.error.shared': 'A shared name has letters, digits, . - and _ only.',
-  'targets.form.error.projectName': 'The Compose project name has lowercase letters, digits, - and _ only.',
+  'targets.form.error.projectName': 'The Compose project name has lowercase letters, digits and - only.',
 
   'targets.history.kind.check': 'Check',
   'targets.history.check.ok': 'All servers are healthy',
