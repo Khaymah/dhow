@@ -46,6 +46,7 @@ var (
 
 type Activator struct {
 	Project     string
+	TargetID    string
 	File        string
 	WaitTimeout time.Duration
 	PullTimeout time.Duration
@@ -81,7 +82,10 @@ func (a *Activator) Prepare(ctx context.Context, r deployrelease.Remote, rel dep
 	if err := checkSources(r, rel, res, opt.AllowUnsafe); err != nil {
 		return err
 	}
-	override, err := policy.Override(res.Images)
+	if err := a.checkOwner(ctx, r); err != nil {
+		return err
+	}
+	override, err := policy.Override(res.Images, a.TargetID)
 	if err != nil {
 		return refusal(err)
 	}
@@ -116,6 +120,9 @@ func (a *Activator) Activate(ctx context.Context, r deployrelease.Remote, rel de
 	if err := a.verify(ctx, r, rel); err != nil {
 		return err
 	}
+	if err := a.checkOwner(ctx, r); err != nil {
+		return err
+	}
 	wait := a.waitTimeout()
 	return a.run(ctx, r, rel, wait+execGrace, "up", "--detach", "--wait", "--no-build", "--remove-orphans", "--wait-timeout="+strconv.Itoa(int(wait.Seconds())))
 }
@@ -148,9 +155,12 @@ func (a *Activator) verify(ctx context.Context, r deployrelease.Remote, rel depl
 	if sum(compose) != rec.ComposeSum || sum(override) != rec.OverrideSum {
 		return changed("a compose file of the release is not the one that was checked")
 	}
-	images, err := policy.ParseOverride(override)
+	images, owner, err := policy.ParseOverride(override)
 	if err != nil {
 		return refusal(err)
+	}
+	if owner != a.TargetID {
+		return changed("the image override names another target than this one")
 	}
 	opt := a.options(rel.DeployPath, rec.Links)
 	opt.AllowUnsafe, opt.Images = rec.AllowUnsafe && a.Policy.AllowUnsafe, images
@@ -330,7 +340,7 @@ func (a *Activator) resolve(ctx context.Context, r deployrelease.Remote, rel dep
 	if res.ExitCode != 0 {
 		return refusal(&policy.Violation{Code: resolved.Code, Detail: "docker compose could not resolve the project"})
 	}
-	if err := resolved.Check(res.Output, resolved.Expect{Project: a.Project, ReleaseDir: rel.Path, Images: checked.Images, MountImages: checked.MountImages, AllowUnsafe: allowUnsafe}); err != nil {
+	if err := resolved.Check(res.Output, resolved.Expect{Project: a.Project, TargetID: a.TargetID, ReleaseDir: rel.Path, Images: checked.Images, MountImages: checked.MountImages, AllowUnsafe: allowUnsafe}); err != nil {
 		return refusal(err)
 	}
 	return nil

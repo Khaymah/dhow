@@ -70,6 +70,43 @@ func TestAServiceThatOnlyTheFailedReleaseHadIsRemovedByTheRollback(t *testing.T)
 	assert.Empty(t, h.serviceContainers(d.project, "side"), "the service that only the failed release had is gone")
 }
 
+func TestAProjectOfAnotherTargetIsRefusedAndTouchedByNothing(t *testing.T) {
+	d := newDeployment(t, "foreign", 8090, 1)
+	h := d.hosts[0]
+	v1, v2 := publishApp(t, "v1"), publishApp(t, "v2")
+
+	first := d.deploy("compose-foreign-first", spec{release: releaseOne, compose: d.compose(v1, healthyCheck(), ""), health: true})
+	require.Equal(t, 0, first.exit, first.output)
+	owner := h.tryExec("docker", "ps", "--quiet", "--filter", "label=com.docker.compose.project="+d.project, "--filter", "label=io.dhow.target="+ownerID)
+	assert.NotEmpty(t, owner, "the containers carry the owner label")
+
+	other := d.deploy("compose-foreign-other", spec{
+		release: releaseTwo, compose: d.compose(v2, healthyCheck(), ""), health: true, target: "0190a1b2-0000-7000-8000-0000000000e2",
+	})
+	assert.Equal(t, exitPolicy, other.exit, other.output)
+	assert.Contains(t, other.output, "COMPOSE_PROJECT_FOREIGN")
+	assert.Equal(t, "v1", h.served(d.port), "the running version is untouched")
+	assert.Equal(t, []string{v1}, h.runningImages(d.project))
+	assert.NotContains(t, h.releases(d.path), releaseTwo)
+
+	again := d.deploy("compose-foreign-again", spec{release: releaseTwo, compose: d.compose(v2, healthyCheck(), ""), health: true})
+	assert.Equal(t, 0, again.exit, again.output)
+	assert.Equal(t, "v2", h.served(d.port))
+}
+
+func TestContainersWithoutAnOwnerLabelAreAdoptedByTheFirstDeploy(t *testing.T) {
+	d := newDeployment(t, "adopt", 8091, 1)
+	h := d.hosts[0]
+	v1 := publishApp(t, "v1")
+	h.exec(t, "docker", "run", "-d", "--name", "adopt-legacy", "--label", "com.docker.compose.project="+d.project, "--label", "com.docker.compose.service=legacy", v1)
+	t.Cleanup(func() { h.tryExec("docker", "rm", "-f", "adopt-legacy") })
+
+	first := d.deploy("compose-adopt-first", spec{release: releaseOne, compose: d.compose(v1, healthyCheck(), ""), health: true})
+	require.Equal(t, 0, first.exit, first.output)
+	assert.Equal(t, "v1", h.served(d.port))
+	assert.NotEmpty(t, h.tryExec("docker", "ps", "--quiet", "--filter", "label=com.docker.compose.project="+d.project, "--filter", "label=io.dhow.target="+ownerID))
+}
+
 func TestAMissingImageFailsThePullAndLeavesTheRunningServicesAlone(t *testing.T) {
 	d := newDeployment(t, "missing", 8082, 1)
 	h := d.hosts[0]

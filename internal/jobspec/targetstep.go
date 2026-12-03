@@ -13,6 +13,7 @@ var ErrTargetStep = errors.New("the deploy target settings handed to the plugin 
 const maxTargetEnvBytes = 64 << 10
 
 type TargetStep struct {
+	ID           string
 	Name         string
 	Kind         string
 	User         string
@@ -48,7 +49,7 @@ func decodeStrict(raw string, into any) error {
 
 func ParseTargetStep(getenv func(string) string) (TargetStep, error) {
 	t := TargetStep{
-		Name: getenv(EnvTargetName), Kind: getenv(EnvTargetKind), User: getenv(EnvTargetUser), DeployPath: getenv(EnvTargetDeployPath),
+		ID: getenv(EnvTargetID), Name: getenv(EnvTargetName), Kind: getenv(EnvTargetKind), User: getenv(EnvTargetUser), DeployPath: getenv(EnvTargetDeployPath),
 		ReleaseID: getenv(EnvTargetReleaseID), KeyFile: getenv(EnvTargetKeyFile),
 	}
 	keep, err := strconv.Atoi(getenv(EnvTargetKeepRelease))
@@ -70,6 +71,8 @@ func ParseTargetStep(getenv func(string) string) (TargetStep, error) {
 
 func (t TargetStep) invalidField() string {
 	switch {
+	case t.ID != "" && !validID(t.ID):
+		return EnvTargetID
 	case !targetNamePattern.MatchString(t.Name):
 		return EnvTargetName
 	case t.Kind != TargetKindSSH && t.Kind != TargetKindCompose:

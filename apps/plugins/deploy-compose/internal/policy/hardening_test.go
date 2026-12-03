@@ -127,6 +127,26 @@ func TestLabelKeysThatInterpolateCannotReachTheDockerPrefix(t *testing.T) {
 	}
 }
 
+func TestLabelsMayNotUseTheNamespaceOfTheOwnerLabel(t *testing.T) {
+	for name, extra := range map[string]string{
+		"the owner key in a map":       "    labels:\n      io.dhow.target: 0190a1b2-0000-7000-8000-000000000009\n",
+		"the owner key in a list":      "    labels:\n      - io.dhow.target=0190a1b2-0000-7000-8000-000000000009\n",
+		"another key of the namespace": "    labels:\n      io.dhow.anything: x\n",
+		"capital letters":              "    labels:\n      IO.Dhow.Target: x\n",
+		"a network":                    "networks:\n  n:\n    labels:\n      io.dhow.target: y\n",
+		"a volume":                     "volumes:\n  v:\n    labels:\n      - io.dhow.target=y\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, allow := range []bool{false, true} {
+				_, code := check(t, compose(extra), policy.Options{AllowUnsafe: allow})
+				assert.Equal(t, "COMPOSE_UNSAFE_LABEL", code, "allow=%v", allow)
+			}
+		})
+	}
+	_, code := check(t, compose("    labels:\n      io.dhowx.a: b\n      com.example.dhow: c\n"), policy.Options{})
+	assert.Empty(t, code)
+}
+
 func TestReservedLabelsAreFoundInBothForms(t *testing.T) {
 	assert.True(t, policy.ReservedLabels(map[string]any{"com.docker.compose.project": "x"}))
 	assert.True(t, policy.ReservedLabels([]any{"a=b", " COM.DOCKER.x=y"}))

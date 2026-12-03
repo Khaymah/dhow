@@ -19,14 +19,15 @@ import (
 const (
 	image   = "reg.example.com/shop/web@sha256:0000000000000000000000000000000000000000000000000000000000000001"
 	release = "/srv/shop/releases/r1"
+	owner   = "0190a1b2-0000-7000-8000-000000000001"
 )
 
 func expect() resolved.Expect {
-	return resolved.Expect{Project: "shop", ReleaseDir: release, Images: map[string]string{"web": image}}
+	return resolved.Expect{Project: "shop", TargetID: owner, ReleaseDir: release, Images: map[string]string{"web": image}}
 }
 
 func model(edit func(m, web map[string]any)) []byte {
-	web := map[string]any{"image": image, "volumes": []any{
+	web := map[string]any{"image": image, "labels": map[string]any{policy.OwnerLabel: owner}, "volumes": []any{
 		map[string]any{"type": "bind", "source": release + "/conf", "target": "/conf", "read_only": true},
 		map[string]any{"type": "volume", "source": "data", "target": "/data"},
 	}}
@@ -192,13 +193,43 @@ func TestAnImageMountIsOnlyTheOneThatWasChecked(t *testing.T) {
 func TestAReservedLabelIsRefusedEvenWithTheAdministratorOption(t *testing.T) {
 	e := expect()
 	e.AllowUnsafe = true
-	edit := func(_, web map[string]any) { web["labels"] = map[string]any{"com.docker.compose.project": "other"} }
+	edit := func(_, web map[string]any) {
+		web["labels"] = map[string]any{policy.OwnerLabel: owner, "com.docker.compose.project": "other"}
+	}
 	assert.Equal(t, resolved.Code, code(t, resolved.Check(model(edit), e)))
+}
+
+func TestTheOwnerLabelMustBeThereAndBeTheOnlyOneOfItsNamespace(t *testing.T) {
+	for name, edit := range map[string]func(m, web map[string]any){
+		"no labels": func(_, web map[string]any) { delete(web, "labels") },
+		"no owner":  func(_, web map[string]any) { web["labels"] = map[string]any{"a": "b"} },
+		"another owner": func(_, web map[string]any) {
+			web["labels"] = map[string]any{policy.OwnerLabel: "0190a1b2-0000-7000-8000-000000000002"}
+		},
+		"an empty owner": func(_, web map[string]any) { web["labels"] = map[string]any{policy.OwnerLabel: ""} },
+		"a second key": func(_, web map[string]any) {
+			web["labels"] = map[string]any{policy.OwnerLabel: owner, "io.dhow.extra": "x"}
+		},
+		"a capital variant": func(_, web map[string]any) {
+			web["labels"] = map[string]any{policy.OwnerLabel: owner, "IO.DHOW.TARGET": owner}
+		},
+		"a list of labels": func(_, web map[string]any) { web["labels"] = []any{policy.OwnerLabel + "=" + owner} },
+		"on a volume": func(m, _ map[string]any) {
+			m["volumes"] = map[string]any{"data": map[string]any{"labels": map[string]any{policy.OwnerLabel: owner}}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, resolved.Code, code(t, resolved.Check(model(edit), expect())))
+		})
+	}
+	noTarget := expect()
+	noTarget.TargetID = ""
+	assert.Equal(t, resolved.Code, code(t, resolved.Check(model(nil), noTarget)))
 }
 
 func TestOtherLabelsPass(t *testing.T) {
 	edit := func(_, web map[string]any) {
-		web["labels"] = map[string]any{"com.example.a": "b", "traefik.enable": "true"}
+		web["labels"] = map[string]any{policy.OwnerLabel: owner, "com.example.a": "b", "traefik.enable": "true"}
 	}
 	require.NoError(t, resolved.Check(model(edit), expect()))
 }
@@ -267,10 +298,10 @@ func TestRealComposeOutputOfAcceptedFilesPassesAndOfDangerousFilesDoesNot(t *tes
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte(file), 0o644))
 		res, err := policy.Check([]byte(file), policy.Options{DeployPath: "/srv/shop", Project: "shop"})
 		require.NoError(t, err, "case %d", i)
-		override, err := policy.Override(res.Images)
+		override, err := policy.Override(res.Images, owner)
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "compose.dhow.yaml"), override, 0o644))
-		require.NoError(t, resolved.Check(realModel(t, dir), resolved.Expect{Project: "shop", ReleaseDir: dir, Images: res.Images, MountImages: res.MountImages}), "case %d", i)
+		require.NoError(t, resolved.Check(realModel(t, dir), resolved.Expect{Project: "shop", TargetID: owner, ReleaseDir: dir, Images: res.Images, MountImages: res.MountImages}), "case %d", i)
 	}
 
 	dangerous := map[string]string{
@@ -294,9 +325,9 @@ func TestRealComposeOutputOfAcceptedFilesPassesAndOfDangerousFilesDoesNot(t *tes
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, "conf"), 0o755))
 		file := "services:\n  web:\n    image: " + image + "\n" + extra
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte(file), 0o644))
-		override, err := policy.Override(map[string]string{"web": image})
+		override, err := policy.Override(map[string]string{"web": image}, owner)
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "compose.dhow.yaml"), override, 0o644))
-		assert.Equal(t, resolved.Code, code(t, resolved.Check(realModel(t, dir), resolved.Expect{Project: "shop", ReleaseDir: dir, Images: map[string]string{"web": image}})), name)
+		assert.Equal(t, resolved.Code, code(t, resolved.Check(realModel(t, dir), resolved.Expect{Project: "shop", TargetID: owner, ReleaseDir: dir, Images: map[string]string{"web": image}})), name)
 	}
 }

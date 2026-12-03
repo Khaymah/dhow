@@ -14,6 +14,7 @@ const Code = "COMPOSE_RESOLVED_UNSAFE"
 
 type Expect struct {
 	Project     string
+	TargetID    string
 	ReleaseDir  string
 	Images      map[string]string
 	MountImages []string
@@ -72,6 +73,9 @@ func checkService(name string, svc map[string]any, e Expect) error {
 	}
 	if policy.ReservedLabels(svc["labels"]) {
 		return bad("service " + name + " has a label with the reserved prefix")
+	}
+	if err := checkOwner(name, svc["labels"], e); err != nil {
+		return err
 	}
 	if err := checkVolumes(name, svc["volumes"], e); err != nil {
 		return err
@@ -169,12 +173,26 @@ func checkBind(name string, m map[string]any, e Expect) error {
 	return nil
 }
 
+func checkOwner(name string, labels any, e Expect) error {
+	if !policy.ValidOwner(e.TargetID) {
+		return bad("the target that owns the project is not known")
+	}
+	own, _ := labels.(map[string]any)
+	if value, _ := own[policy.OwnerLabel].(string); value != e.TargetID {
+		return bad("service " + name + " does not carry the owner label of the target")
+	}
+	if len(policy.DhowLabelKeys(labels)) != 1 {
+		return bad("service " + name + " has a label in the namespace of Dhow")
+	}
+	return nil
+}
+
 func checkTopLabels(model map[string]any) error {
 	for _, kind := range []string{"volumes", "networks", "secrets", "configs"} {
 		items, _ := model[kind].(map[string]any)
 		for name, raw := range items {
 			item, _ := raw.(map[string]any)
-			if policy.ReservedLabels(item["labels"]) {
+			if policy.ReservedLabels(item["labels"]) || len(policy.DhowLabelKeys(item["labels"])) > 0 {
 				return bad(kind + " " + name + " has a label with the reserved prefix")
 			}
 		}

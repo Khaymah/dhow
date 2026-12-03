@@ -44,7 +44,7 @@ func env(t *testing.T, s setup) func(string) string {
 		s.settings = &runnerv1.TargetSettings{BatchSize: 1, ComposeProject: "shop", ComposeFile: "compose.yaml"}
 	}
 	vars, err := jobspec.TargetEnv(&runnerv1.StepTarget{
-		Name: "prod", Kind: s.kind, User: "deploy", DeployPath: "/srv/shop", ReleaseId: "12-abcdef12-1", KeepReleases: 5,
+		TargetId: "0190a1b2-0000-7000-8000-0000000000aa", Name: "prod", Kind: s.kind, User: "deploy", DeployPath: "/srv/shop", ReleaseId: "12-abcdef12-1", KeepReleases: 5,
 		Hosts: []*runnerv1.TargetHost{host("1"), host("2")}, Settings: s.settings,
 	}, 0, "/run/dhow/secrets")
 	require.NoError(t, err)
@@ -54,6 +54,17 @@ func env(t *testing.T, s setup) func(string) string {
 		vars[k] = v
 	}
 	return func(k string) string { return vars[k] }
+}
+
+func TestTheTargetIdIsRequiredAndReachesTheActivator(t *testing.T) {
+	s, err := config.Parse(env(t, setup{}))
+	require.NoError(t, err)
+	assert.Equal(t, "0190a1b2-0000-7000-8000-0000000000aa", s.TargetID)
+	for _, bad := range []string{"", "web", "0190A1B2-0000-7000-8000-0000000000AA"} {
+		getenv := env(t, setup{extra: map[string]string{jobspec.EnvTargetID: bad}})
+		_, err := config.Parse(getenv)
+		require.Error(t, err, bad)
+	}
 }
 
 func TestTheDefaultsMatchThePluginManifest(t *testing.T) {

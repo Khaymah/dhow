@@ -170,7 +170,30 @@ func (c *checker) serviceAlways(name string, svc map[string]any) error {
 }
 
 func hasDockerLabel(v any) bool {
-	return ReservedLabels(v) || interpolatedLabelKey(v)
+	return ReservedLabels(v) || len(DhowLabelKeys(v)) > 0 || interpolatedLabelKey(v)
+}
+
+func DhowLabelKeys(v any) []string {
+	var out []string
+	add := func(key string) {
+		key = strings.ToLower(strings.TrimSpace(key))
+		if strings.HasPrefix(key, dhowPrefix) {
+			out = append(out, key)
+		}
+	}
+	switch labels := v.(type) {
+	case map[string]any:
+		for k := range labels {
+			add(k)
+		}
+	case []any:
+		for _, item := range labels {
+			text, _ := item.(string)
+			key, _, _ := strings.Cut(text, "=")
+			add(key)
+		}
+	}
+	return out
 }
 
 func ReservedLabels(v any) bool {

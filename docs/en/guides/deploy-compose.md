@@ -130,8 +130,10 @@ Because the Compose file comes from a commit and runs with Docker rights, the pl
 | `COMPOSE_ENV_FORBIDDEN` | a variable that starts with `COMPOSE_`, `DOCKER_` or `LD_` in `shared/.env`, or a line in it that the plugin cannot read |
 | `COMPOSE_UNSAFE_NETWORK_MODE` | a `network_mode` other than `none` (except `host`, which follows its own rule). To attach a service to a network use `networks` |
 | `COMPOSE_UNSAFE_PROJECT_NAME` | a `name:` at the top of the file that is not the project name of the target |
-| `COMPOSE_UNSAFE_LABEL` | a label that starts with `com.docker.`, or a label whose key holds `${...}` because the variable could build that prefix. The final model is checked too |
+| `COMPOSE_UNSAFE_LABEL` | a label that starts with `com.docker.` or `io.dhow.`, or a label whose key holds `${...}` because the variable could build that prefix. The final model is checked too |
 | `COMPOSE_UNSAFE_BIND_OPTIONS` | in the long bind form: `bind.propagation`, `bind.selinux`, `bind.recursive` or `bind.create_host_path: true` |
+| `COMPOSE_PROJECT_FOREIGN` | A container of the same Compose project on the server belongs to another target in Dhow (the `io.dhow.target` label holds a different target id). The deploy does not start and nothing is removed |
+| `COMPOSE_PROJECT_UNVERIFIED` | The owner of the containers of the project could not be checked: listing the containers failed, or there are too many. The deploy does not start and nothing is removed |
 | `COMPOSE_RESOLVED_UNSAFE` | the file after Compose computed the variables and merged it disagrees with what was checked: a project, an image, a bind, a security option or a volume |
 | `COMPOSE_INVALID` | a file that is not valid YAML, or uses a YAML tag that is not a core tag such as `!reset` and `!override`, has more than one document, has a repeated key, has no services, is larger than 256 KiB, is not in the archive, has text where the value must be `true` or `false` (such as `read_only: "true"`), or has a mount mode in `volumes` that is not known |
 
@@ -246,6 +248,7 @@ The same SSH codes for `DEPLOY_ROLLED_BACK` (10), `DEPLOY_HEALTH_FAILED` (11), `
 ## Common errors
 
 - **`COMPOSE_IMAGE_NOT_PINNED`:** a service has an image with a name or a tag only. Pin the digest in the file or with the `images` input.
+- **`COMPOSE_PROJECT_FOREIGN`:** A Compose project with this name on the server belongs to another target, for example two targets with one project name on one machine that you reached by two different addresses. Give one of the two targets another project name (`ComposeProject`) and deploy again. Containers deployed before this label have no owner, so the first deploy after it adopts them, and the services are recreated once to carry the label.
 - **`DEPLOY_FAILED` with `manifest unknown` in the log:** the image is not in the registry. Make sure the job that built it pushed it before the deploy.
 - **`DEPLOY_FAILED` with `unauthorized` in the log:** the deploy account did not log in to the registry on the server. Run `docker login` as that account.
 - **`DEPLOY_ROLLED_BACK` and an `unhealthy` service:** the `healthcheck` of the service did not succeed within `wait_timeout`. Raise the timeout or fix the check. A service without a `healthcheck` counts as healthy as soon as it runs, and the external `health_check_url` check is then the only protection, so write a `healthcheck` for every service.

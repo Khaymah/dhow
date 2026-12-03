@@ -130,8 +130,10 @@ with:
 | `COMPOSE_ENV_FORBIDDEN` | متغير يبدأ بـ `COMPOSE_` أو `DOCKER_` أو `LD_` في `shared/.env`، أو سطر فيه لا تستطيع الإضافة قراءته |
 | `COMPOSE_UNSAFE_NETWORK_MODE` | `network_mode` غير `none` (عدا `host` الذي يتبع قاعدته). لربط خدمة بشبكة استخدم `networks` |
 | `COMPOSE_UNSAFE_PROJECT_NAME` | `name:` في أعلى الملف لا يساوي اسم المشروع في الهدف |
-| `COMPOSE_UNSAFE_LABEL` | وسم يبدأ بـ `com.docker.`، أو وسم يحتوي مفتاحه على `${...}` لأن المتغير قد يكوّن هذه البادئة. يُفحص النموذج النهائي أيضًا |
+| `COMPOSE_UNSAFE_LABEL` | وسم يبدأ بـ `com.docker.` أو بـ `io.dhow.`، أو وسم يحتوي مفتاحه على `${...}` لأن المتغير قد يكوّن هذه البادئة. يُفحص النموذج النهائي أيضًا |
 | `COMPOSE_UNSAFE_BIND_OPTIONS` | في صيغة الربط الطويلة: `bind.propagation` أو `bind.selinux` أو `bind.recursive` أو `bind.create_host_path: true` |
+| `COMPOSE_PROJECT_FOREIGN` | على السيرفر حاوية من مشروع Compose نفسه تخص هدفًا آخر في داو (الوسم `io.dhow.target` يحمل رقم هدف مختلفًا). لا يبدأ النشر ولا يُحذف شيء |
+| `COMPOSE_PROJECT_UNVERIFIED` | تعذّر التحقق من مالك حاويات المشروع: فشل سرد الحاويات، أو عددها كبير جدًا. لا يبدأ النشر ولا يُحذف شيء |
 | `COMPOSE_RESOLVED_UNSAFE` | الملف بعد حساب Compose للمتغيرات والدمج يخالف ما فُحص: مشروع أو صورة أو ربط أو خيار أمان أو volume |
 | `COMPOSE_INVALID` | ملف ليس YAML صحيحًا، أو فيه وسم YAML غير أساسي مثل `!reset` و`!override`، أو فيه أكثر من مستند، أو مفتاح مكرر، أو بلا خدمات، أو أكبر من 256 KiB، أو غير موجود في الأرشيف، أو فيه نص حيث يجب أن تكون القيمة `true` أو `false` (مثل `read_only: "true"`)، أو وضع ربط غير معروف في `volumes` |
 
@@ -246,6 +248,7 @@ volumes:
 ## أخطاء شائعة
 
 - **`COMPOSE_IMAGE_NOT_PINNED`:** خدمة صورتها باسم أو وسم فقط. ثبّت الـ digest في الملف أو بالمدخل `images`.
+- **`COMPOSE_PROJECT_FOREIGN`:** مشروع Compose بهذا الاسم على السيرفر يخص هدفًا آخر، مثلًا هدفان باسم مشروع واحد على جهاز واحد وصلت إليه بعنوانين مختلفين. أعطِ أحد الهدفين اسم مشروع مختلفًا (`ComposeProject`) ثم انشر. الحاويات التي نُشرت قبل هذا الوسم بلا مالك، فيتبناها أول نشر بعده، وتُعاد إنشاء الخدمات مرة واحدة ليظهر الوسم عليها.
 - **`DEPLOY_FAILED` وسجل فيه `manifest unknown`:** الصورة غير موجودة في الـ registry. تأكد من أن الـ job الذي بناها دفعها قبل النشر.
 - **`DEPLOY_FAILED` وسجل فيه `unauthorized`:** حساب النشر لم يسجّل الدخول إلى الـ registry على السيرفر. نفّذ `docker login` بحسابه.
 - **`DEPLOY_ROLLED_BACK` وخدمة `unhealthy`:** `healthcheck` الخدمة لم ينجح في `wait_timeout`. زد المهلة أو أصلح الفحص. الخدمة بلا `healthcheck` تُعدّ سليمة بمجرد أن تعمل، ويبقى فحص `health_check_url` الخارجي هو الحماية، فاكتب `healthcheck` لكل خدمة.

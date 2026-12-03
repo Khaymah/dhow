@@ -21,13 +21,17 @@ const (
 	CodeBuild          = "COMPOSE_BUILD_NOT_ALLOWED"
 	CodeUnknownService = "COMPOSE_IMAGE_UNKNOWN_SERVICE"
 	unsafePrefix       = "COMPOSE_UNSAFE_"
+
+	OwnerLabel = "io.dhow.target"
+	dhowPrefix = "io.dhow."
 )
 
 var (
 	ErrImages = errors.New("the images input is not valid")
 
-	pinned      = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,254}@sha256:[0-9a-f]{64}$`)
-	serviceName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+	pinned       = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,254}@sha256:[0-9a-f]{64}$`)
+	ownerPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	serviceName  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
 )
 
 type Violation struct {
@@ -75,6 +79,8 @@ func (r Result) Services() []string {
 }
 
 func ValidImage(ref string) bool { return pinned.MatchString(ref) }
+
+func ValidOwner(id string) bool { return ownerPattern.MatchString(id) }
 
 func invalid(format string, args ...any) error {
 	return &Violation{Code: CodeInvalid, Detail: fmt.Sprintf(format, args...)}
@@ -197,28 +203,35 @@ func Check(raw []byte, opt Options) (Result, error) {
 	return res, nil
 }
 
-func ParseOverride(raw []byte) (map[string]string, error) {
+func ParseOverride(raw []byte) (map[string]string, string, error) {
 	if len(raw) == 0 || len(raw) > MaxFileBytes {
-		return nil, invalid("the override file is empty or too large")
+		return nil, "", invalid("the override file is empty or too large")
 	}
 	var doc struct {
 		Services map[string]struct {
-			Image string `yaml:"image"`
+			Image  string            `yaml:"image"`
+			Labels map[string]string `yaml:"labels"`
 		} `yaml:"services"`
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
 	if err := dec.Decode(&doc); err != nil || len(doc.Services) == 0 {
-		return nil, invalid("the override file is not valid")
+		return nil, "", invalid("the override file is not valid")
 	}
 	out := make(map[string]string, len(doc.Services))
+	var owner string
 	for name, svc := range doc.Services {
 		if !serviceName.MatchString(name) || !pinned.MatchString(svc.Image) {
-			return nil, &Violation{Code: CodeNotPinned, Service: name}
+			return nil, "", &Violation{Code: CodeNotPinned, Service: name}
 		}
+		own, ok := svc.Labels[OwnerLabel]
+		if len(svc.Labels) != 1 || !ok || !ValidOwner(own) || (owner != "" && own != owner) {
+			return nil, "", invalid("the override file does not carry one owner label")
+		}
+		owner = own
 		out[name] = svc.Image
 	}
-	return out, nil
+	return out, owner, nil
 }
 
 func (c *checker) image(name string, svc map[string]any) (string, error) {
@@ -253,9 +266,13 @@ func ParseImages(text string) (map[string]string, error) {
 	return out, nil
 }
 
-func Override(images map[string]string) ([]byte, error) {
+func Override(images map[string]string, owner string) ([]byte, error) {
+	if !ValidOwner(owner) {
+		return nil, ErrImages
+	}
 	type service struct {
-		Image string `yaml:"image"`
+		Image  string            `yaml:"image"`
+		Labels map[string]string `yaml:"labels"`
 	}
 	doc := struct {
 		Services map[string]service `yaml:"services"`
@@ -264,7 +281,7 @@ func Override(images map[string]string) ([]byte, error) {
 		if !serviceName.MatchString(name) || !pinned.MatchString(ref) {
 			return nil, ErrImages
 		}
-		doc.Services[name] = service{Image: ref}
+		doc.Services[name] = service{Image: ref, Labels: map[string]string{OwnerLabel: owner}}
 	}
 	return yaml.Marshal(doc)
 }

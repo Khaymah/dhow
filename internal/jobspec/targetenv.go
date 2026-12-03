@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	EnvTargetID          = "DHOW_TARGET_ID"
 	EnvTargetName        = "DHOW_TARGET_NAME"
 	EnvTargetKind        = "DHOW_TARGET_KIND"
 	EnvTargetUser        = "DHOW_TARGET_USER"
@@ -71,7 +72,7 @@ func TargetEnv(t *runnerv1.StepTarget, index int, secretsDir string) (map[string
 		return nil, err
 	}
 	return map[string]string{
-		EnvTargetName: t.GetName(), EnvTargetKind: t.GetKind(), EnvTargetUser: t.GetUser(), EnvTargetDeployPath: t.GetDeployPath(),
+		EnvTargetID: t.GetTargetId(), EnvTargetName: t.GetName(), EnvTargetKind: t.GetKind(), EnvTargetUser: t.GetUser(), EnvTargetDeployPath: t.GetDeployPath(),
 		EnvTargetReleaseID: t.GetReleaseId(), EnvTargetKeepRelease: strconv.Itoa(int(t.GetKeepReleases())),
 		EnvTargetHosts: string(rawHosts), EnvTargetSettings: string(rawSettings),
 		EnvTargetKeyFile: strings.TrimSuffix(secretsDir, "/") + "/" + TargetKeyFile(index),

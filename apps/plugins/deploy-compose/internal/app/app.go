@@ -15,7 +15,7 @@ import (
 func Run(ctx context.Context, s config.Settings, log *slog.Logger) *deployrelease.Failure {
 	common := s.Common
 	common.Deploy.Activator = &stack.Activator{
-		Project: s.Project, File: s.File, WaitTimeout: s.WaitTimeout, PullTimeout: s.PullTimeout, Log: log,
+		Project: s.Project, TargetID: s.TargetID, File: s.File, WaitTimeout: s.WaitTimeout, PullTimeout: s.PullTimeout, Log: log,
 		Policy: policy.Options{AllowUnsafe: s.AllowUnsafe, Images: s.Images},
 	}
 	return deployplugin.Run(ctx, common, log)
