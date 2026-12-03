@@ -236,7 +236,9 @@ type ChangeMemberRoleRequest struct {
 
 // CreateInvitationRequest defines model for CreateInvitationRequest.
 type CreateInvitationRequest struct {
-	Email string `json:"Email"`
+	// CurrentFactor Proof of a factor the user already has. `password` is accepted only while the account has no second factor; afterwards one of `totp`, `recovery_code` or `passkey` is required. A wrong factor answers `INVALID_CURRENT_FACTOR` and is throttled like a sign-in attempt.
+	CurrentFactor *CurrentFactor `json:"CurrentFactor,omitempty"`
+	Email         string         `json:"Email"`
 
 	// Role A role that an invitation or a team binding may grant. Owner comes only from a direct membership.
 	Role BindableRole `json:"Role"`
@@ -252,6 +254,9 @@ type CreateOrganizationRequest struct {
 
 // CreateRoleBindingRequest defines model for CreateRoleBindingRequest.
 type CreateRoleBindingRequest struct {
+	// CurrentFactor Proof of a factor the user already has. `password` is accepted only while the account has no second factor; afterwards one of `totp`, `recovery_code` or `passkey` is required. A wrong factor answers `INVALID_CURRENT_FACTOR` and is throttled like a sign-in attempt.
+	CurrentFactor *CurrentFactor `json:"CurrentFactor,omitempty"`
+
 	// Role A role that an invitation or a team binding may grant. Owner comes only from a direct membership.
 	Role BindableRole `json:"Role"`
 
@@ -261,8 +266,10 @@ type CreateRoleBindingRequest struct {
 
 // CreateTeamRequest defines model for CreateTeamRequest.
 type CreateTeamRequest struct {
-	Description *string `json:"Description,omitempty"`
-	Name        string  `json:"Name"`
+	// CurrentFactor Proof of a factor the user already has. `password` is accepted only while the account has no second factor; afterwards one of `totp`, `recovery_code` or `passkey` is required. A wrong factor answers `INVALID_CURRENT_FACTOR` and is throttled like a sign-in attempt.
+	CurrentFactor *CurrentFactor `json:"CurrentFactor,omitempty"`
+	Description   *string        `json:"Description,omitempty"`
+	Name          string         `json:"Name"`
 
 	// Role A role that an invitation or a team binding may grant. Owner comes only from a direct membership.
 	Role *BindableRole `json:"Role,omitempty"`
@@ -743,6 +750,9 @@ type UpdateOrganizationRequest struct {
 
 // UpdateRoleBindingRequest defines model for UpdateRoleBindingRequest.
 type UpdateRoleBindingRequest struct {
+	// CurrentFactor Proof of a factor the user already has. `password` is accepted only while the account has no second factor; afterwards one of `totp`, `recovery_code` or `passkey` is required. A wrong factor answers `INVALID_CURRENT_FACTOR` and is throttled like a sign-in attempt.
+	CurrentFactor *CurrentFactor `json:"CurrentFactor,omitempty"`
+
 	// Role A role that an invitation or a team binding may grant. Owner comes only from a direct membership.
 	Role BindableRole `json:"Role"`
 }

@@ -66,11 +66,14 @@ const team = (id: string, teamId: string) => ({ path: { id, teamId } });
 export const getTeam = (id: string, teamId: string): Promise<TTeamDetail> =>
   request(() => ApiClient.GET('/organizations/{id}/teams/{teamId}', { params: team(id, teamId) }));
 
-export const createTeam = (id: string, name: string, description: string, role?: TBindableRole): Promise<TTeamDetail> =>
+export const createTeam = (id: string, name: string, description: string, role?: TBindableRole, factor?: TCurrentFactor): Promise<TTeamDetail> =>
   request(() =>
     ApiClient.POST('/organizations/{id}/teams', {
       params: org(id),
-      body: role === undefined ? { Name: name, Description: description } : { Name: name, Description: description, Role: role },
+      body:
+        role === undefined
+          ? { Name: name, Description: description }
+          : { Name: name, Description: description, Role: role, ...(factor === undefined ? {} : { CurrentFactor: factor }) },
     }),
   );
 
@@ -90,16 +93,19 @@ export const removeTeamMember = (id: string, teamId: string, userId: string): Pr
     ApiClient.DELETE('/organizations/{id}/teams/{teamId}/members/{userId}', { params: { path: { id, teamId, userId } } }),
   );
 
-export const bindTeamRole = (id: string, teamId: string, role: TBindableRole): Promise<TTeamChange> =>
+export const bindTeamRole = (id: string, teamId: string, role: TBindableRole, factor?: TCurrentFactor): Promise<TTeamChange> =>
   request(() =>
-    ApiClient.POST('/organizations/{id}/teams/{teamId}/role-bindings', { params: team(id, teamId), body: { Scope: 'org', Role: role } }),
+    ApiClient.POST('/organizations/{id}/teams/{teamId}/role-bindings', {
+      params: team(id, teamId),
+      body: factor === undefined ? { Scope: 'org', Role: role } : { Scope: 'org', Role: role, CurrentFactor: factor },
+    }),
   );
 
-export const changeTeamRole = (id: string, teamId: string, bindingId: string, role: TBindableRole): Promise<TTeamChange> =>
+export const changeTeamRole = (id: string, teamId: string, bindingId: string, role: TBindableRole, factor?: TCurrentFactor): Promise<TTeamChange> =>
   request(() =>
     ApiClient.PATCH('/organizations/{id}/teams/{teamId}/role-bindings/{bindingId}', {
       params: { path: { id, teamId, bindingId } },
-      body: { Role: role },
+      body: factor === undefined ? { Role: role } : { Role: role, CurrentFactor: factor },
     }),
   );
 
@@ -111,8 +117,13 @@ export const unbindTeamRole = (id: string, teamId: string, bindingId: string): P
 export const listInvitations = (id: string): Promise<TInvitation[]> =>
   request(() => ApiClient.GET('/organizations/{id}/invitations', { params: org(id) }));
 
-export const createInvitation = (id: string, email: string, role: TBindableRole): Promise<TInvitationIssued> =>
-  request(() => ApiClient.POST('/organizations/{id}/invitations', { params: org(id), body: { Email: email, Role: role } }));
+export const createInvitation = (id: string, email: string, role: TBindableRole, factor?: TCurrentFactor): Promise<TInvitationIssued> =>
+  request(() =>
+    ApiClient.POST('/organizations/{id}/invitations', {
+      params: org(id),
+      body: factor === undefined ? { Email: email, Role: role } : { Email: email, Role: role, CurrentFactor: factor },
+    }),
+  );
 
 const invitation = (id: string, invitationId: string) => ({ path: { id, invitationId } });
 

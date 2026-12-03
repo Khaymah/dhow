@@ -956,7 +956,7 @@ export interface paths {
         head?: never;
         /**
          * Change a member's role
-         * @description Needs `member.manage`. Nobody grants a role above their own (`ROLE_NOT_ALLOWED`), only owners change an owner, and the caller cannot change their own role. Granting or taking away the owner role also needs a current factor of the caller. Every session of the member is revoked, so the new role applies at once.
+         * @description Needs `member.manage`. Nobody grants a role above their own (`ROLE_NOT_ALLOWED`), only owners change an owner, and the caller cannot change their own role. Granting the `admin` role or a higher one, or taking away the owner role, also needs a current factor of the caller, and granting `admin` or higher is refused for an API token with `SESSION_REQUIRED`. Every session of the member is revoked, so the new role applies at once.
          */
         patch: operations["changeMemberRole"];
         trace?: never;
@@ -996,7 +996,7 @@ export interface paths {
         put?: never;
         /**
          * Create a team
-         * @description Needs `member.manage`. An optional `Role` binds the team to the organization at that role in the same request, capped by the caller's own role. Team names are unique in the organization, ignoring case.
+         * @description Needs `member.manage`. An optional `Role` binds the team to the organization at that role in the same request, capped by the caller's own role. A `Role` of `admin` needs a current factor of the caller and a browser session (`SESSION_REQUIRED` for an API token), like a role binding does. Team names are unique in the organization, ignoring case.
          */
         post: operations["createTeam"];
         delete?: never;
@@ -1084,7 +1084,7 @@ export interface paths {
         put?: never;
         /**
          * Grant a role to a team
-         * @description Needs `member.manage`. The role is capped by the caller's own role and is never `owner`. A team has at most one binding per scope target. Only the `org` scope exists today; project and environment scopes arrive with projects. Members whose effective role rises are signed out everywhere.
+         * @description Needs `member.manage`. The role is capped by the caller's own role and is never `owner`. A team has at most one binding per scope target. Only the `org` scope exists today; project and environment scopes arrive with projects. Binding `admin` needs a current factor of the caller and a browser session (`SESSION_REQUIRED` for an API token). Members whose effective role rises are signed out everywhere.
          */
         post: operations["createRoleBinding"];
         delete?: never;
@@ -1112,7 +1112,7 @@ export interface paths {
         head?: never;
         /**
          * Change the role a binding grants
-         * @description Needs `member.manage`, and the caller's role must be at least both the old and the new role. Members whose effective role changes are signed out everywhere.
+         * @description Needs `member.manage`, and the caller's role must be at least both the old and the new role. Changing the binding to `admin` needs a current factor of the caller and a browser session (`SESSION_REQUIRED` for an API token). Members whose effective role changes are signed out everywhere.
          */
         patch: operations["updateRoleBinding"];
         trace?: never;
@@ -1132,7 +1132,7 @@ export interface paths {
         put?: never;
         /**
          * Invite someone by email
-         * @description Needs `member.manage`. The role is capped by the caller's own role and is never `owner`. The answer carries the invitation link once (`${PUBLIC_URL}/invite#<token>`); the server keeps only the token's SHA-256. The link works once and expires after 7 days. When SMTP is set up the link is emailed too, and `EmailStatus` says whether that worked: the invitation exists either way. An open invitation for the same address is `INVITATION_PENDING`, and an existing member is `ALREADY_MEMBER`. A member may create or resend `DHOW_RATE_LIMIT_INVITES_USER` invitations an hour and an organization may receive `DHOW_RATE_LIMIT_INVITES_ORG`; above either the answer is 429 `RATE_LIMITED` with `Retry-After`.
+         * @description Needs `member.manage`. The role is capped by the caller's own role and is never `owner`. Inviting as `admin` needs a current factor of the caller and a browser session (`SESSION_REQUIRED` for an API token). The answer carries the invitation link once (`${PUBLIC_URL}/invite#<token>`); the server keeps only the token's SHA-256. The link works once and expires after 7 days. When SMTP is set up the link is emailed too, and `EmailStatus` says whether that worked: the invitation exists either way. An open invitation for the same address is `INVITATION_PENDING`, and an existing member is `ALREADY_MEMBER`. A member may create or resend `DHOW_RATE_LIMIT_INVITES_USER` invitations an hour and an organization may receive `DHOW_RATE_LIMIT_INVITES_ORG`; above either the answer is 429 `RATE_LIMITED` with `Retry-After`.
          */
         post: operations["createInvitation"];
         delete?: never;
@@ -4624,6 +4624,7 @@ export interface components {
             Name: string;
             Description?: string;
             Role?: components["schemas"]["BindableRole"];
+            CurrentFactor?: components["schemas"]["CurrentFactor"];
         };
         UpdateTeamRequest: {
             Name: string;
@@ -4636,9 +4637,11 @@ export interface components {
         CreateRoleBindingRequest: {
             Scope: components["schemas"]["BindingScope"];
             Role: components["schemas"]["BindableRole"];
+            CurrentFactor?: components["schemas"]["CurrentFactor"];
         };
         UpdateRoleBindingRequest: {
             Role: components["schemas"]["BindableRole"];
+            CurrentFactor?: components["schemas"]["CurrentFactor"];
         };
         /**
          * @description `disabled` when SMTP is not set up, `sent` when the mail server accepted the email, `failed` when it did not. The link works in every case.
@@ -4688,6 +4691,7 @@ export interface components {
         CreateInvitationRequest: {
             Email: string;
             Role: components["schemas"]["BindableRole"];
+            CurrentFactor?: components["schemas"]["CurrentFactor"];
         };
         InvitationIssued: {
             Invitation: components["schemas"]["Invitation"];

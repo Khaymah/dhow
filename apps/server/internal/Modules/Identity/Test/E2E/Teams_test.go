@@ -20,9 +20,10 @@ type teamView struct {
 
 func createTeam(t *testing.T, c *apptest.Client, org uuid.UUID, name, role string) string {
 	t.Helper()
-	body := map[string]string{"Name": name}
+	body := map[string]any{"Name": name}
 	if role != "" {
 		body["Role"] = role
+		body["CurrentFactor"] = apptest.PasswordFactor(apptest.DefaultSetup().Password)
 	}
 	res := c.Do(apptest.Request{Method: http.MethodPost, Path: apptest.OrgPath(org, "/teams"), Body: body})
 	require.Equal(t, http.StatusCreated, res.Status, string(res.Raw))
@@ -86,7 +87,7 @@ func TestTeamBindingRaisesTheEffectiveRole(t *testing.T) {
 
 	bind := owner.Do(apptest.Request{
 		Method: http.MethodPost, Path: apptest.OrgPath(org, "/teams/"+team+"/role-bindings"),
-		Body: map[string]string{"Scope": "org", "Role": "admin"},
+		Body: map[string]any{"Scope": "org", "Role": "admin", "CurrentFactor": apptest.PasswordFactor(d.Password)},
 	})
 	require.Equal(t, http.StatusCreated, bind.Status, string(bind.Raw))
 	var change struct {

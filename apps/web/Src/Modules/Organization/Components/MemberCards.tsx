@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { ApiError } from '@/Core/Api/ApiError';
-import { canGrant, canManage, ROLES, type TRole } from '@/Core/Auth/AuthTypes';
+import { canGrant, canManage, grantsAdmin, ROLES, type TRole } from '@/Core/Auth/AuthTypes';
 import type { TCurrentFactor } from '@/Core/Auth/Factor';
 import type { TMember } from '@/Core/Auth/useMembers';
 import { useFactorMethods } from '@/Core/Auth/useMfaStatus';
@@ -56,7 +56,7 @@ const RoleForm = ({ organizationId, actor, member }: IMemberCardProps) => {
   const factor = useFactorAction(methods ?? ['password'], async (proof: () => Promise<TCurrentFactor>) =>
     changeRole(organizationId, member.UserId, Role, await proof()),
   );
-  const owner = Role === 'owner' || member.Role === 'owner';
+  const owner = Role === 'owner' || member.Role === 'owner' || grantsAdmin(Role);
   const options = ROLES.filter((role) => canGrant(actor, role)).map((role) => ({ value: role, label: t(`role.${role}`) }));
 
   return (

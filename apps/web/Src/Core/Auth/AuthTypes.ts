@@ -69,6 +69,8 @@ export const rankOf = (role: TRole | undefined): number => (role === undefined ?
 
 export const canGrant = (actor: TRole | undefined, role: TRole): boolean => rankOf(actor) >= rankOf(role);
 
+export const grantsAdmin = (role: TRole | undefined): boolean => rankOf(role) >= rankOf('admin');
+
 export const canManage = (actor: TRole | undefined, target: TRole): boolean =>
   target === 'owner' ? actor === 'owner' : canManageMembers(actor) && canGrant(actor, target);
 

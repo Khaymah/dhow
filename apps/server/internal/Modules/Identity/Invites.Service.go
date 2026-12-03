@@ -117,7 +117,7 @@ func (s *Service) listAcceptedInvitations(ctx context.Context, org uuid.UUID) ([
 	return out, nil
 }
 
-func (s *Service) CreateInvitation(ctx context.Context, org uuid.UUID, email, role string) (models.InvitationIssued, error) {
+func (s *Service) CreateInvitation(ctx context.Context, org uuid.UUID, email, role string, factor *auth.Factor) (models.InvitationIssued, error) {
 	p, actor, err := actorIn(ctx, org)
 	if err != nil {
 		return models.InvitationIssued{}, err
@@ -136,6 +136,11 @@ func (s *Service) CreateInvitation(ctx context.Context, org uuid.UUID, email, ro
 	}
 	if !policy.CanGrant(actor, r) {
 		return models.InvitationIssued{}, apperrors.RoleNotAllowed()
+	}
+	if grantsAdmin(r) {
+		if err := s.confirmGrant(ctx, p, factor); err != nil {
+			return models.InvitationIssued{}, err
+		}
 	}
 	if err := s.takeInviteLimits(ctx, org, p.UserID); err != nil {
 		return models.InvitationIssued{}, err

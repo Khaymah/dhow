@@ -209,8 +209,8 @@ func passwordFactor(password string) map[string]string {
 func (a *API) AddMember(ctx context.Context, owner *Session, org, email, role, password string) error {
 	var inv struct{ Link string }
 	path := "/api/v1/organizations/" + org + "/invitations"
-	if _, err := a.Do(ctx, http.MethodPost, path, "/organizations/{id}/invitations", map[string]string{
-		"Email": email, "Role": role,
+	if _, err := a.Do(ctx, http.MethodPost, path, "/organizations/{id}/invitations", map[string]any{
+		"Email": email, "Role": role, "CurrentFactor": passwordFactor(password),
 	}, owner, &inv); err != nil {
 		return err
 	}

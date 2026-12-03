@@ -142,7 +142,7 @@ func loadTeam(ctx context.Context, q *sqlc.Queries, org, team uuid.UUID) (models
 	return out, nil
 }
 
-func (s *Service) CreateTeam(ctx context.Context, org uuid.UUID, in models.TeamInput) (models.TeamDetail, error) {
+func (s *Service) CreateTeam(ctx context.Context, org uuid.UUID, in models.TeamInput, factor *auth.Factor) (models.TeamDetail, error) {
 	p, actor, err := actorIn(ctx, org)
 	if err != nil {
 		return models.TeamDetail{}, err
@@ -152,6 +152,11 @@ func (s *Service) CreateTeam(ctx context.Context, org uuid.UUID, in models.TeamI
 	}
 	if in.Role != "" && !policy.CanGrant(actor, policy.Role(in.Role)) {
 		return models.TeamDetail{}, apperrors.RoleNotAllowed()
+	}
+	if grantsAdmin(policy.Role(in.Role)) {
+		if err := s.confirmGrant(ctx, p, factor); err != nil {
+			return models.TeamDetail{}, err
+		}
 	}
 	now := s.now()
 	var team models.TeamDetail

@@ -78,7 +78,7 @@ func TestNobodyGrantsARoleAboveTheirOwn(t *testing.T) {
 	assert.Equal(t, "viewer", roleOf(t, env, org.String(), viewerID.String()))
 	assert.Equal(t, "admin", roleOf(t, env, org.String(), adminID.String()))
 
-	ok := admin.ChangeRole(org, viewerID.String(), "admin", nil)
+	ok := admin.ChangeRole(org, viewerID.String(), "admin", apptest.PasswordFactor("a long password for admin@example.com"))
 	assert.Equal(t, http.StatusOK, ok.Status, "an admin may grant admin, which is their own role: %s", ok.Raw)
 	promoted := owner.ChangeRole(org, viewerID.String(), "owner", apptest.PasswordFactor(d.Password))
 	assert.Equal(t, http.StatusOK, promoted.Status, string(promoted.Raw))

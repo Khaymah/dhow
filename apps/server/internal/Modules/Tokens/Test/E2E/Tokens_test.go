@@ -141,7 +141,7 @@ func TestATokenNeverExceedsItsCreator(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, demoted.Status, "the token follows its creator's role down: %s", demoted.Raw)
 	assert.Equal(t, http.StatusOK, w.get(token.Value, w.members()).Status, "what the new role still allows keeps working")
 
-	require.Equal(t, http.StatusOK, w.owner.ChangeRole(w.org, adminID.String(), "admin", nil).Status)
+	require.Equal(t, http.StatusOK, w.owner.ChangeRole(w.org, adminID.String(), "admin", apptest.PasswordFactor(apptest.DefaultSetup().Password)).Status)
 	assert.Equal(t, http.StatusOK, change().Status, "and back up, never past its own scopes")
 	assert.Equal(t, http.StatusForbidden, w.env.Bearer(token.Value, apptest.Request{
 		Method: http.MethodPatch, Path: apptest.OrgPath(w.org, ""), Body: map[string]string{"Name": "x"},

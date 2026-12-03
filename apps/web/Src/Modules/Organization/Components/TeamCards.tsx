@@ -1,14 +1,19 @@
 import { useState } from 'react';
 
-import { canManageMembers, grantableRoles, type TRole } from '@/Core/Auth/AuthTypes';
+import { canManageMembers, grantableRoles, grantsAdmin, type TRole } from '@/Core/Auth/AuthTypes';
+import type { TCurrentFactor } from '@/Core/Auth/Factor';
 import { useMembers } from '@/Core/Auth/useMembers';
+import { useFactorMethods } from '@/Core/Auth/useMfaStatus';
+import { useFactorAction } from '@/Core/Hooks/useFactorAction';
 import { Avatar } from '@/Core/Ui/Avatar';
 import { Badge } from '@/Core/Ui/Badge';
 import { Button } from '@/Core/Ui/Button';
 import { Card } from '@/Core/Ui/Card';
 import { EmptyState } from '@/Core/Ui/EmptyState';
+import { FactorFields } from '@/Core/Ui/FactorFields';
 import { Field } from '@/Core/Ui/Field';
 import { IconButton } from '@/Core/Ui/IconButton';
+import { InlineAlert } from '@/Core/Ui/InlineAlert';
 import { Row, Rows } from '@/Core/Ui/Row';
 import { Select } from '@/Core/Ui/Select';
 import { useT } from '@/I18n/useT';
@@ -36,11 +41,16 @@ const TeamRoleForm = ({ organizationId, actor, team }: ITeamCardProps) => {
   const binding = orgRoleOf(team);
   const current: TTeamRoleChoice = binding?.Role ?? NO_ROLE;
   const [Role, setRole] = useState<TTeamRoleChoice>(current);
-  const change = useTeamChange(organizationId, team.Id, ({ role }: { role: TTeamRoleChoice }) => {
+  const methods = useFactorMethods();
+  const change = useTeamChange(organizationId, team.Id, ({ role, factor }: { role: TTeamRoleChoice; factor?: TCurrentFactor }) => {
     if (role === NO_ROLE) return unbindTeamRole(organizationId, team.Id, binding?.Id ?? '');
-    if (binding) return changeTeamRole(organizationId, team.Id, binding.Id, role);
-    return bindTeamRole(organizationId, team.Id, role);
+    if (binding) return changeTeamRole(organizationId, team.Id, binding.Id, role, factor);
+    return bindTeamRole(organizationId, team.Id, role, factor);
   });
+  const action = useFactorAction(methods ?? ['password'], async (proof: () => Promise<TCurrentFactor>) =>
+    change.mutateAsync({ role: Role, factor: await proof(), done: t('team.role.saved') }),
+  );
+  const needsFactor = Role !== NO_ROLE && grantsAdmin(Role);
   const choices: TTeamRoleChoice[] = [NO_ROLE, ...grantableRoles(actor)];
   const label = (choice: TTeamRoleChoice) => (choice === NO_ROLE ? t('team.role.none') : t(`role.${choice}`));
 
@@ -50,7 +60,7 @@ const TeamRoleForm = ({ organizationId, actor, team }: ITeamCardProps) => {
         <Select
           value={Role}
           options={choices.map((choice) => ({ value: choice, label: label(choice) }))}
-          disabled={change.isPending}
+          disabled={change.isPending || action.Busy}
           onChange={(event) => {
             const next = choices.find((choice) => choice === event.target.value);
             if (next !== undefined) setRole(next);
@@ -59,12 +69,20 @@ const TeamRoleForm = ({ organizationId, actor, team }: ITeamCardProps) => {
       </Field>
       <p className="m-0 text-body-sm text-secondary">{Role === NO_ROLE ? t('team.role.noneAbout') : t(`role.${Role}.about`)}</p>
       <p className="m-0 text-body-sm text-tertiary">{t('team.new.subtitle')}</p>
+      {needsFactor ? (
+        <div className="grid gap-3 border-t border-line pt-4">
+          <p className="m-0 text-body-sm text-secondary">{t('team.factor.about')}</p>
+          {action.Notice ? <InlineAlert accent="failed" title={action.Notice} /> : null}
+          <FactorFields methods={methods ?? ['password']} draft={action.Draft} onChange={action.SetDraft} disabled={action.Busy} />
+        </div>
+      ) : null}
       <Button
         size="sm"
         className="justify-self-start"
-        disabled={change.isPending || Role === current}
+        disabled={change.isPending || action.Busy || Role === current}
         onClick={() => {
-          change.mutate({ role: Role, done: t('team.role.saved') });
+          if (needsFactor) void action.Run();
+          else change.mutate({ role: Role, done: t('team.role.saved') });
         }}
       >
         {t('team.role.save')}

@@ -55,6 +55,23 @@ describe('inviting a member', () => {
     expect(await bodyOf(calls, 'POST', '/invitations')).toEqual({ Email: 'new@future.dev', Role: 'viewer' });
   });
 
+  it('asks for the current factor only when the invited role is admin', async () => {
+    const { user, dialog, calls } = await open('/org/members?slide=organization-invite', Ar['invite.title'], { role: 'admin' });
+    const roles = within(dialog).getByRole('radiogroup', { name: Ar['invite.role'] });
+    await user.type(within(dialog).getByLabelText(Ar['invite.email']), 'new@future.dev');
+    await user.click(within(roles).getByRole('radio', { name: new RegExp(Ar['role.viewer']) }));
+    expect(within(dialog).queryByLabelText(Ar['factor.method.password'])).not.toBeInTheDocument();
+    await user.click(within(roles).getByRole('radio', { name: new RegExp(Ar['role.admin']) }));
+    await user.type(await within(dialog).findByLabelText(Ar['factor.method.password']), 'correct horse battery staple');
+    await user.click(within(dialog).getByRole('button', { name: Ar['invite.create'] }));
+    expect(await within(dialog).findByText(INVITE_LINK)).toBeInTheDocument();
+    expect(await bodyOf(calls, 'POST', '/invitations')).toEqual({
+      Email: 'new@future.dev',
+      Role: 'admin',
+      CurrentFactor: { Method: 'password', Password: 'correct horse battery staple' },
+    });
+  });
+
   it('refuses a malformed email without calling the server', async () => {
     const { user, dialog, calls } = await open('/org/members?slide=organization-invite', Ar['invite.title']);
     await user.type(within(dialog).getByLabelText(Ar['invite.email']), 'not-an-email');
@@ -149,11 +166,26 @@ describe('teams', () => {
     const role = await within(dialog).findByRole('combobox', { name: Ar['team.role.pick'] });
     expect(within(dialog).getByRole('list', { name: Ar['team.members.title'] })).toHaveTextContent('Hana Samir');
     await user.selectOptions(role, 'admin');
+    await user.type(await within(dialog).findByLabelText(Ar['factor.method.password']), 'correct horse battery staple');
     await user.click(within(dialog).getByRole('button', { name: Ar['team.role.save'] }));
     await waitFor(() => {
       expect(useToastStore.getState().Toasts.some((toast) => toast.Detail === arText('team.revoked', { count: 1 }))).toBe(true);
     });
-    expect(await bodyOf(calls, 'PATCH', '/role-bindings/0198a000-0000-7000-8000-0000000000d2')).toEqual({ Role: 'admin' });
+    expect(await bodyOf(calls, 'PATCH', '/role-bindings/0198a000-0000-7000-8000-0000000000d2')).toEqual({
+      Role: 'admin',
+      CurrentFactor: { Method: 'password', Password: 'correct horse battery staple' },
+    });
+  });
+
+  it('asks for the factor only when the team role is admin or higher', async () => {
+    const { user, dialog, calls } = await open(`/org/teams/${TEAM_ID}`, Ar['shell.nav.teams']);
+    const role = await within(dialog).findByRole('combobox', { name: Ar['team.role.pick'] });
+    await user.selectOptions(role, 'maintainer');
+    expect(within(dialog).queryByLabelText(Ar['factor.method.password'])).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: Ar['team.role.save'] }));
+    await waitFor(async () => {
+      expect(await bodyOf(calls, 'PATCH', '/role-bindings/0198a000-0000-7000-8000-0000000000d2')).toEqual({ Role: 'maintainer' });
+    });
   });
 
   it('adds a member picked from the organization', async () => {

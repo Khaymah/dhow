@@ -1377,8 +1377,9 @@ paths:
       summary: Change a member's role
       description: >-
         Needs `member.manage`. Nobody grants a role above their own (`ROLE_NOT_ALLOWED`), only owners change an
-        owner, and the caller cannot change their own role. Granting or taking away the owner role also needs a
-        current factor of the caller. Every session of the member is revoked, so the new role applies at once.
+        owner, and the caller cannot change their own role. Granting the `admin` role or a higher one, or taking
+        away the owner role, also needs a current factor of the caller, and granting `admin` or higher is refused
+        for an API token with `SESSION_REQUIRED`. Every session of the member is revoked, so the new role applies at once.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -1483,7 +1484,9 @@ paths:
       summary: Create a team
       description: >-
         Needs `member.manage`. An optional `Role` binds the team to the organization at that role in the same request,
-        capped by the caller's own role. Team names are unique in the organization, ignoring case.
+        capped by the caller's own role. A `Role` of `admin` needs a current factor of the caller and a browser session
+        (`SESSION_REQUIRED` for an API token), like a role binding does. Team names are unique in the organization,
+        ignoring case.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -1639,7 +1642,8 @@ paths:
       description: >-
         Needs `member.manage`. The role is capped by the caller's own role and is never `owner`. A team has at most one
         binding per scope target. Only the `org` scope exists today; project and environment scopes arrive with
-        projects. Members whose effective role rises are signed out everywhere.
+        projects. Binding `admin` needs a current factor of the caller and a browser session (`SESSION_REQUIRED` for
+        an API token). Members whose effective role rises are signed out everywhere.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -1668,8 +1672,9 @@ paths:
       tags: [teams]
       summary: Change the role a binding grants
       description: >-
-        Needs `member.manage`, and the caller's role must be at least both the old and the new role. Members whose
-        effective role changes are signed out everywhere.
+        Needs `member.manage`, and the caller's role must be at least both the old and the new role. Changing the
+        binding to `admin` needs a current factor of the caller and a browser session (`SESSION_REQUIRED` for an API
+        token). Members whose effective role changes are signed out everywhere.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -1751,7 +1756,8 @@ paths:
       tags: [invitations]
       summary: Invite someone by email
       description: >-
-        Needs `member.manage`. The role is capped by the caller's own role and is never `owner`. The answer carries the
+        Needs `member.manage`. The role is capped by the caller's own role and is never `owner`. Inviting as `admin`
+        needs a current factor of the caller and a browser session (`SESSION_REQUIRED` for an API token). The answer carries the
         invitation link once (`${PUBLIC_URL}/invite#<token>`); the server keeps only the token's SHA-256. The link
         works once and expires after 7 days. When SMTP is set up the link is emailed too, and `EmailStatus` says
         whether that worked: the invitation exists either way. An open invitation for the same address is
@@ -8045,6 +8051,8 @@ components:
           maxLength: 500
         Role:
           $ref: "#/components/schemas/BindableRole"
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
     UpdateTeamRequest:
       type: object
       additionalProperties: false
@@ -8074,6 +8082,8 @@ components:
           $ref: "#/components/schemas/BindingScope"
         Role:
           $ref: "#/components/schemas/BindableRole"
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
     UpdateRoleBindingRequest:
       type: object
       additionalProperties: false
@@ -8081,6 +8091,8 @@ components:
       properties:
         Role:
           $ref: "#/components/schemas/BindableRole"
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
     EmailStatus:
       type: string
       enum: [disabled, sent, failed]
@@ -8160,6 +8172,8 @@ components:
           maxLength: 254
         Role:
           $ref: "#/components/schemas/BindableRole"
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
     InvitationIssued:
       type: object
       additionalProperties: false
