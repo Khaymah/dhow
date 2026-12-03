@@ -75,7 +75,7 @@ func writeRecording(path string) error {
 	return os.WriteFile(path, raw, 0o600)
 }
 
-func (r *Runners) Register(ctx context.Context, api *API, owner *Session, org string, count int) error {
+func (r *Runners) Register(ctx context.Context, api *API, owner *Session, org, password string, count int) error {
 	if !r.Enabled() {
 		return nil
 	}
@@ -92,7 +92,7 @@ func (r *Runners) Register(ctx context.Context, api *API, owner *Session, org st
 		if err := os.Mkdir(r.stateDir(i), 0o700); err != nil {
 			return err
 		}
-		token, err := api.RegistrationToken(ctx, owner, org)
+		token, err := api.RegistrationToken(ctx, owner, org, password)
 		if err != nil {
 			return err
 		}

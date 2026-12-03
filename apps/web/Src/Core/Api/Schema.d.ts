@@ -1461,7 +1461,7 @@ export interface paths {
         put?: never;
         /**
          * Create a runner registration token
-         * @description Needs `runner.manage`. The token is returned once, in this response only, together with the command that registers a runner. It is valid for one use and one hour by default, for at most 50 uses and 24 hours.
+         * @description Needs `runner.manage`, a browser session and a current factor of the caller. An API token is refused with `SESSION_REQUIRED`, and a missing or wrong factor is `INVALID_CURRENT_FACTOR`. The token is returned once, in this response only, together with the command that registers a runner. It is valid for one use and one hour by default, for at most 50 uses and 24 hours.
          */
         post: operations["createRunnerRegistrationToken"];
         delete?: never;
@@ -4514,6 +4514,7 @@ export interface components {
             Data?: components["schemas"]["RunnerRegistrationToken"][];
         };
         CreateRunnerRegistrationTokenRequest: {
+            CurrentFactor: components["schemas"]["CurrentFactor"];
             Description?: string;
             Labels?: string[];
             /** @default 1 */

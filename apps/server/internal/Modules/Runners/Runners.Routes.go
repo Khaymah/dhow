@@ -30,7 +30,7 @@ func Policies() []policy.Rule {
 		policy.Organization(http.MethodPatch, "/organizations/{id}/runners/{runnerId}", policy.RunnerManage, "id").AllowTokens(),
 		policy.Organization(http.MethodPost, "/organizations/{id}/runners/{runnerId}/revoke", policy.RunnerManage, "id").AllowTokens(),
 		policy.Organization(http.MethodGet, "/organizations/{id}/runner-registration-tokens", policy.RunnerManage, "id").AllowTokens(),
-		policy.Organization(http.MethodPost, "/organizations/{id}/runner-registration-tokens", policy.RunnerManage, "id").AllowTokens(),
+		policy.Organization(http.MethodPost, "/organizations/{id}/runner-registration-tokens", policy.RunnerManage, "id"),
 		policy.Organization(http.MethodPost, "/organizations/{id}/runner-registration-tokens/{tokenId}/revoke", policy.RunnerManage, "id").AllowTokens(),
 	}
 }

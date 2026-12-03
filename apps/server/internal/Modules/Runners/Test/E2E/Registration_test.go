@@ -67,7 +67,7 @@ func TestTheRunnerCannotChooseItsLabels(t *testing.T) {
 	assert.Equal(t, []string{"pool=a", "dhow.os=linux", "dhow.arch=arm64", "dhow.isolation=container", "dhow.isolation=gvisor"}, res.Msg.GetLabels())
 
 	for _, labels := range [][]string{{"dhow.os=windows"}, {"Env=Prod"}, {"a b"}, {""}, {"x="}} {
-		r := w.owner.Do(apptest.Request{Method: http.MethodPost, Path: w.path("/runner-registration-tokens"), Body: map[string]any{"Labels": labels}})
+		r := w.owner.Do(apptest.Request{Method: http.MethodPost, Path: w.path("/runner-registration-tokens"), Body: map[string]any{"Labels": labels, "CurrentFactor": w.factor()}})
 		assert.Equal(t, http.StatusUnprocessableEntity, r.Status, "%v: %s", labels, r.Raw)
 	}
 	r := w.owner.Do(apptest.Request{Method: http.MethodPatch, Path: w.path("/runners/" + res.Msg.GetRunnerId()), Body: map[string]any{"Labels": []string{"dhow.isolation=gvisor"}}})

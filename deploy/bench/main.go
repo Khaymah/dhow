@@ -133,7 +133,7 @@ func prepare(ctx context.Context, w *World, members, admins, runners int) error 
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("members: %w", err)
 	}
-	return w.Runners.Register(ctx, w.API, &w.Owner, w.Org, runners)
+	return w.Runners.Register(ctx, w.API, &w.Owner, w.Org, password, runners)
 }
 
 func runConfig(ctx context.Context, o options, limits Limits, log *slog.Logger) ConfigResult {

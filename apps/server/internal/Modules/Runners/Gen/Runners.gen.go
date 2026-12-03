@@ -17,6 +17,30 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for FactorMethod.
+const (
+	Passkey      FactorMethod = "passkey"
+	Password     FactorMethod = "password"
+	RecoveryCode FactorMethod = "recovery_code"
+	Totp         FactorMethod = "totp"
+)
+
+// Valid indicates whether the value is a known member of the FactorMethod enum.
+func (e FactorMethod) Valid() bool {
+	switch e {
+	case Passkey:
+		return true
+	case Password:
+		return true
+	case RecoveryCode:
+		return true
+	case Totp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunnerDisabledReason.
 const (
 	CloneSuspected RunnerDisabledReason = "clone_suspected"
@@ -124,10 +148,12 @@ func (e RunnerStatus) Valid() bool {
 
 // CreateRunnerRegistrationTokenRequest defines model for CreateRunnerRegistrationTokenRequest.
 type CreateRunnerRegistrationTokenRequest struct {
-	Description      *string   `json:"Description,omitempty"`
-	ExpiresInSeconds *int      `json:"ExpiresInSeconds,omitempty"`
-	Labels           *[]string `json:"Labels,omitempty"`
-	MaxUses          *int      `json:"MaxUses,omitempty"`
+	// CurrentFactor Proof of a factor the user already has. `password` is accepted only while the account has no second factor; afterwards one of `totp`, `recovery_code` or `passkey` is required. A wrong factor answers `INVALID_CURRENT_FACTOR` and is throttled like a sign-in attempt.
+	CurrentFactor    CurrentFactor `json:"CurrentFactor"`
+	Description      *string       `json:"Description,omitempty"`
+	ExpiresInSeconds *int          `json:"ExpiresInSeconds,omitempty"`
+	Labels           *[]string     `json:"Labels,omitempty"`
+	MaxUses          *int          `json:"MaxUses,omitempty"`
 }
 
 // CreatedRunnerRegistrationToken defines model for CreatedRunnerRegistrationToken.
@@ -151,6 +177,18 @@ type CreatedRunnerRegistrationTokenResponse struct {
 	Message *string   `json:"Message,omitempty"`
 	Meta    *PageMeta `json:"Meta,omitempty"`
 	Success bool      `json:"Success"`
+}
+
+// CurrentFactor Proof of a factor the user already has. `password` is accepted only while the account has no second factor; afterwards one of `totp`, `recovery_code` or `passkey` is required. A wrong factor answers `INVALID_CURRENT_FACTOR` and is throttled like a sign-in attempt.
+type CurrentFactor struct {
+	// ChallengeId From `POST /me/mfa/passkey-options`, for method `passkey`.
+	ChallengeId *openapi_types.UUID `json:"ChallengeId,omitempty"`
+	Code        *string             `json:"Code,omitempty"`
+
+	// Credential A W3C WebAuthn JSON structure (`PublicKeyCredentialCreationOptionsJSON`, `PublicKeyCredentialRequestOptionsJSON` or the `toJSON()` form of a `PublicKeyCredential`). It keeps the camelCase names of the WebAuthn specification, the only place where the API does not use PascalCase.
+	Credential *WebAuthnJson `json:"Credential,omitempty"`
+	Method     FactorMethod  `json:"Method"`
+	Password   *string       `json:"Password,omitempty"`
 }
 
 // Envelope defines model for Envelope.
@@ -206,6 +244,9 @@ type ErrorResponse struct {
 	Meta    *PageMeta `json:"Meta,omitempty"`
 	Success bool      `json:"Success"`
 }
+
+// FactorMethod defines model for FactorMethod.
+type FactorMethod string
 
 // PageMeta defines model for PageMeta.
 type PageMeta struct {
@@ -330,6 +371,9 @@ type UpdateRunnerRequest struct {
 	Labels   *[]string `json:"Labels,omitempty"`
 	Name     *string   `json:"Name,omitempty"`
 }
+
+// WebAuthnJson A W3C WebAuthn JSON structure (`PublicKeyCredentialCreationOptionsJSON`, `PublicKeyCredentialRequestOptionsJSON` or the `toJSON()` form of a `PublicKeyCredential`). It keeps the camelCase names of the WebAuthn specification, the only place where the API does not use PascalCase.
+type WebAuthnJson = json.RawMessage
 
 // Id defines model for Id.
 type Id = openapi_types.UUID

@@ -158,7 +158,10 @@ func (a *api) registrationTokenE() (string, error) {
 		Token string `json:"Token"`
 	}
 	_, err := a.call(http.MethodPost, "/organizations/"+a.org+"/runner-registration-tokens",
-		map[string]any{"Description": "chaos", "Labels": []string{"pool=chaos"}}, &res)
+		map[string]any{
+			"Description": "chaos", "Labels": []string{"pool=chaos"},
+			"CurrentFactor": map[string]string{"Method": "password", "Password": ownerPassword},
+		}, &res)
 	return res.Token, err
 }
 

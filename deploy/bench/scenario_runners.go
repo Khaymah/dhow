@@ -140,7 +140,7 @@ func (w *loadWorld) registerRunners(ctx context.Context, clients runnerClients, 
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			token, err := w.API.RegistrationToken(ctx, &w.Owner, w.Org)
+			token, err := w.API.RegistrationToken(ctx, &w.Owner, w.Org, w.Password)
 			if err != nil {
 				errs[i] = err
 				return

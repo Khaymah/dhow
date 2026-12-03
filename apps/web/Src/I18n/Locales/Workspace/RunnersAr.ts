@@ -70,6 +70,7 @@ export const RunnersAr = {
   'runners.new.expiry.1': 'ساعة واحدة',
   'runners.new.expiry.6': '6 ساعات',
   'runners.new.expiry.24': '24 ساعة',
+  'runners.new.factor.about': 'رمز التسجيل يسمح لجهاز بأن يستلم أسرار التشغيلات المطابقة. اكتب خطوتك الثانية لإنشائه.',
   'runners.new.submit': 'أنشئ رمز التسجيل',
   'runners.new.submitting': 'جارٍ الإنشاء…',
   'runners.new.error.labels': 'وسم غير صالح. استخدم حروفًا إنجليزية صغيرة وأرقامًا، بحد 32 وسمًا، ولا تبدأ بـ {prefix}',

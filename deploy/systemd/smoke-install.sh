@@ -96,7 +96,8 @@ cookie=$(sed -n 's/^[Ss]et-[Cc]ookie: \(__Host-dhow_session=[^;]*\);.*/\1/p' "$w
 session=(--header "Cookie: $cookie" --header "X-CSRF-Token: $(json_field "$work/login.body" CsrfToken)")
 api "$work/me" GET /api/v1/me '' "${session[@]}" >/dev/null
 org_id=$(json_field "$work/me.body" OrganizationId)
-status=$(api "$work/rrt" POST "/api/v1/organizations/$org_id/runner-registration-tokens" '{"Labels":["pool=smoke"]}' "${session[@]}")
+status=$(api "$work/rrt" POST "/api/v1/organizations/$org_id/runner-registration-tokens" \
+  "$(printf '{"Labels":["pool=smoke"],"CurrentFactor":{"Method":"password","Password":"%s"}}' "$password")" "${session[@]}")
 expect "a registration token is created" test "$status" = 201
 token=$(json_field "$work/rrt.body" Token)
 printf '%s\n' "$token" >"$work/token"

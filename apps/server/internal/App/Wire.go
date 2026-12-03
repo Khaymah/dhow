@@ -444,8 +444,8 @@ func accessFor(
 	in Infra, keys *runnerauth.Keys, bus *eventbus.Bus, apiTokens *auth.APITokens, factors auth.FactorConfirmer,
 ) (*runners.Service, *tokens.Service, *runnerauth.Gate) {
 	runnersService := runners.NewService(runners.Options{
-		DB: in.Pool, Keys: keys, Bus: bus, Origin: auth.OriginOf(in.Config.PublicURL), PublicURL: in.Config.PublicURL.String(),
-		Dev: in.Config.Dev, Log: in.Log, Now: in.Now,
+		DB: in.Pool, Keys: keys, Bus: bus, Factors: factors, Origin: auth.OriginOf(in.Config.PublicURL),
+		PublicURL: in.Config.PublicURL.String(), Dev: in.Config.Dev, Log: in.Log, Now: in.Now,
 	})
 	tokensService := tokens.NewService(tokens.Options{
 		DB: in.Pool, Tokens: apiTokens, Factors: factors, Bus: bus, Log: in.Log, Now: in.Now,

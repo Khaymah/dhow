@@ -133,8 +133,16 @@ const created = {
   RegisterCommand: COMMAND,
 };
 
+const mfaOff = { Enabled: false, TotpEnabled: false, RecoveryCodesRemaining: 0, PasskeyCount: 0 };
+const PASSWORD = 'correct horse battery staple';
+
 const newToken = (role: string, create: () => Response) => {
-  const { calls } = stubFetch((request) => (path(request).endsWith('/me') ? envelope(meBody(role)) : create()));
+  const { calls } = stubFetch((request) => {
+    const p = path(request);
+    if (p.endsWith('/me')) return envelope(meBody(role));
+    if (p.endsWith('/me/mfa')) return envelope({ Success: true, Data: mfaOff });
+    return create();
+  });
   const onDone = vi.fn();
   return { ...renderWithProviders(<RunnerNewBody onDone={onDone} />), calls, onDone };
 };
@@ -148,12 +156,16 @@ describe('adding a runner', () => {
     await user.clear(uses);
     await user.type(uses, '3');
     await user.click(screen.getByRole('radio', { name: Ar['runners.new.expiry.6'] }));
+    await user.type(screen.getByLabelText(Ar['factor.method.password']), PASSWORD);
     await user.click(screen.getByRole('button', { name: Ar['runners.new.submit'] }));
     expect(await screen.findByLabelText(Ar['runners.created.token'])).toHaveTextContent(SECRET);
     expect(screen.getByLabelText(Ar['runners.command.label'])).toHaveTextContent(COMMAND);
     const sent = calls.find((call) => call.method === 'POST');
     expect(path(sent ?? new Request('http://x'))).toBe(`/api/v1/organizations/${ORG_ID}/runner-registration-tokens`);
-    expect(await sent?.clone().json()).toEqual({ Description: 'Build box', Labels: ['linux-builders', 'region=eu'], MaxUses: 3, ExpiresInSeconds: 21600 });
+    expect(await sent?.clone().json()).toEqual({
+      Description: 'Build box', Labels: ['linux-builders', 'region=eu'], MaxUses: 3, ExpiresInSeconds: 21600,
+      CurrentFactor: { Method: 'password', Password: PASSWORD },
+    });
     expect(JSON.stringify(client.getQueryCache().getAll().map((query) => query.state.data))).not.toContain(SECRET);
     expect(client.getMutationCache().getAll()).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: Ar['runners.created.done'] }));
@@ -175,6 +187,7 @@ describe('adding a runner', () => {
   it('shows the server refusal and keeps the form', async () => {
     const { user } = newToken('owner', () => backendFailure('SECOND_FACTOR_REQUIRED', 'فعّل الخطوة الثانية أولًا.', 403));
     await user.type(await screen.findByLabelText(Ar['runners.new.labels']), 'linux');
+    await user.type(screen.getByLabelText(Ar['factor.method.password']), PASSWORD);
     await user.click(screen.getByRole('button', { name: Ar['runners.new.submit'] }));
     expect(await screen.findByText('فعّل الخطوة الثانية أولًا.')).toBeInTheDocument();
     expect(screen.getByLabelText(Ar['runners.new.labels'])).toHaveValue('linux');

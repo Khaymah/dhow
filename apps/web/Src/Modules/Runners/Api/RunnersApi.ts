@@ -1,5 +1,6 @@
 import { ApiClient, request, requestPage, type IPage } from '@/Core/Api/Client';
 import type { components } from '@/Core/Api/Schema';
+import type { TCurrentFactor } from '@/Core/Auth/Factor';
 
 export type TRunner = components['schemas']['Runner'];
 export type TRunnerStatus = components['schemas']['RunnerStatus'];
@@ -7,7 +8,7 @@ export type TRunnerIsolation = components['schemas']['RunnerIsolation'];
 export type TUpdateRunner = components['schemas']['UpdateRunnerRequest'];
 export type TRegistrationToken = components['schemas']['RunnerRegistrationToken'];
 export type TRegistrationTokenStatus = components['schemas']['RunnerRegistrationTokenStatus'];
-export type TCreateRegistrationToken = components['schemas']['CreateRunnerRegistrationTokenRequest'];
+export type TCreateRegistrationToken = Omit<components['schemas']['CreateRunnerRegistrationTokenRequest'], 'CurrentFactor'>;
 export type TCreatedRegistrationToken = components['schemas']['CreatedRunnerRegistrationToken'];
 
 export const RUNNERS_PAGE_SIZE = 20;
@@ -49,9 +50,15 @@ export const listRegistrationTokens = (organizationId: string, page: number): Pr
 
 export const createRegistrationToken = (
   organizationId: string,
-  body: TCreateRegistrationToken,
+  input: TCreateRegistrationToken,
+  factor: TCurrentFactor,
 ): Promise<TCreatedRegistrationToken> =>
-  request(() => ApiClient.POST('/organizations/{id}/runner-registration-tokens', { params: { path: { id: organizationId } }, body }));
+  request(() =>
+    ApiClient.POST('/organizations/{id}/runner-registration-tokens', {
+      params: { path: { id: organizationId } },
+      body: { ...input, CurrentFactor: factor },
+    }),
+  );
 
 export const revokeRegistrationToken = (organizationId: string, tokenId: string): Promise<TRegistrationToken> =>
   request(() =>

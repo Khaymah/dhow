@@ -2208,12 +2208,13 @@ paths:
       tags: [runners]
       summary: Create a runner registration token
       description: >-
-        Needs `runner.manage`. The token is returned once, in this response only, together with the command that
-        registers a runner. It is valid for one use and one hour by default, for at most 50 uses and 24 hours.
+        Needs `runner.manage`, a browser session and a current factor of the caller. An API token is refused with
+        `SESSION_REQUIRED`, and a missing or wrong factor is `INVALID_CURRENT_FACTOR`. The token is returned
+        once, in this response only, together with the command that registers a runner. It is valid for one use and
+        one hour by default, for at most 50 uses and 24 hours.
       security:
         - SessionCookie: []
           CsrfToken: []
-        - ApiToken: []
       parameters:
         - $ref: "#/components/parameters/Id"
       requestBody:
@@ -7809,7 +7810,10 @@ components:
     CreateRunnerRegistrationTokenRequest:
       type: object
       additionalProperties: false
+      required: [CurrentFactor]
       properties:
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
         Description:
           type: string
           maxLength: 200

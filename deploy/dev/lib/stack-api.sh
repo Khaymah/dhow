@@ -71,7 +71,8 @@ setup_owner() {
 
 register() {
   local service=$1 status token
-  status=$(api "$work/rrt" POST "/api/v1/organizations/$org_id/runner-registration-tokens" '{"Labels":["pool=dev"]}' "${session[@]}")
+  status=$(api "$work/rrt" POST "/api/v1/organizations/$org_id/runner-registration-tokens" \
+    "$(printf '{"Labels":["pool=dev"],"CurrentFactor":{"Method":"password","Password":"%s"}}' "$password")" "${session[@]}")
   [[ $status == 201 ]] || return 1
   token=$(json_field "$work/rrt.body" Token)
   registration_token=$token

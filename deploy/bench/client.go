@@ -202,6 +202,10 @@ func (a *API) SignIn(ctx context.Context, email, password, ip string) (Session, 
 	return Session{}, errors.New("sign-in set no session cookie")
 }
 
+func passwordFactor(password string) map[string]string {
+	return map[string]string{"Method": "password", "Password": password}
+}
+
 func (a *API) AddMember(ctx context.Context, owner *Session, org, email, role, password string) error {
 	var inv struct{ Link string }
 	path := "/api/v1/organizations/" + org + "/invitations"
@@ -220,11 +224,11 @@ func (a *API) AddMember(ctx context.Context, owner *Session, org, email, role, p
 	return err
 }
 
-func (a *API) RegistrationToken(ctx context.Context, owner *Session, org string) (string, error) {
+func (a *API) RegistrationToken(ctx context.Context, owner *Session, org, password string) (string, error) {
 	var out struct{ Token string }
 	path := "/api/v1/organizations/" + org + "/runner-registration-tokens"
 	_, err := a.Do(ctx, http.MethodPost, path, "/organizations/{id}/runner-registration-tokens", map[string]any{
-		"Labels": []string{"pool=bench"},
+		"Labels": []string{"pool=bench"}, "CurrentFactor": passwordFactor(password),
 	}, owner, &out)
 	return out.Token, err
 }
