@@ -282,7 +282,7 @@ FUZZ_TARGETS := \
 
 FUZZ_TARGETS += \
 	internal/gitproof:FuzzParseLog internal/gitproof:FuzzProve \
-	internal/installer:FuzzParseEnv internal/installer:FuzzParseOSRelease internal/installer:FuzzParseMemTotal internal/installer:FuzzDecodeAnswers \
+	internal/installer:FuzzParseEnv internal/installer:FuzzRenderEnvRoundTrip internal/installer:FuzzParseOSRelease internal/installer:FuzzParseMemTotal internal/installer:FuzzDecodeAnswers \
 	internal/netguard:FuzzParseCIDRs internal/netguard:FuzzPolicyDenial internal/hostname:FuzzCheck \
 	internal/ingestpush:FuzzEndpoint internal/ingestpush:FuzzProvenanceJSON internal/ingestpush:FuzzValidToken \
 	internal/sshhostkey:FuzzParse internal/runnersig:FuzzMessagesAreUnambiguous internal/runnersig:FuzzParseKeys \
