@@ -13,6 +13,7 @@ import (
 
 const (
 	providerGeneric = "generic"
+	providerGitHub  = "github"
 	inputBoolean    = "boolean"
 	inputChoice     = "choice"
 )

@@ -29,7 +29,7 @@ type Deps struct {
 }
 
 func Policies() []policy.Rule {
-	return []policy.Rule{
+	return append([]policy.Rule{
 		policy.Project(http.MethodGet, repositoryPath, policy.ProjectRead, "id", "projectId").AllowTokens(),
 		policy.Project(http.MethodPut, repositoryPath, policy.ProjectManage, "id", "projectId").AllowTokens(),
 		policy.Project(http.MethodDelete, repositoryPath, policy.ProjectManage, "id", "projectId").AllowTokens(),
@@ -37,7 +37,7 @@ func Policies() []policy.Rule {
 		policy.Project(http.MethodPost, repositoryPath+"/rotate-deploy-key", policy.ProjectManage, "id", "projectId").AllowTokens(),
 		policy.Project(http.MethodPost, repositoryPath+"/confirm-deploy-key", policy.ProjectManage, "id", "projectId").AllowTokens(),
 		policy.Project(http.MethodPost, repositoryPath+"/rotate-webhook-secret", policy.ProjectManage, "id", "projectId").AllowTokens(),
-	}
+	}, githubPolicies()...)
 }
 
 func Routes(r chi.Router, d Deps) {
@@ -67,11 +67,11 @@ type webhookRoute struct {
 }
 
 func WebhookPolicies() []policy.Rule {
-	return []policy.Rule{policy.Webhook(http.MethodPost, GitHookPath)}
+	return []policy.Rule{policy.Webhook(http.MethodPost, GitHookPath), policy.Webhook(http.MethodPost, GitHubHookPath)}
 }
 
 func webhookRoutes(h *webhookHandler) []webhookRoute {
-	handlers := map[string]http.HandlerFunc{GitHookPath: h.provider(models.ProviderGeneric)}
+	handlers := map[string]http.HandlerFunc{GitHookPath: h.provider(models.ProviderGeneric), GitHubHookPath: h.github}
 	out := make([]webhookRoute, 0, len(handlers))
 	for _, rule := range WebhookPolicies() {
 		if handler, ok := handlers[rule.Path]; ok {

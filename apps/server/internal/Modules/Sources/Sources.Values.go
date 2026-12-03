@@ -47,7 +47,7 @@ func webhookOwner(project, repo uuid.UUID) (keys.Owner, []byte) {
 }
 
 func ValueLocations() []keys.Location {
-	return []keys.Location{
+	return append(gitHubValueLocations(), []keys.Location{
 		keys.RowLocation[sqlc.ScanRepositoryDeployKeysRow]{
 			Of: DeployKeySpec(),
 			ScanRows: func(ctx context.Context, q *sqlc.Queries, after uuid.UUID, limit int32) ([]sqlc.ScanRepositoryDeployKeysRow, error) {
@@ -96,5 +96,5 @@ func ValueLocations() []keys.Location {
 				return q.CountRepositoryWebhookSecretsUnder(ctx, ids)
 			},
 		},
-	}
+	}...)
 }

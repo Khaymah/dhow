@@ -158,6 +158,7 @@ type Options struct {
 	CheckoutImage  string
 	DeploySSHImage string
 	RegistryTLS    *tls.Config
+	GitHubTLS      *tls.Config
 	NoManualJobs   bool
 	PinBudget      time.Duration
 
@@ -219,7 +220,7 @@ func NewWithOptions(t *testing.T, o Options) *Env {
 		Breach: breach, HashParams: &params, Now: clock.Now, Mailer: o.Mailer, OidcTransport: o.OidcTransport,
 		LogStreamWriteWait: o.LogStreamWriteWait, LogReadWait: o.LogReadWait, Triggers: o.Triggers, GitLookup: o.GitLookup, GitDial: o.GitDial,
 		NotifyLookup: o.NotifyLookup, NotifyDial: o.NotifyDial, NotifyTLS: o.NotifyTLS,
-		Definitions: o.Definitions, Images: o.Images, CheckoutImage: o.CheckoutImage, DeploySSHImage: cmp.Or(o.DeploySSHImage, TestDeploySSHImage), RegistryTLS: o.RegistryTLS, ManualJobs: !o.NoManualJobs,
+		Definitions: o.Definitions, Images: o.Images, CheckoutImage: o.CheckoutImage, DeploySSHImage: cmp.Or(o.DeploySSHImage, TestDeploySSHImage), RegistryTLS: o.RegistryTLS, GitHubTLS: o.GitHubTLS, ManualJobs: !o.NoManualJobs,
 		PinBudget: o.PinBudget,
 	}
 	if o.Secrets != nil {

@@ -82,6 +82,7 @@ type Infra struct {
 	CheckoutImage      string
 	DeploySSHImage     string
 	RegistryTLS        *tls.Config
+	GitHubTLS          *tls.Config
 	ManualJobs         bool
 	PinBudget          time.Duration
 	Keys               *keys.Manager

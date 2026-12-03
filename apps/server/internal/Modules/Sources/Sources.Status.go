@@ -102,7 +102,7 @@ func (s *Service) sendStatus(ctx context.Context, q *sqlc.Queries, row sqlc.Clai
 	err := ErrUnsupported
 	if p, ok := s.providers[row.Provider]; ok {
 		repo := models.Repository{ID: row.RepositoryId, OrganizationID: row.OrganizationId, Provider: row.Provider, CloneURL: row.CloneUrl}
-		err = p.ReportStatus(ctx, repo, StatusReport{Sha: row.Sha, State: row.DesiredState, TargetURL: row.TargetUrl.String})
+		err = p.ReportStatus(ctx, repo, StatusReport{RunID: row.RunId.String(), Sha: row.Sha, State: row.DesiredState, TargetURL: row.TargetUrl.String})
 	}
 	now := s.now()
 	switch {

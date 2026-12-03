@@ -65,6 +65,7 @@ func (c Credential) MarshalJSON() ([]byte, error) {
 }
 
 type StatusReport struct {
+	RunID     string
 	Sha       string
 	State     string
 	TargetURL string

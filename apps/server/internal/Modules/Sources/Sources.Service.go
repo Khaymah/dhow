@@ -49,6 +49,7 @@ type Options struct {
 	Dialer    netguard.Dialer
 	Limiter   ratelimit.Limiter
 	Providers map[string]Provider
+	GitHub    GitHubOptions
 }
 
 type Service struct {
@@ -63,6 +64,7 @@ type Service struct {
 	deployKeys *keys.Column
 	webhooks   *keys.Column
 	providers  map[string]Provider
+	github     *githubState
 }
 
 func NewService(o Options) (*Service, error) {
@@ -86,6 +88,10 @@ func NewService(o Options) (*Service, error) {
 		dialer: o.Dialer, limiter: o.Limiter, deployKeys: deployKeys, webhooks: webhooks, providers: map[string]Provider{},
 	}
 	s.providers[models.ProviderGeneric] = genericProvider{keys: s}
+	if s.github, err = newGitHubState(o, o.Values, now); err != nil {
+		return nil, err
+	}
+	s.providers[models.ProviderGitHub] = githubProvider{s: s}
 	for name, p := range o.Providers {
 		s.providers[name] = p
 	}

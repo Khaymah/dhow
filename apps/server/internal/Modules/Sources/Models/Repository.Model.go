@@ -45,6 +45,8 @@ type Repository struct {
 type LinkInput struct {
 	CloneURL      string
 	DefaultBranch *string
+	ConnectionID  *uuid.UUID
+	ExternalID    string
 }
 
 type Linked struct {

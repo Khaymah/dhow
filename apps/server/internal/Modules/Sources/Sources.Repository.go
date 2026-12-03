@@ -40,7 +40,13 @@ func (s *Service) Get(ctx context.Context, org, project uuid.UUID) (models.Repos
 	if err != nil {
 		return models.Repository{}, err
 	}
-	return s.repositoryOf(row), nil
+	repo := s.repositoryOf(row)
+	if state, err := s.connectionStateOf(ctx, row); err != nil {
+		return models.Repository{}, err
+	} else if state != models.StateReady {
+		repo.State = state
+	}
+	return repo, nil
 }
 
 func parseLink(in models.LinkInput) (gitsource.URL, string, *apperrors.AppError) {
@@ -86,6 +92,9 @@ func (s *Service) Link(ctx context.Context, org, project uuid.UUID, in models.Li
 	if err != nil {
 		return models.Linked{}, err
 	}
+	if in.ConnectionID != nil {
+		return s.linkGitHub(ctx, p, org, project, in)
+	}
 	u, branch, ae := parseLink(in)
 	if ae != nil {
 		return models.Linked{}, ae
@@ -118,6 +127,9 @@ func (s *Service) Link(ctx context.Context, org, project uuid.UUID, in models.Li
 		}
 		if err != nil {
 			return err
+		}
+		if current.Provider != models.ProviderGeneric {
+			return apperrors.RepositoryAlreadyLinked()
 		}
 		var row sqlc.Repository
 		row, fields, err = s.relink(ctx, q, current, plan)

@@ -39,12 +39,23 @@ func optional(v string) *string {
 func (c *Controller) toGen(r models.Repository) gen.Repository {
 	return gen.Repository{
 		Id: r.ID, ProjectId: r.ProjectID, Provider: gen.GitProvider(r.Provider), CloneUrl: r.CloneURL, Transport: gen.GitTransport(r.Transport),
-		FullName: r.FullName, DefaultBranch: r.DefaultBranch, WebhookUrl: c.service.WebhookURL(r.HookID),
+		FullName: r.FullName, DefaultBranch: r.DefaultBranch, WebhookUrl: c.service.RepositoryWebhookURL(r),
 		DeployKeyPublic: optional(r.DeployKeyPublic), PreviousDeployKeyPublic: optional(r.PreviousDeployKeyPublic),
 		PreviousDeployKeyExpiresAt: r.PreviousDeployKeyExpiresAt, HostKeyFingerprint: optional(r.HostKeyFingerprint),
 		PendingHostKeyFingerprint: optional(r.PendingHostKeyFingerprint), State: gen.RepositoryState(r.State),
 		LastDeliveryAt: r.LastDeliveryAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
+}
+
+func linkInputOf(b *gen.LinkRepositoryRequest) models.LinkInput {
+	in := models.LinkInput{DefaultBranch: b.DefaultBranch, ConnectionID: b.ConnectionId}
+	if b.CloneUrl != nil {
+		in.CloneURL = *b.CloneUrl
+	}
+	if b.ExternalId != nil {
+		in.ExternalID = *b.ExternalId
+	}
+	return in
 }
 
 func (c *Controller) withSecret(l models.Linked) *gen.RepositoryWithSecret {
@@ -64,7 +75,7 @@ func (c *Controller) LinkRepository(ctx context.Context, req gen.LinkRepositoryR
 	if req.Body == nil {
 		return nil, apperrors.BadRequest()
 	}
-	l, err := c.service.Link(ctx, req.Id, req.ProjectId, models.LinkInput{CloneURL: req.Body.CloneUrl, DefaultBranch: req.Body.DefaultBranch})
+	l, err := c.service.Link(ctx, req.Id, req.ProjectId, linkInputOf(req.Body))
 	if err != nil {
 		return nil, err
 	}
