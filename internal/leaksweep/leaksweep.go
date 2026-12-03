@@ -23,6 +23,7 @@ import (
 
 const (
 	MinValueBytes = 12
+	wrapColumns   = 76
 	chunkBytes    = 4 << 20
 	archiveSep    = "!"
 )
@@ -75,6 +76,11 @@ func Encoded(name string, value []byte) (Needle, error) {
 		escapeJSON(value),
 	}}
 	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.URLEncoding} {
+		if text := enc.EncodeToString(value); len(text)-4 > wrapColumns {
+			for _, newline := range []string{"\n", "\r\n"} {
+				n.Forms = append(n.Forms, wrapLines(text[:len(text)-4], newline))
+			}
+		}
 		for shift := range 3 {
 			text := enc.EncodeToString(append(make([]byte, shift), value...))
 			start := 0
@@ -87,6 +93,17 @@ func Encoded(name string, value []byte) (Needle, error) {
 		}
 	}
 	return n, nil
+}
+
+func wrapLines(text, newline string) []byte {
+	var b strings.Builder
+	for len(text) > wrapColumns {
+		b.WriteString(text[:wrapColumns])
+		b.WriteString(newline)
+		text = text[wrapColumns:]
+	}
+	b.WriteString(text)
+	return []byte(b.String())
 }
 
 func escapeJSON(value []byte) []byte {
