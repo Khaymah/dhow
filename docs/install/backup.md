@@ -167,7 +167,7 @@ docker compose --project-directory /etc/dhow/compose start dhow
 | `95` | `BACKUP_CONFIG_WRITE_FAILED` | استُرجعت القاعدة ولم تُكتب بعض ملفات الإعدادات |
 | `96` | `BACKUP_TOO_LARGE` | النسخة ستزيد عن `DHOW_BACKUP_MAX_BYTES`، ولم يُكتب شيء |
 | `97` | `BACKUP_PRUNE_FAILED` | النسخة الجديدة سليمة، وفشل حذف نسخة قديمة |
-| `98` | `MIGRATE_DRYRUN_NO_DATABASE` | تعذّر إنشاء القاعدة المؤقتة، أو عنوان `--admin-url-file` غير صالح |
+| `98` | `MIGRATE_DRYRUN_NO_DATABASE` | لم نتمكن من إنشاء القاعدة المؤقتة، أو عنوان `--admin-url-file` غير صالح |
 | `99` | `MIGRATE_DRYRUN_RESTORE_FAILED` | فشل الاسترجاع داخل القاعدة المؤقتة |
 | `100` | `MIGRATE_DRYRUN_MIGRATION_FAILED` | فشل تحديث على نسخة بياناتك |
 
