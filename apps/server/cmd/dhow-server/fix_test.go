@@ -73,6 +73,16 @@ func TestEveryExitRuleMapsItsErrorToItsOwnCode(t *testing.T) {
 	assert.Equal(t, plain, asBackupError(plain))
 }
 
+func TestTheRestoreFixSentencesOfferForceOnlyToWhoMeansToReplace(t *testing.T) {
+	for _, name := range []string{apperrors.CodeBackupRestoreRefused, apperrors.CodeBackupConfigWriteFailed} {
+		assert.Contains(t, i18n.Fix(i18n.En, name), "only if you mean to replace what is there", name)
+		assert.Contains(t, i18n.Fix(i18n.Ar, name), "فقط إذا كنت تقصد استبدال ما هو موجود", name)
+	}
+	refused := i18n.Fix(i18n.En, apperrors.CodeBackupRestoreRefused)
+	assert.Contains(t, refused, "config destination that is not allowed")
+	assert.Contains(t, i18n.Fix(i18n.Ar, apperrors.CodeBackupRestoreRefused), "وجهة إعدادات غير مسموحة")
+}
+
 func TestPrintFixSpeaksTheLanguageOfTheTerminal(t *testing.T) {
 	err := asBackupError(backup.ErrWrongKey)
 	var en bytes.Buffer
