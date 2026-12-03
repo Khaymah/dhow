@@ -109,7 +109,7 @@ func dotsOnlyLead(target string) bool {
 
 func walkEntry(h *tar.Header, seen, links map[string]bool) (Entry, error) {
 	name, ok := validName(h.Name)
-	if !ok || hasControl(name) {
+	if !ok {
 		return Entry{}, fmt.Errorf("%w: %q", ErrUnsafe, h.Name)
 	}
 	if seen[name] || underLink(name, links) {

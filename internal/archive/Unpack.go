@@ -18,7 +18,7 @@ type Limits struct {
 }
 
 func validName(name string) (string, bool) {
-	if name == "" || len(name) > MaxNameLength || strings.ContainsRune(name, 0) || strings.Contains(name, "\\") {
+	if name == "" || len(name) > MaxNameLength || hasControl(name) || strings.Contains(name, "\\") {
 		return "", false
 	}
 	if path.IsAbs(name) {
@@ -141,8 +141,6 @@ func (u *unpacker) entry(h *tar.Header, r io.Reader) error {
 			return err
 		}
 		return u.root.Symlink(h.Linkname, name)
-	case tar.TypeLink:
-		return u.hardlink(name, h.Linkname)
 	default:
 		return fmt.Errorf("%w: %s has type %q", ErrUnsafe, name, h.Typeflag)
 	}
@@ -176,22 +174,4 @@ func (u *unpacker) file(name string, h *tar.Header, r io.Reader) error {
 		return fmt.Errorf("%w: %s is cut short", ErrUnsafe, name)
 	}
 	return closeErr
-}
-
-func (u *unpacker) hardlink(name, target string) error {
-	clean, ok := validName(target)
-	if !ok {
-		return fmt.Errorf("%w: the hard link %s points out", ErrUnsafe, name)
-	}
-	info, err := u.root.Lstat(clean)
-	if err != nil || !info.Mode().IsRegular() {
-		return fmt.Errorf("%w: the hard link %s does not point to a file of the archive", ErrUnsafe, name)
-	}
-	if err := u.parents(clean); err != nil {
-		return err
-	}
-	if err := u.clear(name); err != nil {
-		return err
-	}
-	return u.root.Link(clean, name)
 }
