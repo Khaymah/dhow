@@ -142,6 +142,15 @@ func TestDoctorChecksTheBackupKey(t *testing.T) {
 		f.files[ComposeBackup].mode = modeContainer
 		assert.Equal(t, SeverityFail, doctorFor(f, Answers{Mode: ModeCompose}).backupKey().Severity)
 	})
+	t.Run("compose accepts the user that ran init.sh and nobody else", func(t *testing.T) {
+		f, _ := installedHost(t)
+		f.put(ComposeBackup, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\n", 0o600)
+		f.files[ComposeBackup].mode = FileMode{Perm: 0o600, Owner: "1000", Group: "1000"}
+		f.files[ComposeSecrets] = &fakeFile{mode: FileMode{Perm: 0o700, Owner: "1000", Group: "1000"}, dir: true}
+		assert.Equal(t, SeverityOK, doctorFor(f, Answers{Mode: ModeCompose}).backupKey().Severity, "the key belongs to the owner of the secrets directory")
+		f.files[ComposeBackup].mode = FileMode{Perm: 0o600, Owner: "65532", Group: "65532"}
+		assert.Equal(t, SeverityFail, doctorFor(f, Answers{Mode: ModeCompose}).backupKey().Severity, "the container user is never the owner")
+	})
 }
 
 func TestTheDailyTimerIsOffUnlessAsked(t *testing.T) {

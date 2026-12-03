@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path/filepath"
 
 	"github.com/Khaymah/dhow/internal/backup"
 )
@@ -15,6 +16,17 @@ func (d Doctor) backupKeyFile() string {
 		return ComposeBackup
 	}
 	return BackupKeyPath
+}
+
+func (d Doctor) backupKeyOwned(path string, uid int) bool {
+	if uid == 0 {
+		return true
+	}
+	if d.A.Mode != ModeCompose {
+		return false
+	}
+	dir, err := d.Sys.Lstat(filepath.Dir(path))
+	return err == nil && dir.IsDir && dir.UID == uid
 }
 
 func (d Doctor) backupKey() Finding {
@@ -35,7 +47,7 @@ func (d Doctor) backupKey() Finding {
 	if info.Mode&fs.ModeSymlink != 0 || info.IsDir {
 		return failed(path + " " + d.M.T(KeyBackupKeyNotFile))
 	}
-	if info.Mode.Perm()&backupKeyPrivateBits != 0 || info.UID != 0 || info.Mode.Perm() != modeRootPrivate.Perm {
+	if info.Mode.Perm()&backupKeyPrivateBits != 0 || !d.backupKeyOwned(path, info.UID) || info.Mode.Perm() != modeRootPrivate.Perm {
 		return d.privateFilePermissions(path, 0, info)
 	}
 	data, err := d.Sys.ReadFile(path)
