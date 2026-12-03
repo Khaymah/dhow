@@ -228,7 +228,7 @@ func checkoutScopeOK(tok ghToken, repository int64) error {
 		return ErrCheckoutScope
 	}
 	for name, level := range tok.Permissions {
-		if name != "contents" && !(name == "metadata" && level == "read") {
+		if name != "contents" && (name != "metadata" || level != "read") {
 			return ErrCheckoutScope
 		}
 	}

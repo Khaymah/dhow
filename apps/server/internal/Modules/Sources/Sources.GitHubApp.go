@@ -30,7 +30,7 @@ const (
 	flowManifest       = "manifest"
 	flowInstall        = "install"
 	contextAppKey      = "github-app-private-key:"
-	contextAppWebhook  = "github-app-webhook-secret:"
+	contextAppWebhook  = "github-app-webhook-secret:" //nolint:gosec // An encryption context label, not a credential.
 	contextAppClient   = "github-app-client-secret:"
 	targetSettings     = "settings"
 	groupGitHub        = "github"

@@ -8,7 +8,7 @@ const (
 	GitHubAPIVersion          = "2022-11-28"
 	GitHubUserAgent           = "dhow"
 	GitHubAppKeySealLabel     = "dhow/github-app-key/v1"
-	GitHubAppWebhookSealLabel = "dhow/github-app-webhook/v1"
+	GitHubAppWebhookSealLabel = "dhow/github-app-webhook/v1" //nolint:gosec // A key derivation label, not a credential.
 	GitHubAppClientSealLabel  = "dhow/github-app-client/v1"
 	GitHubWebhookPath         = "/github"
 	GitHubCallbackPath        = "/git/github/installed"

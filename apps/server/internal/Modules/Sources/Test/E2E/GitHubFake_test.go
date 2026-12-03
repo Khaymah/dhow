@@ -70,20 +70,20 @@ type fakeGitHub struct {
 	clientSecret  string
 	webhookSecret string
 
-	mu           sync.Mutex
-	calls        []fakeCall
-	installs     map[int64]*fakeInstall
-	userGrants   map[string][]int64
-	tokens       map[string]int64
-	issued       int
-	heads        map[string]string
-	files        map[string]string
-	pulls        map[int]map[string]any
-	runs         []*fakeRun
-	nextRun      int64
-	widen        bool
-	limited      bool
-	down         bool
+	mu         sync.Mutex
+	calls      []fakeCall
+	installs   map[int64]*fakeInstall
+	userGrants map[string][]int64
+	tokens     map[string]int64
+	issued     int
+	heads      map[string]string
+	files      map[string]string
+	pulls      map[int]map[string]any
+	runs       []*fakeRun
+	nextRun    int64
+	widen      bool
+	limited    bool
+	down       bool
 }
 
 func randomHex(t *testing.T, n int) string {
@@ -138,7 +138,9 @@ func fakeCertificate(t *testing.T) (tls.Certificate, *x509.CertPool) {
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, pool
 }
 
-func (f *fakeGitHub) TLS() *tls.Config { return &tls.Config{RootCAs: f.pool, MinVersion: tls.VersionTLS12} }
+func (f *fakeGitHub) TLS() *tls.Config {
+	return &tls.Config{RootCAs: f.pool, MinVersion: tls.VersionTLS12}
+}
 
 func (f *fakeGitHub) Dial(ctx context.Context, network, _ string) (net.Conn, error) {
 	var d net.Dialer
