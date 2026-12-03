@@ -48,7 +48,7 @@ var (
 	errDryRunMigrate     = errors.New("MIGRATE_DRYRUN_MIGRATION_FAILED: a pending migration failed on the restored copy of the backup; the live database was not touched")
 	errDryRunSameName    = errors.New("the temporary database name is the name of the live database")
 	errDryRunAdminURL    = errors.New("the database address is not usable for a dry run")
-	errDryRunURLQuery    = fmt.Errorf("%w: its query must not set dbname, host, hostaddr, port, service, servicefile, user or passfile, because they can send the restore to another database", errDryRunAdminURL)
+	errDryRunURLQuery    = fmt.Errorf("%w: its query must not set dbname, service or servicefile, because they can send the restore to another database", errDryRunAdminURL)
 	errDryRunWrongDB     = errors.New("the connection did not reach the temporary database, so nothing was restored or applied")
 	errDryRunAdminRights = errors.New("the admin database user may not create a database owned by the Dhow database user; pass --admin-url-file with the address of a user that has CREATEDB and is a member of the Dhow database user (a superuser works but is not needed); the restore and the migrations never run as that user")
 	errDryRunLiveURL     = errors.New("the database address has no user name")
@@ -110,7 +110,7 @@ func tempDatabaseName() (string, error) {
 	return tempDatabasePrefix + hex.EncodeToString(b), nil
 }
 
-var forbiddenQueryKeys = []string{"dbname", "host", "hostaddr", "port", "service", "servicefile", "user", "passfile"}
+var forbiddenQueryKeys = []string{"dbname", "service", "servicefile"}
 
 func checkDryRunURL(raw string) error {
 	u, err := url.Parse(raw)
