@@ -150,6 +150,7 @@ M10.6 docs site (pages.yml)  ·  M10.7 importer  ·  M10.8 compat contracts     
 - **التحقق:** `go test ./deploy/docs-site/...` و`make docs-site` و`make docs-check` و`pnpm gen:help` ثم `git diff --exit-code` و`pnpm test` و`make lint-actions`.
 
 ### M10.7: أداة النقل من Deploy Center v3
+- **اتشالت من النطاق يوم 2026-12-03 بقرار Sabry ([ADR-0138](ADR/0138-deploy-center-importer-out-of-scope.md)).** اللي تحت متساب للمرجع.
 - **الحجم:** L. **الاعتماد:** M4 وM5 وM6 (خلصوا)، و**شكل تصدير v3 من Sabry** ([الجدول](#مستني-sabry-أو-جهة-خارجية)). **توازي:** نعم.
 - **خطوة صفر قبل أي كود:** Sabry يدّي تصدير حقيقي (أو dump للـ schema) منضّف من الأسرار، ويحدد نسخ v3 المدعومة. من غير كده الأداة تتصمّم على تخمين، وده ممنوع. أول commit في الـ PR = ADR لشكل التصدير والتحويل.
 - **المحتوى (حسب ADR-0071):** `internal/dcimport` (قراية التصدير من ملف، من غير اتصال بـ v3، وتحويل لخطة: مشاريع وإعداداتها، وأدوار، وأسماء الأسرار والمتغيّرات، وأوامر النشر لـ `.dhow.yml` متحقق منه بـ `internal/pipelinespec`، وأي حاجة مش قابلة للتحويل بأمان بتتعرض «تحويل يدوي» بسببها)؛ والأمر `dhow-server import deploy-center --file F [--dry-run]` في `App/` (أمر مشغّل زي `keys` و`migrate`، بيكتب من خلال الـ services وبيتسجّل في الـ audit، ومفيش كود شبكة جديد)؛ كل سر بيظهر بحالة «محتاج قيمة جديدة» والمشروع مايتنشرش لحد ما كلها تتدخّل؛ مفتاح SSH جديد لكل مشروع بالنص العام بس وتذكير بشيل القديم من `authorized_keys`.
@@ -218,7 +219,7 @@ M10.6 docs site (pages.yml)  ·  M10.7 importer  ·  M10.8 compat contracts     
 | 2 أول tag عام إمتى | **أ** | بعد M10.5ب وقفل M9 |
 | 3 مولّد موقع الوثائق | **أ (بالتوصية)** | مولّد صغير بـ Go في `deploy/docs-site` |
 | 4 مكان الموقع | **أ** | GitHub Pages من غير دومين. محتاج تفعيل Pages مرة من إعدادات الريبو |
-| 5 أداة النقل من Deploy Center | **أ (بالتوصية)** | `dhow-server import deploy-center --file` مع `--dry-run` |
+| 5 أداة النقل من Deploy Center | **اتشالت من النطاق** | قرار Sabry يوم 2026-12-03 بعد ما اتسأل على التصدير ([ADR-0138](ADR/0138-deploy-center-importer-out-of-scope.md)). النقل يدوي |
 | 6 حزمة Compose | **أ (بالتوصية)** | أرشيف جوه `SHA256SUMS` الموقّع |
 | 7 قنوات المجتمع | **أ** | Issues وDiscussions وCoC بس |
 | 8 تجارب الجهاز الحقيقي | **ج** | بتتأجّل لبعد أول فرق. فحص QEMU في M10.9 بيفضل، و**خطر مقبول:** DNS وCloudflare وIPv6 الحقيقيين مش متجرّبين قبل أول tag |
@@ -320,7 +321,7 @@ M10.6 docs site (pages.yml)  ·  M10.7 importer  ·  M10.8 compat contracts     
 | إعدادات GitHub للـ feed | Sabry (admin) | environment `release-feed` بـ secrets، وحماية branch `tuf-metadata`، والـ agents مابيقدروش يعملوا ده من الجلسة | M10.3 | قبل tag التجريبي |
 | أول tag | Sabry | الـ tag بيتعمل من GitHub نفسه (الـ proxy بيرفض رفع الـ tags، [`Status.md`](Status.md)) | M10.10 | حسب قرار 2 |
 | مستودع `Khaymah/dhow-action` والسر `DHOW_ACTION_DEPLOY_KEY` | Sabry | يتعمل الريبو والسر قبل أول tag وإلا job `mirror-action` بيفشل ([`Status.md`](Status.md)، سطر 180) | أول tag | قبل أول tag |
-| تصدير Deploy Center v3 | Sabry | تصدير حقيقي أو dump للـ schema منضّف من الأسرار (يفضّل من مشروع فيه أكتر من بيئة وسيرفر ودور)، وقايمة نسخ v3 المطلوب دعمها | M10.7 | أول M10.7 |
+| ~~تصدير Deploy Center v3~~ | Sabry | مابقاش مطلوب: M10.7 اتشالت من النطاق (ADR-0138) | — | — |
 | VPS نضيف بـ Debian 13 (وUbuntu 26.04 لو متاح) ونطاق حقيقي | Sabry | قرار 8: تشغيل القايمة، وتجارب certbot وCloudflare وIPv6 | M10.9 | قبل أول tag |
 | فرق البيتا الأولى | Sabry | أسامي فريقين أو تلاتة مستعدين يشغّلوا داو في الإنتاج (شرط الخلاص نفسه)، ومنهم مين على GitHub وGitLab | قياس نجاح M10 | قبل M10.10 |
 | قنوات المجتمع | Sabry | قرار 7: تفعيل Discussions على الريبو، واسم جهة اتصال لـ CoC | M10.10 | M10.10 |

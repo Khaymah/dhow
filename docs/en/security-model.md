@@ -616,4 +616,4 @@ What this review did not cover is reviewed in M9.7: a run on a real PostgreSQL, 
 - The fuzz inventory from M9.5: a table of every input that accepts outside data against the `Fuzz*` targets that cover it. It is handed over as text to be added here.
 - The rows in 16.2 that wait for M9.2 and M9.3: the backup key in the installer, the limit, the schedule and the pruning, the restore drill, and the leak sweep over the backup file.
 - Sabry's written decision for every "waits for Sabry" row in 16.3.
-- The rows of the feed, the updater and the importer. They are added here when they are built in M10 and M11, and they are reviewed before any PR in them merges (ADR-0120).
+- The rows of the feed and the updater. They are added here when they are built in M10 and M11, and they are reviewed before any PR in them merges (ADR-0120).

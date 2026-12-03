@@ -85,8 +85,8 @@ All the documentation is on the [documentation site](https://khaymah.github.io/d
 Dhow is the from-scratch successor to **Deploy Center v3**. We built Deploy Center after an attack on our servers, to
 deploy without SSH keys spread everywhere. A later review found problems in its foundations that patching cannot fix:
 pipelines run on the control plane host with its privileges, commands are built as shell strings, and sessions cannot be
-revoked. So Deploy Center receives security fixes only, and a migration tool will import its projects into Dhow. See
-[ADR-0002](Plan/ADR/0002-rewrite-with-v3-hotfix.md).
+revoked. So Deploy Center receives security fixes only. There is no import tool, and projects move to Dhow by hand. See
+[ADR-0002](Plan/ADR/0002-rewrite-with-v3-hotfix.md) and [ADR-0138](Plan/ADR/0138-deploy-center-importer-out-of-scope.md).
 
 ## License
 

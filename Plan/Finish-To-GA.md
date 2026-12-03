@@ -31,13 +31,15 @@
 - [x] M11.6أ: قناة الإعلانات الأمنية والقوالب ([ADR-0127](ADR/0127-security-advisory-channel.md)). فاضل منها `docs/security/verify-release.md` لأنه محتاج release حقيقي يتجرّب عليه
 - [x] M9.7: ست مراجعات داخلية مستقلة بسياق نضيف ([ADR-0120](ADR/0120-internal-security-review-only.md)). مفيش Critical ولا High، و7 Medium و13 Low و8 Info في [`M9-Findings.md`](M9-Findings.md)
 - [x] M9.2: مفتاح النسخ في المثبّت، و`DHOW_BACKUP_MAX_BYTES` و`DHOW_BACKUP_KEEP`، والـ timer اليومي، و`migrate dry-run --against-backup`، و`docs/install/backup.md` ([ADR-0128](ADR/0128-backup-operations.md)). مراجعة أمنية مستقلة: واحد Medium و6 Low و5 Info، وكلهم اتقفلوا (M92 في [`M9-Findings.md`](M9-Findings.md))
-- [ ] M9.8: دخل منها الـ runner driver ([ADR-0130](ADR/0130-runner-image-store-limits.md))، والـ throttle ([ADR-0132](ADR/0132-runner-auth-throttle-per-runner.md))، وM91-10، والـ masking (M97E-1 وE-2 بعد تلات مراجعات)، والـ fencing بعد الاسترجاع ([ADR-0133](ADR/0133-fencing-after-restore.md))، وإصلاحات السيرفر الصغيرة (M97A-3 وA-5 وM98B)، وCompose (M97F و M98F، [ADR-0131](ADR/0131-compose-project-name-is-unique-per-host.md)). لسه: الـ step-up (M97A-1 وA-2 ومعاهم M98A-1 وM98A-2)، و`make check` كامل على الكل
-- [ ] M9.3: سيناريوهات الفوضى التلاتة الجديدة خضرا في workflow `chaos` (وطلّعت M93-1 واتقفلت بـ [ADR-0134](ADR/0134-migration-run-lock.md))، وتمرين الاسترجاع `m9` عدّى 53 فحص من 55 في أول تشغيل والباقي اتصلّح ومستني تشغيل أخضر. وبعده M9.9
-- [ ] M4.5 وM4.6 وM10.6: شغّالين في worktrees (بدأوا 2026-12-03)
+- [ ] M9.8: دخل منها الـ runner driver ([ADR-0130](ADR/0130-runner-image-store-limits.md))، والـ throttle ([ADR-0132](ADR/0132-runner-auth-throttle-per-runner.md))، وM91-10، والـ masking (M97E-1 وE-2 بعد تلات مراجعات)، والـ fencing بعد الاسترجاع ([ADR-0133](ADR/0133-fencing-after-restore.md))، وإصلاحات السيرفر الصغيرة (M97A-3 وA-5 وM98B)، وCompose (M97F و M98F، [ADR-0131](ADR/0131-compose-project-name-is-unique-per-host.md)). والـ step-up ([ADR-0129](ADR/0129-step-up-for-registration-tokens-and-admin-grants.md)، M97A-1 وA-2 وM98A، بعد مراجعتين). لسه: `make check` كامل على الكل
+- [ ] M9.3: سيناريوهات الفوضى التلاتة الجديدة خضرا في workflow `chaos` (وطلّعت M93-1 واتقفلت بـ [ADR-0134](ADR/0134-migration-run-lock.md))، وتمرين الاسترجاع `m9` أخضر في `demo` على `932a86e` (55 فحص). وبعده M9.9
+- [ ] M4.5 وM4.6: الكود مكتوب في worktrees واتراجع مراجعة أمنية مستقلة (مفيش Critical ولا High، و2 Medium في كل واحد بيتصلّحوا قبل الضم)
+- [ ] M10.6: مولّد موقع الوثائق و`pages.yml` على الـ branch ([ADR-0137](ADR/0137-docs-site-generator.md)). فاضل تفعيل GitHub Pages من Sabry وأول نشر
+- [ ] M10.8: شغّال في worktree (بدأ 2026-12-03)
 
 ## الموجة 3: M10 ثم M11
 
-- [ ] M10: M10.6 وM10.7 وM10.8 بالتوازي، وM10.2 ثم M10.3 ثم M10.4 وM10.5أ ثم M10.5ب ثم M10.9 ثم M10.10 وأول tag
+- [ ] M10: M10.6 (الكود دخل) وM10.8 بالتوازي (M10.7 اتشالت من النطاق، [ADR-0138](ADR/0138-deploy-center-importer-out-of-scope.md))، وM10.2 ثم M10.3 ثم M10.4 وM10.5أ ثم M10.5ب ثم M10.9 ثم M10.10 وأول tag
 - [ ] M11: M11.3 وM11.4 وM11.5 بالتوازي بعد M10، ثم M11.6ب ثم M11.7 ثم M11.8 و`v1.0.0`
 
 ## واقف على Sabry أو طرف خارجي
