@@ -121,7 +121,7 @@ func backupCreateCommand(ctx context.Context, host backupHost, opts backupOption
 	if err := verifyKeyring(ctx, pool, provider.Keyring()); err != nil {
 		return err
 	}
-	if err := requireWithinLimit(limits.MaxBytes, uint64(max(info.sizeBytes, 0)+max(configBytes, 0))); err != nil { //nolint:gosec // Both sizes are clamped at zero.
+	if err := requireWithinLimit(limits.MaxBytes, uint64(max(info.sizeBytes, 0)+max(configBytes, 0))); err != nil {
 		return err
 	}
 	if err := sweepStaging(host, out); err != nil {

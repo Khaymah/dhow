@@ -48,7 +48,7 @@ func sweepStaging(host backupHost, dir string) error {
 }
 
 func checkWorkDir(dir string, mayBeMissing bool) error {
-	info, err := os.Lstat(dir)
+	info, err := os.Lstat(dir) //nolint:gosec // The directory is the one the operator chose, and the next checks refuse anything but a private directory of this user.
 	if mayBeMissing && errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}

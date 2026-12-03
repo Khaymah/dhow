@@ -38,8 +38,11 @@ func TestParseAgainstBackup(t *testing.T) {
 		{"another migrate command", []string{"status"}, false, dryRunOptions{}, false},
 		{"nothing", nil, false, dryRunOptions{}, false},
 		{
-			"every flag", []string{"dry-run", "--against-backup", "/b/x.dhowbak", "--key-file", "/k", "--work-dir", "/w", "--pg-restore", "pg_restore", "--admin-url-file", "/a", "--timeout", "2m"},
-			true, dryRunOptions{File: "/b/x.dhowbak", KeyFile: "/k", WorkDir: "/w", PgTool: "pg_restore", AdminURLFile: "/a", Timeout: 2 * time.Minute}, false,
+			"every flag",
+			[]string{"dry-run", "--against-backup", "/b/x.dhowbak", "--key-file", "/k", "--work-dir", "/w", "--pg-restore", "pg_restore", "--admin-url-file", "/a", "--timeout", "2m"},
+			true,
+			dryRunOptions{File: "/b/x.dhowbak", KeyFile: "/k", WorkDir: "/w", PgTool: "pg_restore", AdminURLFile: "/a", Timeout: 2 * time.Minute},
+			false,
 		},
 		{"the equals form", []string{"dry-run", "--against-backup=/b/x.dhowbak"}, true, dryRunOptions{File: "/b/x.dhowbak", Timeout: dryRunApplyTimeout}, false},
 		{"no file", []string{"dry-run", "--against-backup", ""}, true, dryRunOptions{}, true},
@@ -241,7 +244,7 @@ func TestDryRunRefusesAnAdminAddressFileOthersCanRead(t *testing.T) {
 	e := newBackupEnv(t)
 	e.create()
 	adminFile := filepath.Join(t.TempDir(), "admin-url")
-	require.NoError(t, os.WriteFile(adminFile, []byte(e.srcURL+"\n"), 0o644)) //nolint:gosec // The test needs a file that is too open.
+	require.NoError(t, os.WriteFile(adminFile, []byte(e.srcURL+"\n"), 0o644))
 	_, err := e.dryRun("--admin-url-file", adminFile)
 	require.ErrorIs(t, err, errDryRunAdminURL)
 	assert.NotContains(t, err.Error(), e.password)

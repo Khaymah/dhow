@@ -95,7 +95,7 @@ func TestPruneRemovesNothingWhenTheNewBackupDoesNotVerify(t *testing.T) {
 	require.ErrorIs(t, err, errNewBackupBad)
 	require.ErrorIs(t, err, backup.ErrCorrupt)
 	assert.Len(t, present(t, dir), 3)
-	assert.Equal(t, 83, asBackupError(err).(*backupError).ExitCode()) //nolint:errcheck,forcetypeassert // The test asserts the type.
+	assert.Equal(t, 83, exitCodeOf(t, asBackupError(err)))
 }
 
 func TestPruneNeverRemovesTheBackupJustWrittenEvenWithAnOddClock(t *testing.T) {
@@ -154,13 +154,13 @@ func TestRequireWithinLimit(t *testing.T) {
 	err := requireWithinLimit(100, 101)
 	require.ErrorIs(t, err, errTooLarge)
 	assert.Contains(t, err.Error(), config.EnvBackupMaxBytes)
-	assert.Equal(t, exitTooLarge, asBackupError(err).(*backupError).ExitCode()) //nolint:errcheck,forcetypeassert // The test asserts the type.
+	assert.Equal(t, exitTooLarge, exitCodeOf(t, asBackupError(err)))
 	assert.NotEqual(t, exitNoSpace, exitTooLarge, "the limit and the free space are different errors")
 }
 
 func TestPruneFailureHasItsOwnExitCode(t *testing.T) {
 	err := asBackupError(errors.Join(errPruneFailed, errors.New("remove x: permission denied")))
-	assert.Equal(t, exitPrune, err.(*backupError).ExitCode()) //nolint:errcheck,forcetypeassert // The test asserts the type.
+	assert.Equal(t, exitPrune, exitCodeOf(t, err))
 }
 
 func TestCreateRefusesAnOverLimitBackupBeforeWritingAnything(t *testing.T) {
@@ -217,11 +217,18 @@ func TestCreateKeepsABackupMadeWithAnotherKey(t *testing.T) {
 
 func TestCreateRefusesAnOutputDirectoryOthersCanOpen(t *testing.T) {
 	e := newBackupEnv(t)
-	require.NoError(t, os.MkdirAll(e.outDir, 0o755)) //nolint:gosec // The test needs a directory that is too open.
-	require.NoError(t, os.Chmod(e.outDir, 0o755))    //nolint:gosec // The test needs a directory that is too open.
+	require.NoError(t, os.MkdirAll(e.outDir, 0o755))
+	require.NoError(t, os.Chmod(e.outDir, 0o755))
 	_, err := e.run("create", "--out", e.outDir, "--config", e.cfgDir, "--key-file", e.keyFile, "--pg-dump", e.pgDump)
 	require.ErrorIs(t, err, errWorkDir)
 	entries, readErr := os.ReadDir(e.outDir)
 	require.NoError(t, readErr)
 	assert.Empty(t, entries, "nothing was written into the open directory")
+}
+
+func exitCodeOf(t *testing.T, err error) int {
+	t.Helper()
+	var failure *backupError
+	require.ErrorAs(t, err, &failure)
+	return failure.ExitCode()
 }
