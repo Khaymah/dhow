@@ -2,9 +2,9 @@
 
 # قائمة مراجعة المصادقة (M2)
 
-الحالة: **اكتملت المراجعة الداخلية، والمراجعة الخارجية معلّقة (M9)** · التاريخ: 2026-10-28 · النطاق: المرحلة M2 (الهوية والمؤسسات)
+الحالة: **اكتملت المراجعة الداخلية لـ M2، وتأتي بعدها المراجعة الداخلية المستقلة (M9.7). لا يوجد تدقيق خارجي ولا اختبار اختراق خارجي (ADR-0120)** · آخر تحديث: 2026-12-03 (التاريخ الأول 2026-10-28) · النطاق: المرحلة M2 (الهوية والمؤسسات)، وما أُضيف بعد النسخة الأولى: الخطوة الثانية وحدود الجلسة (ADR-0054)، وأحداث الحساب في الإشعارات (ADR-0114)، ونقطة `/system/doctor` (ADR-0112)
 
-هذه الصفحة نقطة البداية للمراجعة الخارجية لمسارات المصادقة والصلاحيات، التي انتقلت إلى M9 مع اختبار الاختراق. تذكر كل مسار في النطاق، والتهديدات التي درسناها، والضابط لكل تهديد، ومكان الضابط في الكود، والاختبار الذي يثبته. وتنتهي بنتائج المراجعة الداخلية والبنود التي نعرف أنها مفتوحة. قرارات التصميم خلف الضوابط في ADR-0033 وADR-0035 وADR-0037 وADR-0038 وADR-0039 وADR-0040 (في `Plan/ADR/`، بالعربية). والوصف العام في [نموذج الأمان](../security-model.md).
+هذه الصفحة نقطة البداية للمراجعة الداخلية المستقلة لمسارات المصادقة والصلاحيات (M9.7)، ولأي جهة أو عميل يريد اختبار داو لاحقًا (راجع [نطاق المراجعة وقواعد الاشتباك](pentest-scope.md)). تذكر كل مسار في النطاق، والتهديدات التي درسناها، والضابط لكل تهديد، ومكان الضابط في الكود، والاختبار الذي يثبته. وتنتهي بنتائج المراجعة الداخلية والبنود التي نعرف أنها مفتوحة. قرارات التصميم خلف الضوابط في ADR-0033 وADR-0035 وADR-0037 وADR-0038 وADR-0039 وADR-0040 (في `Plan/ADR/`، بالعربية). والوصف العام في [نموذج الأمان](../security-model.md).
 
 المسارات التالية نسبية إلى `apps/server/internal/`، إلا إذا بدأت بمجلد رئيسي آخر.
 
@@ -13,7 +13,8 @@
 - قراءة جديدة لكل مسار في M2 (الإعداد، وكلمة السر، والخطوة الثانية، والجلسات، والمؤسسات، والدعوات، وOIDC، ومفاتيح API، وسجل الأحداث) مقابل [نموذج الأمان](../security-model.md) وOWASP ASVS 4.0.3 المستوى 2، بعد اكتمال تحصين M2.5.
 - تبعتها مراجعة مستقلة للفرع ولم تجد ما يمنع الدمج. نتائجها من F16 إلى F24 أدناه، وكلها عولجت في M2.5.
 - كل نتيجة حرجة (Critical) أو عالية (High) مُصلحة في M2.5. وكل نتيجة متوسطة (Medium) مُصلحة أو مسجّلة مع سببها. تكتمل M2 عندما تنجح كل اختبارات الصلاحيات ولا تبقى نتيجة حرجة أو عالية مفتوحة.
-- الأدلة الآلية: `make check` (الـ lint، و`go test -race` مع PostgreSQL 18، وgovulncheck، واختبارات الـ hooks)، و`make fuzz FUZZTIME=60s` (13 هدفًا)، و`make timing` (اختبارات توقيت إحصائية)، و`deploy/smoke.sh` على صورة الحاوية.
+- الأدلة الآلية: `make check` (الـ lint، و`go test -race` مع PostgreSQL 18، وgovulncheck، واختبارات الـ hooks)، و`make fuzz FUZZTIME=60s` (كل أهداف `FUZZ_TARGETS`)، و`make timing` (اختبارات توقيت إحصائية)، و`deploy/smoke.sh` على صورة الحاوية.
+- تحديث 2026-12-03: قرأنا من جديد ما أُضيف بعد النسخة الأولى مقابل الكود وADR-0054 وADR-0108 وADR-0112 وADR-0114. تنبيهات بيانات الدخول انتقلت من الذاكرة إلى طابور الإرسال (outbox). وأحداث الحساب وصلت إلى صندوق الإشعارات وقنوات المؤسسة. ونقطة `/system/doctor` صارت تعرض فحوصات السيرفر لصاحب النسخة. التغييرات في الأقسام 2 و3 و5 و6.
 
 ## 2. المسارات في النطاق
 
@@ -35,6 +36,9 @@
 | `/organizations/{id}/**` | الأعضاء، حسب الدور | الجلسة وCSRF، أو مفتاح API شخصي على المسارات التي تسمح به | الدعوات لكل عضو ولكل مؤسسة في كل ساعة |
 | `PUT /organizations/{id}/second-factor-rule` | صاحب مؤسسة له خطوة ثانية | الجلسة وCSRF والخطوة الحالية، وليس مفتاحًا أبدًا | لا يوجد |
 | `/organizations/{id}/audit-events`، `.../verify` | `audit.read` | جلسة أو مفتاح | لا يوجد |
+| `GET /me/notifications`، `GET /me/notifications/unread-count`، `POST /me/notifications/read-all`، `POST /me/notifications/{notificationId}/read` | مستخدم مسجّل الدخول | الجلسة، وCSRF للكتابة. لا تعمل بمفتاح API | 60 كتابة في الدقيقة لكل مستخدم |
+| `GET /system/doctor` | مستخدم مسجّل الدخول | الجلسة. حقل `Checks` لمن يملك `instance.settings.manage` فقط، ولا تعمل النقطة بمفتاح API | نتيجة الفحص تُحفظ ثانيتين |
+| `GET /organizations/{id}/events` | الأعضاء، حسب الدور | الجلسة فقط، وتُقرأ الصلاحية من جديد عند الإرسال | 5 اتصالات لكل مستخدم، وعُشر `DHOW_SSE_MAX_STREAMS` لكل مؤسسة (10 على الأقل)، وما فوقها `429` |
 
 ## 3. التهديدات والضوابط والإثبات
 
@@ -73,7 +77,7 @@
 |---|---|---|---|
 | سرقة الكوكي بسكربت أو نطاق فرعي | كوكيز `__Host-`، و`HttpOnly`، و`Secure`، و`SameSite=Strict`، و`Path=/` | `Core/Auth/Cookie.go` | `Modules/Session/Test/E2E/Secrets_test.go`، واختبار smoke |
 | تثبيت الجلسة (session fixation) | معرّف جديد 256 بت في كل دخول، والقديم يُلغى | `Session.Login.go` (`openSession`) | `Modules/Session/Test/Integration/Lifecycle_test.go` |
-| جلسات قديمة | 12 ساعة خمول (4 ساعات لكل من هو صاحب مؤسسة أو مدير في أي مكان، من الدور الحالي مع كل طلب)، و7 أيام مطلقة. وإلغاء عند الخروج، وتغيير كلمة السر والخطوة والدور | `Modules/Session/Session.Service.go`، `Session.Policy.go` | `Lifecycle_test.go`، `SessionPolicy_test.go`، `Flow_test.go` (`TestRevokeSessions`) |
+| جلسات قديمة | 12 ساعة خمول (4 ساعات لكل من هو صاحب مؤسسة أو مدير في أي مكان، ولمالك النسخة أيضًا، من الدور الحالي مع كل طلب)، و7 أيام مطلقة. وإلغاء عند الخروج، وتغيير كلمة السر والخطوة والدور | `Modules/Session/Session.Service.go`، `Session.Policy.go` | `Lifecycle_test.go`، `SessionPolicy_test.go`، `Flow_test.go` (`TestRevokeSessions`) |
 | CSRF | Origin على كل طلب غير آمن، مع رمز HMAC مربوط بالجلسة | `Core/Auth/Guard.go`، `Core/Auth/CSRF.go` | `Modules/Session/Test/E2E/Csrf_test.go`، `Core/Auth/CSRF_test.go` |
 | رمز أو كوكي في رابط أو سجل | الرموز تنتقل في الأجسام أو الكوكيز أو جزء الـ fragment. سجل الوصول يحذف الـ query. مفاتيح السجل منقّحة | `Core/Middleware/AccessLog.go`، `internal/logging` | `Secrets_test.go`، `Core/Middleware/Middleware_test.go` |
 | رموز مشوّهة أو بكتابات بديلة | طول مرمّز دقيق، وbase64url صارم، ثم SHA-256 أو HMAC. والشيء نفسه لرموز أجهزة التشغيل | `Core/Auth/Token.go`، `Core/Auth/ApiToken.go`، `Core/RunnerAuth/Tokens.go` | `Core/Auth/Token_test.go`، `Core/RunnerAuth/RunnerAuth_test.go`، `FuzzHashSessionToken`، `FuzzAPITokenHash` |
@@ -108,9 +112,27 @@
 | فقد آخر صاحب مؤسسة في سباق | قفل على صف المؤسسة مع كل تغيير في العضوية | `Orgs.Service.go` | `Modules/Identity/Test/Integration/Owners_test.go`، `Locks_test.go` |
 | إعادة ضبط MFA من المدير كطريق للاستيلاء | رتبة أعلى بوضوح في كل مؤسسة للعضو، والخطوة الحالية، وتسجيل بخطورة عالية | `Members.Service.go` | `Modules/Identity/Test/E2E/MfaRank_test.go`، `MfaReset_test.go` |
 | مديرون بلا خطوة ثانية | `RequireSecondFactor` لكل مؤسسة، ومهلة 7 أيام، ثم `403 SECOND_FACTOR_REQUIRED` على الإجراءات الحساسة للجلسات والمفاتيح | `Core/Policy/SecondFactor.go`، `Modules/Identity/Identity.SecondFactor.go` | `App/RouteTable_secondfactor_test.go`، `Modules/Identity/Test/E2E/SecondFactor_test.go`، `Core/Policy/SecondFactor_test.go` |
-| تغيير في بيانات الدخول لا يلاحظه المستخدم | رسالة بلغة المستخدم بعد كل حدث من 10 أحداث لبيانات الدخول، في الخلفية، بلا أي سر. وسجل الأحداث في كل الحالات | `Modules/Alerts` | `Modules/Alerts/Test/E2E/Alerts_test.go`، `Modules/Alerts/Test/Unit/Message_test.go` |
+| تغيير في بيانات الدخول لا يلاحظه المستخدم | رسالة بلغة المستخدم بعد كل حدث من 10 أحداث لبيانات الدخول، بلا أي سر. تدخل الرسالة جدول الـ outbox ويرسلها عامل في الخلفية مع إعادة المحاولة. لكل مستخدم 32 تنبيهًا معلّقًا بالأكثر، ويبقى الأحدث. وسجل الأحداث في كل الحالات | `Modules/Alerts`، `Core/Outbox/Worker.go` | `Modules/Alerts/Test/E2E/Alerts_test.go`، `Delivery_test.go` (`TestPendingCredentialAlertsOfOneUserKeepTheNewestAndNeverDropTheLatest`)، `Modules/Alerts/Test/Unit/Message_test.go` |
 | تسريب رابط الدعوة أو إعادة استخدامه | الرمز في الـ fragment، ونحفظ SHA-256 له، ويعمل مرة واحدة، 7 أيام، ورد واحد لكل حالة غير صالحة | `Modules/Identity/Invites.Accept.go` | `Modules/Identity/Test/E2E/Invitations_test.go`، `App/Timing/Timing_test.go` |
 | السيرفر كمرحّل للرسائل المزعجة | دعوات لكل عضو ولكل مؤسسة في كل ساعة، و5 إرسالات لكل دعوة | `Modules/Identity/Invites.Service.go` | `Modules/Identity/Test/E2E/InviteLimits_test.go` |
+
+### أحداث الحساب والإشعارات
+
+| التهديد | الضابط | الكود | الإثبات |
+|---|---|---|---|
+| دخول من جهاز جديد لا يلاحظه صاحب الحساب | عند أول دخول من متصفح لم نره، وبعد وجود جهاز معروف، يصل المستخدم بريد (عند ضبط SMTP) وإشعار في صندوقه. لكل مستخدم 8 رسائل معلّقة بالأكثر من هذا النوع | `Modules/Notifications/Notifications.Account.go` | `Modules/Notifications/Test/E2E/Account_test.go`، `Hardening_test.go` (`TestNewDeviceMailOfOneUserStopsAtItsCap`) |
+| تغيير الخطوة الثانية أو الأعضاء أو الأدوار دون علم المؤسسة | الأحداث الأربعة (دخول من جهاز جديد، تغيير الخطوة الثانية، إزالة عضو، تغيير دور) تصل قنوات المؤسسة داخل التطبيق. وليست ضمن القاعدة الافتراضية | `Notifications.Account.go`، `Notifications.Payload.go` | `Account_test.go` (`TestTheAccountEventsAreNotInTheDefaultRule`) |
+| عنوان أو سر في إشعار الحساب | الحمولة تحمل نوع التغيير ورابط صفحة الأمان، ومع الدخول الجديد اسم المتصفح والشبكة التقريبية. لا بريد ولا رمز ولا سر | `Notifications.Payload.go` | `Account_test.go`، `Inbox_test.go` (`TestAccountEventsLandInTheInboxOfTheMemberWithoutAnyAddressOrToken`) |
+| ضياع الإشعار أو إغراق الصندوق | الإشعار يُكتب في معاملة الحدث نفسه، فيسقط معه. للحساب 50 إشعارًا بالأكثر وللمؤسسة أو المشروع 200، والإغراق بإشعارات النشر لا يطرد إشعار حساب | `Notifications.Account.go` | `Account_test.go` (`TestAFailedRunnerRevokeLeavesTheRunnerActiveBecauseTheAuditIsInTheSameTransaction`)، `InboxLimits_test.go` |
+| قراءة إشعارات غيرك | القراءة والعدّ والتعليم محصورة بصاحب الإشعار. والعضو الذي غادر المؤسسة لا يرى إشعاراتها، ولا يعود يراها إن أُضيف من جديد | `Modules/Notifications` | `Inbox_test.go` (`TestReadingMarkingAndCountingTheInboxStaysWithTheOwnerOfTheNotification`، `TestAMemberWhoLeftTheOrganizationNoLongerSeesItsNotifications`)، `InboxLimits_test.go` |
+
+### فحوصات السيرفر (`/system/doctor`)
+
+| التهديد | الضابط | الكود | الإثبات |
+|---|---|---|---|
+| كشف تفاصيل البنية لغير المشغّل | كل مستخدم مسجّل يرى الإصدار والصحة فقط. حقل `Checks` لمن يملك `instance.settings.manage`. لا تعمل النقطة بمفتاح API (ADR-0112) | `Modules/System/System.Routes.go`، `System.Doctor.go` | `Modules/System/Test/Unit/Doctor_test.go` (`TestDoctorGivesTheOwnerEveryCheck`، `TestDoctorGivesAMemberTheVersionAndTheHealthOnly`) |
+| تسرّب مسار أو نص خطأ من فحص فاشل | الرد يحمل رمز الفحص وأمر الإصلاح فقط، لا مسارًا ولا تفصيلًا | `System.Doctor.go` | `Doctor_test.go` (`TestDoctorNeverReturnsADetailOrAPath`)، `DoctorLeak_test.go` |
+| إغراق الفحوصات | نتيجة الفحص تُحفظ ثانيتين، فالنداءات السريعة تشغّل الفحوصات مرة واحدة | `System.Doctor.go` (`DoctorCacheTTL`) | `DoctorLeak_test.go` (`TestDoctorRunsTheChecksOnceForQuickCalls`) |
 
 ### سجل الأحداث والحدود والاحتفاظ
 
@@ -161,7 +183,7 @@
 | F9 | متوسطة | الـ CSP ليس فيها `require-trusted-types-for 'script'`، مع أن نموذج الأمان ذكر Trusted Types. | أُصلحت في M7.10 ([ADR-0115](../../Plan/ADR/0115-trusted-types-enforced.md)). الـ CSP فيها الآن `require-trusted-types-for 'script'; trusted-types 'none'` في كل الأوضاع، بعد أن مرّت اختبارات المتصفح على كل الشاشات بلا مخالفة. |
 | F10 | متوسطة | الجلسات تدوم حتى 14 يومًا (12 ساعة خمول)، ويطلب ASVS 3.3.2 إعادة التحقق بعد 12 ساعة. | أُصلحت في M2.6 (ADR-0054): 7 أيام مطلقة، حتى للجلسات المفتوحة من قبل، و4 ساعات خمول لكل من هو صاحب مؤسسة أو مدير في أي مؤسسة، من الدور الحالي. `SessionPolicy_test.go` |
 | F11 | متوسطة | أصحاب المؤسسات والمديرون غير ملزمين بخطوة ثانية (ASVS 4.3.1). | أُصلحت في M2.6 (ADR-0054): إعداد `RequireSecondFactor` للمؤسسة مع مهلة 7 أيام، ثم `403 SECOND_FACTOR_REQUIRED` على الإجراءات الحساسة. `RouteTable_secondfactor_test.go`، `Modules/Identity/Test/E2E/SecondFactor_test.go` |
-| F12 | متوسطة | لا رسالة للمستخدم بعد تغيير كلمة السر أو الخطوة أو المفتاح (ASVS 2.2.3). | أُصلحت في M2.6 (ADR-0054): `Modules/Alerts` يرسل للمستخدم بعد كل حدث من 10 أحداث لبيانات الدخول عند ضبط SMTP، في الخلفية وبلا أي سر. `Modules/Alerts/Test` |
+| F12 | متوسطة | لا رسالة للمستخدم بعد تغيير كلمة السر أو الخطوة أو المفتاح (ASVS 2.2.3). | أُصلحت في M2.6 (ADR-0054): `Modules/Alerts` يرسل للمستخدم بعد كل حدث من 10 أحداث لبيانات الدخول عند ضبط SMTP، بلا أي سر. وبعد M7 يمر الإرسال عبر الـ outbox بإعادة محاولة. `Modules/Alerts/Test` |
 | F13 | منخفضة | لا استرجاع لكلمة السر المنسية. | مقبولة في M2: يعيد المدير ضبط الخطوة الثانية، ومفاتيح المرور بلا كلمة سر والهويات المربوطة ما زالت تُدخل. مسار الاسترجاع قرار منتج. |
 | F14 | منخفضة | مهاجم يعرف بريدًا يستطيع إبقاء الدخول بكلمة السر لهذا الحساب مقفلًا (ADR-0035). | مقبولة: القفل قصير ويتضاعف، والدخول بمفتاح المرور وبالمزوّد لا يُحسب على الحساب. |
 | F15 | معلومة | تخمين مفاتيح API ليس له حد لكل عنوان. | مقبولة: مفاتيح 256 بت، وكل محاولة تكلّف بحثًا واحدًا في فهرس. |
@@ -176,14 +198,16 @@
 | F24 | معلومة | مراجعة مستقلة: لا شيء منع مسار كتابة عامًا جديدًا من الوصول بلا حد. | أُصلحت: `TestEveryPublicWriteIsRateLimitedOrAnExplicitException` |
 | F25 | متوسطة | مراجعة M2.6: تسجيل الحدث وتنبيه بيانات الدخول عملا على سياق الطلب بعد الحفظ، فالعميل الذي قطع الاتصال في تلك اللحظة احتفظ بالتغيير بدونهما. | أُصلحت: المعالجان ينفصلان عن الطلب. `TestAnEventIsRecordedEvenWhenTheRequestIsGone`، `TestTheAlertIsSentEvenWhenTheRequestIsGone` |
 | F26 | منخفضة | مراجعة M2.6: توسيع قاعدة الخطوة الثانية من المديرين إلى الجميع أعاد مهلة المديرين المتأخرين بالفعل. | أُصلحت: بداية منفصلة لأصحاب المؤسسات والمديرين. `TestWideningGivesOnlyNewlyCoveredRolesANewGracePeriodAndNarrowingKeepsIt` |
-| F27 | منخفضة | مراجعة M2.6: كل تنبيه فتح goroutine واتصال SMTP خاصًا به بلا سقف. | أُصلحت: 32 إرسالًا معلّقًا بالأكثر، ونتجاهل الباقي مع تحذير. `TestPendingAlertsAreCapped` |
+| F27 | منخفضة | مراجعة M2.6: كل تنبيه فتح goroutine واتصال SMTP خاصًا به بلا سقف. | أُصلحت: 32 تنبيهًا معلّقًا بالأكثر لكل مستخدم. بعد انتقال التنبيهات إلى الـ outbox يبقى الأحدث، ولا يُسقط التنبيه الأخير. `TestPendingCredentialAlertsOfOneUserKeepTheNewestAndNeverDropTheLatest` |
 | F28 | منخفضة | مراجعة M2.6: تنبيه إعادة ضبط MFA أظهر شبكة المدير ومتصفحه للعضو. | أُصلحت: نص منفصل بدونهما. `TestTheMfaResetAlertLeavesOutTheAdminsNetworkAndBrowser` |
 | F29 | معلومة | مراجعة M2.6: كان التنبيه يستطيع البدء بينما ينتظر الإيقاف التنبيهات المعلّقة، وقائمة الجلسات عرضت جلسات تجاوزت نافذة الخمول بـ 4 ساعات. | أُصلحت: خدمة التنبيهات تُغلق قبل أن تنتظر، والقائمة تستخدم نافذة الخمول الحالية. `TestNoAlertStartsAfterShutdown`، `TestTheSessionListLeavesOutSessionsPastTheCurrentIdleWindow` |
 | F30 | معلومة | مراجعة M2.6: رد الخطأ من خادم البريد، الذي قد يذكر العنوان، يصل إلى سجل السيرفر. و`token.manage` و`job.cancel` لا يُمنعان بعد المهلة. | مقبولة (ADR-0054): السجل للمشغّل، كما في الدعوات. وإلغاء المفاتيح وإلغاء التشغيلات يقلّلان الوصول فقط. |
 
 لا توجد نتيجة حرجة أو عالية مفتوحة.
 
-## 6. للمراجع الخارجي
+## 6. للمراجع
+
+لا مراجع خارجيًا مدفوعًا ولا اختبار اختراق خارجيًا (ADR-0120). المراجعة داخلية ومستقلة لكل مجال، ونطاقها في [pentest-scope.md](pentest-scope.md).
 
 - ابدأ من فضلك بـ: ترتيب الحارس في `Core/Auth` (Origin، ثم Bearer، ثم الجلسة، ثم CSRF، ثم السياسة)، ومسار OIDC والربط، وقواعد صاحب المؤسسة وإعادة ضبط MFA مع التزامن، وسلسلة سجل الأحداث، ومنطق شبكة العميل في محدِّد الطلبات خلف الوكلاء.
 - فجوات معروفة ستراها: النتائج من F9 إلى F15 أعلاه، وغياب الخروج عبر القناة الخلفية من المزوّدين (ADR-0039)، ونطاقات المشروع أو البيئة للمفاتيح (M4).
