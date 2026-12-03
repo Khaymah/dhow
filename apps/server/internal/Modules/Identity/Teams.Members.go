@@ -15,7 +15,7 @@ import (
 	models "github.com/Khaymah/dhow/apps/server/internal/Modules/Identity/Models"
 )
 
-var errFactorRequired = errors.New("identity: a grant to an admin team needs a confirmed factor")
+var errFactorRequired = errors.New("identity: this grant needs a confirmed factor")
 
 func (s *Service) AddTeamMember(ctx context.Context, org, team, user uuid.UUID, factor *auth.Factor) (models.TeamChange, error) {
 	now := s.now()

@@ -248,28 +248,37 @@ func (s *Service) ResendInvitation(ctx context.Context, org, id uuid.UUID, facto
 		return models.InvitationIssued{}, err
 	}
 	now := s.now()
-	err = dbtx.Run(ctx, s.db, func(q *sqlc.Queries) error {
-		row, err := s.lockInvitation(ctx, q, org, id, actor)
-		if err != nil {
-			return err
-		}
-		if row.SendCount >= config.InvitationMaxSends {
-			return apperrors.InvitationSendLimit()
-		}
-		if grantsAdmin(policy.Role(row.Role)) {
-			if err := s.confirmGrant(ctx, p, factor); err != nil {
+	confirmed := false
+	reissue := func() error {
+		return dbtx.Run(ctx, s.db, func(q *sqlc.Queries) error {
+			row, err := s.lockInvitation(ctx, q, org, id, actor)
+			if err != nil {
 				return err
 			}
-		}
-		if err := s.takeInviteLimits(ctx, org, p.UserID); err != nil {
+			if row.SendCount >= config.InvitationMaxSends {
+				return apperrors.InvitationSendLimit()
+			}
+			if grantsAdmin(policy.Role(row.Role)) && !confirmed {
+				return errFactorRequired
+			}
+			if err := s.takeInviteLimits(ctx, org, p.UserID); err != nil {
+				return err
+			}
+			_, err = q.ReissueInvitation(ctx, sqlc.ReissueInvitationParams{
+				ID: id, OrganizationID: org, TokenHash: token.hash, ExpiresAt: now.Add(config.InvitationTTL), Now: now,
+				EmailStatus: s.initialEmailStatus(), InvitedByUserID: p.UserID,
+			})
 			return err
-		}
-		_, err = q.ReissueInvitation(ctx, sqlc.ReissueInvitationParams{
-			ID: id, OrganizationID: org, TokenHash: token.hash, ExpiresAt: now.Add(config.InvitationTTL), Now: now,
-			EmailStatus: s.initialEmailStatus(), InvitedByUserID: p.UserID,
 		})
-		return err
-	})
+	}
+	err = reissue()
+	if errors.Is(err, errFactorRequired) {
+		if err = s.confirmGrant(ctx, p, factor); err != nil {
+			return models.InvitationIssued{}, err
+		}
+		confirmed = true
+		err = reissue()
+	}
 	if err != nil {
 		return models.InvitationIssued{}, err
 	}
