@@ -267,7 +267,7 @@ FUZZ_TARGETS := \
 	$(addprefix $(SERVER_FUZZ_DIR)/,Core/Auth:FuzzHashSessionToken Core/Auth:FuzzAPITokenHash Core/Auth:FuzzAuthorizationHeader \
 	Core/Auth:FuzzTotp Core/Auth:FuzzRecoveryCode Core/Auth:FuzzEmailAndName Core/Auth:FuzzPasswordLength \
 	Core/Auth:FuzzWebAuthnResponses Core/I18n:FuzzParseAcceptLanguage Core/Middleware:FuzzClientIP Core/RateLimit:FuzzNetwork \
-	Core/Oidc:FuzzEmailVerifiedClaim Core/Oidc:FuzzAcceptedEmail Modules/Sources/Test/Edge:FuzzWebhook \
+	Core/Oidc:FuzzEmailVerifiedClaim Core/Oidc:FuzzAcceptedEmail Core/Oidc:FuzzGitHubIdentity Core/Settings:FuzzSettingCodec Modules/Sources/Test/Edge:FuzzWebhook \
 	Modules/Pipelines/Test/Edge:FuzzDefinitionProof Core/Blob:FuzzParseDigest Modules/Artifacts/Test/Edge:FuzzDownloadName \
 	Core/Keys:FuzzKeyring Core/Keys:FuzzOpen Modules/Environments/Test/Edge:FuzzAllowedRefs Modules/Environments/Test/Edge:FuzzDeployPath \
 	Modules/Environments/Test/Edge:FuzzKeySecretName Modules/Secrets/Test/Edge:FuzzSecretName Modules/Ingest/Test/Edge:FuzzIngestHeaders \
