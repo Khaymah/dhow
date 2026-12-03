@@ -35,7 +35,7 @@ func TestCreateChecksTheRealSizeAfterWritingAndNeverPrunesThen(t *testing.T) {
 	limit := uint64(size) + 8<<20
 	oversize := filepath.Join(t.TempDir(), "big-dump.sh")
 	script := fmt.Sprintf("#!/bin/sh\nhead -c %d /dev/zero\n", limit+oversizeMargin)
-	require.NoError(t, os.WriteFile(oversize, []byte(script), 0o700)) //nolint:gosec // The test needs an executable script.
+	require.NoError(t, os.WriteFile(oversize, []byte(script), 0o700))
 	e.extraEnv = map[string]string{config.EnvBackupMaxBytes: strconv.FormatUint(limit, 10), config.EnvBackupKeep: "1"}
 	e.now = e.now.Add(time.Hour)
 

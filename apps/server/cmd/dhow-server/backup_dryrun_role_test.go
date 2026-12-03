@@ -49,7 +49,7 @@ func (e *backupEnv) recordingRestore(record string) {
 	e.t.Helper()
 	script := filepath.Join(e.t.TempDir(), "record-restore.sh")
 	body := "#!/bin/sh\n{ printf 'PW=%s\\n' \"$PGPASSWORD\"; for a in \"$@\"; do printf 'ARG=%s\\n' \"$a\"; done; } >> " + record + "\nexec \"$@\"\n"
-	require.NoError(e.t, os.WriteFile(script, []byte(body), 0o700)) //nolint:gosec // The test needs an executable script.
+	require.NoError(e.t, os.WriteFile(script, []byte(body), 0o700))
 	e.pgRestore = script + " " + e.pgRestore
 }
 

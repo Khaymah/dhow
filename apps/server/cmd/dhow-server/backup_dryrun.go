@@ -127,7 +127,8 @@ func checkDryRunURL(raw string) error {
 
 func requireConnectedTo(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
-}, name string) error {
+}, name string,
+) error {
 	var got string
 	if err := q.QueryRow(ctx, databaseNameSQL).Scan(&got); err != nil {
 		return fmt.Errorf("read the name of the database: %w", err)
