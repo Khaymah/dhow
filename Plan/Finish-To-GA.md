@@ -23,9 +23,9 @@
 ## الموجة 2: تنفيذ M9 (بعد إجابات Sabry على أسئلة الخطة)
 
 - [ ] M9.1: `internal/backup` و`dhow-server backup create|list|verify|restore` (U5)
-- [ ] M9.4: اختبارات الحمل و`make load`
-- [ ] M9.5: جرد الـ fuzz وحملة 60 دقيقة لكل هدف
-- [ ] M9.6: مراجعة التهديدات وحزمة نطاق اختبار الاختراق
+- [x] M9.4: اختبارات الحمل و`make load` ([ADR-0122](ADR/0122-load-tests.md))، والـ job الليلي `load-nightly.yml`. فاضل أول تشغيل `full` أخضر على `main`، وتثبيت الحدود بعد أسبوعين
+- [x] M9.5: جرد الـ fuzz ([ADR-0123](ADR/0123-fuzz-inventory-and-campaign.md)، و[`M9-Fuzz-Inventory.md`](M9-Fuzz-Inventory.md)): 35 target جديد، وإصلاحين، وثغرة Medium في فحص Compose اتقفلت. فاضل: حملة الـ 60 دقيقة (تتشغّل يدوي بعد الدمج على `main`)، وأربع مناطق محتاجة جرد أعمق قبل M9.7
+- [x] M9.6: مراجعة التهديدات (`docs/security-model.md` §16) ونطاق المراجعة (`docs/security/pentest-scope.md`) ونتيجة مراجعة M7 (§16.4). فاضل: قرار Sabry على صفوف «ينتظر Sabry» في §16.3، وصفوف النسخ الاحتياطي بعد دمج M9.1، وجرد الـ fuzz من M9.5
 - [x] M10.1: اختبار الترقية في الـ CI (U3)، [ADR-0125](ADR/0125-upgrade-test-in-ci.md). فاضل أول تشغيل أخضر على `main`
 - [x] M11.2: نافذة بروتوكول الـ runner N وN-1، [ADR-0126](ADR/0126-runner-protocol-window.md). `TargetVersion` وعرض الواجهة اتنقلوا لـ M11.5
 - [x] M11.6أ: قناة الإعلانات الأمنية والقوالب ([ADR-0127](ADR/0127-security-advisory-channel.md)). فاضل منها `docs/security/verify-release.md` لأنه محتاج release حقيقي يتجرّب عليه
@@ -38,7 +38,7 @@
 
 ## واقف على Sabry أو طرف خارجي
 
-- [ ] حسابات اختبار GitHub وGitLab (M4.5 وM4.6): الخطوات في [`Provider-Test-Accounts.md`](Provider-Test-Accounts.md)
+- [x] حسابات اختبار GitHub وGitLab (M4.5 وM4.6): Sabry جهّزها يوم 2026-12-03 (4 secrets في environment `providers` و2 variables). التوكنات بتخلص حوالي 2027-03-03. فاضل تأكيد إن `DHOW_GITLAB_TEST_PROJECT` اتصحّح لمسار المشروع الفعلي
 - [x] ~~اختبار اختراق خارجي ومراجعة خارجية لمسارات الدخول (M9)~~: اتلغى بقرار Sabry (ADR-0120)
 - [ ] توقيع `A11y-Manual-Checklist.md` ومراجعة `M7-Arabic-Copy-Review.md`
 - [ ] تشغيل `deploy/m6-demo/run.sh` على VPS نضيف بـ Debian 13: اتأجّل لبعد أول فرق (قرار 8 في M10)
