@@ -118,12 +118,30 @@ describe('the gate of a slide as a function', () => {
     ['secret-new', 'environment', ['owner', 'admin']],
     ['variable-new', 'environment', ['owner', 'admin']],
     ['environment-new', 'project', ['owner', 'admin']],
+    ['secret-edit-API_KEY', 'organization', ['owner', 'admin']],
+    ['variable-edit-API_URL', 'organization', ['owner', 'admin']],
+    ['registry-edit-0190f3a2-7b1c-7c3e-8a52-5d2f9b6e4a10', 'organization', ['owner', 'admin']],
+    ['secret-edit-API_KEY', 'project', ['owner', 'admin', 'maintainer']],
+    ['variable-edit-API_URL', 'project', ['owner', 'admin', 'maintainer']],
+    ['registry-edit-0190f3a2-7b1c-7c3e-8a52-5d2f9b6e4a10', 'project', ['owner', 'admin', 'maintainer']],
+    ['secret-edit-API_KEY', 'environment', ['owner', 'admin']],
+    ['variable-edit-API_URL', 'environment', ['owner', 'admin']],
   ] as const)('%s in the %s scope is for %j only', (slide, scope, allowed) => {
     for (const role of ROLES) {
       expect(slideAllowed(slide, role, role, scope), `${slide} ${scope} ${role}`).toBe(allowed.some((name) => name === role));
     }
     expect(slideAllowed(slide, undefined, undefined, scope)).toBe(false);
   });
+
+  it.each(['secret-edit-API_KEY', 'variable-edit-API_URL', 'registry-edit-0190f3a2-7b1c-7c3e-8a52-5d2f9b6e4a10'] as const)(
+    '%s follows the role in the project and not the role in the organization',
+    (slide) => {
+      expect(slideAllowed(slide, 'developer', 'maintainer', 'project')).toBe(true);
+      expect(slideAllowed(slide, 'maintainer', 'viewer', 'project')).toBe(false);
+      expect(slideAllowed(slide, 'maintainer', 'viewer', 'organization')).toBe(false);
+      expect(slideAllowed(slide, 'admin', 'viewer', 'organization')).toBe(true);
+    },
+  );
 
   it('reads the scope from the address', () => {
     expect(slideScopeOf(false, false)).toBe('organization');

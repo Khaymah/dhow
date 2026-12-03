@@ -54,6 +54,17 @@ func Parse(raw string) (URL, error) {
 	if err := checkCharacters(raw); err != nil {
 		return URL{}, err
 	}
+	u, err := parseScheme(raw)
+	if err != nil {
+		return URL{}, err
+	}
+	if len(u.String()) > MaxURLBytes {
+		return URL{}, ErrTooLong
+	}
+	return u, nil
+}
+
+func parseScheme(raw string) (URL, error) {
 	switch {
 	case strings.HasPrefix(raw, schemeHTTPS):
 		return parseURL(TransportHTTPS, raw[len(schemeHTTPS):])
