@@ -105,7 +105,7 @@ func (c *Client) doBlob(ctx context.Context, build func() (*http.Request, error)
 			c.tokens.invalidate(token)
 			continue
 		}
-		retry, out := c.protocol.handle(err, sent)
+		retry, out := c.protocol.handle(ctx, err, sent)
 		if retry && attempt < maxBlobAttempts {
 			continue
 		}

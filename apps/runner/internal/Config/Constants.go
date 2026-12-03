@@ -8,6 +8,7 @@ const (
 	ProtocolVersion         = "1"
 	ProtocolMin             = 1
 	ProtocolMax             = 1
+	ProtocolRetryAfter      = 10 * time.Minute
 	ProtocolMaxHeader       = "Dhow-Protocol-Max"
 	ProtocolSelectedHeader  = "Dhow-Protocol-Selected"
 	ProtocolMinHeader       = "Dhow-Protocol-Min"

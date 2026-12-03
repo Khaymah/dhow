@@ -90,7 +90,7 @@ func New(o Options) (*Client, error) {
 		o.Now = time.Now
 	}
 	base := o.BaseURL.String() + config.APIPrefix
-	proto := newNegotiator(o.ProtocolMin, o.ProtocolMax)
+	proto := newNegotiator(o.ProtocolMin, o.ProtocolMax, o.Now, o.Log)
 	opts := []connect.ClientOption{
 		connect.WithInterceptors(headers(o.Version, proto)),
 		connect.WithReadMaxBytes(responseMaxBytes),
@@ -150,7 +150,7 @@ func headers(version string, n *negotiator) connect.Interceptor {
 				if err == nil {
 					return res, nil
 				}
-				retry, out := n.handle(err, sent)
+				retry, out := n.handle(ctx, err, sent)
 				if !retry {
 					return nil, out
 				}
