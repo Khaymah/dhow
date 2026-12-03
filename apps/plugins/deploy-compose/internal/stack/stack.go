@@ -92,7 +92,7 @@ func (a *Activator) Prepare(ctx context.Context, r deployrelease.Remote, rel dep
 		return fmt.Errorf("write the record of the compose files: %w", err)
 	}
 	a.pruneRecords(r, rel)
-	if err := a.resolve(ctx, r, rel, res.Images, opt.AllowUnsafe); err != nil {
+	if err := a.resolve(ctx, r, rel, res, opt.AllowUnsafe); err != nil {
 		return err
 	}
 	return a.run(ctx, r, rel, a.pullTimeout(), "pull", "--quiet")
@@ -164,7 +164,7 @@ func (a *Activator) verify(ctx context.Context, r deployrelease.Remote, rel depl
 	if err := checkSources(r, rel, res, opt.AllowUnsafe); err != nil {
 		return err
 	}
-	return a.resolve(ctx, r, rel, images, opt.AllowUnsafe)
+	return a.resolve(ctx, r, rel, res, opt.AllowUnsafe)
 }
 
 func checkSources(r deployrelease.Remote, rel deployrelease.Release, res policy.Result, allowUnsafe bool) error {
@@ -322,7 +322,7 @@ func (a *Activator) run(ctx context.Context, r deployrelease.Remote, rel deployr
 	return nil
 }
 
-func (a *Activator) resolve(ctx context.Context, r deployrelease.Remote, rel deployrelease.Release, images map[string]string, allowUnsafe bool) error {
+func (a *Activator) resolve(ctx context.Context, r deployrelease.Remote, rel deployrelease.Release, checked policy.Result, allowUnsafe bool) error {
 	res, err := a.exec(ctx, r, rel, resolveLimit, "config", "--format", "json")
 	if err != nil {
 		return err
@@ -330,7 +330,7 @@ func (a *Activator) resolve(ctx context.Context, r deployrelease.Remote, rel dep
 	if res.ExitCode != 0 {
 		return refusal(&policy.Violation{Code: resolved.Code, Detail: "docker compose could not resolve the project"})
 	}
-	if err := resolved.Check(res.Output, resolved.Expect{Project: a.Project, ReleaseDir: rel.Path, Images: images, AllowUnsafe: allowUnsafe}); err != nil {
+	if err := resolved.Check(res.Output, resolved.Expect{Project: a.Project, ReleaseDir: rel.Path, Images: checked.Images, MountImages: checked.MountImages, AllowUnsafe: allowUnsafe}); err != nil {
 		return refusal(err)
 	}
 	return nil

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/Khaymah/dhow/apps/plugins/deploy-compose/internal/policy"
@@ -15,6 +16,7 @@ type Expect struct {
 	Project     string
 	ReleaseDir  string
 	Images      map[string]string
+	MountImages []string
 	AllowUnsafe bool
 }
 
@@ -133,7 +135,11 @@ func checkVolumes(name string, v any, e Expect) error {
 		}
 		kind, _ := m["type"].(string)
 		switch kind {
-		case "volume", "tmpfs", "image":
+		case "volume", "tmpfs":
+		case "image":
+			if source, _ := m["source"].(string); !policy.ValidImage(source) || !slices.Contains(e.MountImages, source) {
+				return bad("an image mount of service " + name + " is not the pinned one")
+			}
 		case "bind":
 			if err := checkBind(name, m, e); err != nil {
 				return err

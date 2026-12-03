@@ -59,9 +59,10 @@ type Options struct {
 }
 
 type Result struct {
-	Images map[string]string
-	Binds  []string
-	Files  []string
+	Images      map[string]string
+	MountImages []string
+	Binds       []string
+	Files       []string
 }
 
 func (r Result) Services() []string {
@@ -133,9 +134,10 @@ func asMap(v any) (map[string]any, bool) {
 }
 
 type checker struct {
-	opt   Options
-	binds []string
-	files []string
+	opt         Options
+	binds       []string
+	files       []string
+	mountImages []string
 }
 
 func Check(raw []byte, opt Options) (Result, error) {
@@ -178,7 +180,8 @@ func Check(raw []byte, opt Options) (Result, error) {
 	}
 	slices.Sort(c.binds)
 	slices.Sort(c.files)
-	res.Binds, res.Files = c.binds, c.files
+	slices.Sort(c.mountImages)
+	res.Binds, res.Files, res.MountImages = c.binds, c.files, c.mountImages
 	if opt.AllowUnsafe {
 		return res, nil
 	}

@@ -162,6 +162,33 @@ func TestASecretOrAConfigFromAFileOfTheReleasePasses(t *testing.T) {
 	require.NoError(t, resolved.Check(out, expect()))
 }
 
+const (
+	assets = "reg.example.com/shop/assets@sha256:0000000000000000000000000000000000000000000000000000000000000003"
+	other  = "reg.example.com/shop/assets@sha256:0000000000000000000000000000000000000000000000000000000000000004"
+)
+
+func withImageMount(source string) func(_, web map[string]any) {
+	return func(_, web map[string]any) {
+		web["volumes"] = []any{map[string]any{"type": "image", "source": source, "target": "/m"}}
+	}
+}
+
+func TestAnImageMountIsOnlyTheOneThatWasChecked(t *testing.T) {
+	e := expect()
+	e.MountImages = []string{assets}
+	require.NoError(t, resolved.Check(model(withImageMount(assets)), e))
+	for name, source := range map[string]string{
+		"another digest": other,
+		"a tag":          "reg.example.com/shop/assets:1",
+		"no source":      "",
+	} {
+		assert.Equal(t, resolved.Code, code(t, resolved.Check(model(withImageMount(source)), e)), name)
+	}
+	assert.Equal(t, resolved.Code, code(t, resolved.Check(model(withImageMount(assets)), expect())), "nothing was checked")
+	e.AllowUnsafe = true
+	assert.Equal(t, resolved.Code, code(t, resolved.Check(model(withImageMount(other)), e)), "the administrator option")
+}
+
 func TestAReservedLabelIsRefusedEvenWithTheAdministratorOption(t *testing.T) {
 	e := expect()
 	e.AllowUnsafe = true
@@ -232,6 +259,7 @@ func TestRealComposeOutputOfAcceptedFilesPassesAndOfDangerousFilesDoesNot(t *tes
 		"services:\n  web:\n    image: " + image + "\n    read_only: true\n    tmpfs: [/tmp]\n    command: ['run', '$$HOME']\n    healthcheck:\n      test: ['CMD', 'true']\n    init: true\n    volumes:\n      - /cache\n",
 		"name: shop\nservices:\n  web:\n    image: " + image + "\n    volumes:\n      - type: bind\n        source: ./conf\n        target: /conf\n        read_only: true\n",
 		"services:\n  web:\n    image: " + image + "\n    secrets: [key]\n    configs: [app]\n    logging:\n      driver: json-file\n      options:\n        max-size: 10m\nsecrets:\n  key:\n    file: ./conf/key\nconfigs:\n  app:\n    file: ./conf/app.toml\n",
+		"services:\n  web:\n    image: " + image + "\n    volumes:\n      - type: image\n        source: " + assets + "\n        target: /assets\n",
 	}
 	for i, file := range accepted {
 		dir := t.TempDir()
@@ -242,7 +270,7 @@ func TestRealComposeOutputOfAcceptedFilesPassesAndOfDangerousFilesDoesNot(t *tes
 		override, err := policy.Override(res.Images)
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "compose.dhow.yaml"), override, 0o644))
-		require.NoError(t, resolved.Check(realModel(t, dir), resolved.Expect{Project: "shop", ReleaseDir: dir, Images: res.Images}), "case %d", i)
+		require.NoError(t, resolved.Check(realModel(t, dir), resolved.Expect{Project: "shop", ReleaseDir: dir, Images: res.Images, MountImages: res.MountImages}), "case %d", i)
 	}
 
 	dangerous := map[string]string{

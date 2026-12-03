@@ -71,7 +71,7 @@ The project name (`ComposeProject`), the file name (`ComposeFile`) and the optio
 
 ## Images by digest
 
-After the `images` input is merged with the file, the image of every service must have the form `name@sha256:...`. Anything else stops the deploy with `COMPOSE_IMAGE_NOT_PINNED` before any connection.
+After the `images` input is merged with the file, the image of every service must have the form `name@sha256:...`. Anything else stops the deploy with `COMPOSE_IMAGE_NOT_PINNED` before any connection. The same rule applies to the image that a mount of type `image` names (`source`): it must have the form `name@sha256:...` in the file, and the `images` input does not change it. After Compose computes the file it must be the one that was checked, or the deploy fails with `COMPOSE_RESOLVED_UNSAFE`.
 
 Images can be pinned from the pipeline instead of the file. This helps when an earlier job builds the image and knows the digest:
 

@@ -16,6 +16,9 @@ func (c *checker) volumesAlways(name string, svc map[string]any) error {
 		if code == invalidEntry {
 			return invalid("a volume entry of service %s is not valid", name)
 		}
+		if code == mountNotPinned {
+			return &Violation{Code: CodeNotPinned, Service: name, Detail: "a mount of type image is not pinned by digest"}
+		}
 		if code != "" {
 			return always(code, name)
 		}
@@ -67,8 +70,10 @@ func (c *checker) longMount(m map[string]any) string {
 		return "INTERPOLATION"
 	}
 	switch strings.ToLower(kind) {
-	case "volume", "tmpfs", "image", "cluster":
+	case "volume", "tmpfs", "cluster":
 		return ""
+	case "image":
+		return c.imageMount(source)
 	case "bind":
 		return c.mountCode(source, !truthy(m["read_only"]))
 	case "":
@@ -78,6 +83,16 @@ func (c *checker) longMount(m map[string]any) string {
 		return ""
 	}
 	return "BIND_OUTSIDE"
+}
+
+func (c *checker) imageMount(source string) string {
+	if !pinned.MatchString(source) {
+		return mountNotPinned
+	}
+	if !slices.Contains(c.mountImages, source) {
+		c.mountImages = append(c.mountImages, source)
+	}
+	return ""
 }
 
 func isBindSource(source string) bool {
