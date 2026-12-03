@@ -115,6 +115,32 @@ func TestParseRefusesDangerousAddresses(t *testing.T) {
 	}
 }
 
+func TestParseCanonicalFormStaysWithinTheLimit(t *testing.T) {
+	prefix := "git@git.example.com:"
+	tests := []struct {
+		name string
+		raw  string
+		want error
+	}{
+		{"an scp address whose canonical form is over the limit", prefix + strings.Repeat("a", MaxURLBytes-len(prefix)), ErrTooLong},
+		{"an scp address whose canonical form is at the limit", prefix + strings.Repeat("a", MaxURLBytes-len("ssh://git@git.example.com/")), nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			u, err := Parse(tt.raw)
+			if tt.want != nil {
+				require.ErrorIs(t, err, tt.want)
+				return
+			}
+			require.NoError(t, err)
+			require.LessOrEqual(t, len(u.String()), MaxURLBytes)
+			again, err := Parse(u.String())
+			require.NoError(t, err)
+			require.Equal(t, u, again)
+		})
+	}
+}
+
 func FuzzCloneUrl(f *testing.F) {
 	for _, seed := range []string{
 		"https://git.example.com/a.git", "ssh://git@git.example.com:2222/a.git", "git@git.example.com:a/b.git",
