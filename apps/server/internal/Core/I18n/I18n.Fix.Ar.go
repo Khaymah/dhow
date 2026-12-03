@@ -147,7 +147,7 @@ var arFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"BACKUP_RESTORE_FAILED_AFTER_WIPE":     "قاعدة البيانات فارغة الآن. أصلح السبب المذكور في الرسالة، ثم شغّل أمر الاسترجاع نفسه مرة أخرى.",
 	"BACKUP_CONFIG_WRITE_FAILED":           "استُرجعت قاعدة البيانات ولم تُكتب بعض ملفات الإعدادات. أصلح السبب، ثم أعد الاسترجاع مع --force والتأكيد.",
 	"BACKUP_NO_KEYRING":                    "هذه النسخة بلا ملف سلسلة مفاتيح، فلا يمكن استرجاعها. استخدم نسخة أنشأها الأمر dhow-server backup create.",
-	"MIGRATE_DRYRUN_NO_DATABASE":           "مرّر --admin-url-file بعنوان مستخدم قاعدة بيانات يستطيع إنشاء قواعد، أو امنح مستخدمك هذا الحق.",
+	"MIGRATE_DRYRUN_NO_DATABASE":           "مرّر --admin-url-file بمستخدم يملك CREATEDB وهو عضو في مستخدم داو للقاعدة، والمشرف يصلح لكنه غير لازم. الاسترجاع لا يعمل بهذا المستخدم أبدًا.",
 	"MIGRATE_DRYRUN_RESTORE_FAILED":        "اقرأ رسالة أداة الاسترجاع، وتأكد أن pg_restore بالإصدار 18 أو أحدث. لم تُمَس قاعدة البيانات الحية.",
 	"MIGRATE_DRYRUN_MIGRATION_FAILED":      "لا ترقِّ الآن. التحديث المذكور في الرسالة يفشل على نسخة من بياناتك. أبلغ عنه مع الرسالة.",
 }

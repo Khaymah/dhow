@@ -46,7 +46,8 @@ var (
 	errDryRunMigrate     = errors.New("MIGRATE_DRYRUN_MIGRATION_FAILED: a pending migration failed on the restored copy of the backup; the live database was not touched")
 	errDryRunSameName    = errors.New("the temporary database name is the name of the live database")
 	errDryRunAdminURL    = errors.New("the admin database address is not usable")
-	errDryRunAdminRights = errors.New("the database user may not create databases; pass --admin-url-file with the address of a user that may")
+	errDryRunAdminRights = errors.New("the admin database user may not create a database owned by the Dhow database user; pass --admin-url-file with the address of a user that has CREATEDB and is a member of the Dhow database user (a superuser works but is not needed); the restore and the migrations never run as that user")
+	errDryRunLiveURL     = errors.New("the database address has no user name")
 )
 
 type dryRunOptions struct {
@@ -137,12 +138,24 @@ func adminURL(live config.MigrateConfig, file string) (string, error) {
 	return checked.DatabaseURL, nil
 }
 
-func createTempDatabase(ctx context.Context, admin string) (*dryRunDatabase, error) {
+func liveRole(liveURL string) (string, error) {
+	cfg, err := pgx.ParseConfig(liveURL)
+	if err != nil || cfg.User == "" {
+		return "", errDryRunLiveURL
+	}
+	return cfg.User, nil
+}
+
+func createTempDatabase(ctx context.Context, admin, liveURL string) (*dryRunDatabase, error) {
 	name, err := tempDatabaseName()
 	if err != nil {
 		return nil, err
 	}
-	target, err := withDatabaseName(admin, name)
+	target, err := withDatabaseName(liveURL, name)
+	if err != nil {
+		return nil, err
+	}
+	role, err := liveRole(liveURL)
 	if err != nil {
 		return nil, err
 	}
@@ -150,21 +163,26 @@ func createTempDatabase(ctx context.Context, admin string) (*dryRunDatabase, err
 	if err != nil {
 		return nil, fmt.Errorf("%w: connect: %w", errDryRunCreate, err)
 	}
-	var live string
-	if err := conn.QueryRow(ctx, databaseNameSQL).Scan(&live); err != nil {
+	var current string
+	if err := conn.QueryRow(ctx, databaseNameSQL).Scan(&current); err != nil {
 		return nil, errors.Join(errDryRunCreate, err, conn.Close(ctx))
 	}
-	if live == name || !reTempDatabase.MatchString(name) {
+	if current == name || !reTempDatabase.MatchString(name) {
 		return nil, errors.Join(errDryRunSameName, conn.Close(ctx))
 	}
-	if _, err := conn.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
+	db := &dryRunDatabase{name: name, url: target, admin: conn}
+	quoted := pgx.Identifier{name}.Sanitize()
+	if _, err := conn.Exec(ctx, "CREATE DATABASE "+quoted+" OWNER "+pgx.Identifier{role}.Sanitize()); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == sqlStateNoRight {
 			err = errors.Join(errDryRunAdminRights, err)
 		}
 		return nil, errors.Join(errDryRunCreate, err, conn.Close(ctx))
 	}
-	return &dryRunDatabase{name: name, url: target, admin: conn}, nil
+	if _, err := conn.Exec(ctx, "REVOKE CONNECT ON DATABASE "+quoted+" FROM PUBLIC"); err != nil {
+		return nil, errors.Join(errDryRunCreate, err, db.drop(ctx))
+	}
+	return db, nil
 }
 
 func (d *dryRunDatabase) drop(ctx context.Context) error {
@@ -215,7 +233,7 @@ func migrateAgainstBackup(ctx context.Context, host backupHost, opts dryRunOptio
 	l := &lines{w: host.Out}
 	m := content.manifest
 	l.printf("Backup: %s (dhow %s, schema %d, floor %s, taken %s)", opts.File, m.DhowVersion, m.SchemaVersion, m.SchemaFloor, m.CreatedAt.Format(timestampLayout))
-	temp, err := createTempDatabase(ctx, admin)
+	temp, err := createTempDatabase(ctx, admin, live.DatabaseURL)
 	if err != nil {
 		return err
 	}

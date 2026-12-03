@@ -147,7 +147,7 @@ var enFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"BACKUP_RESTORE_FAILED_AFTER_WIPE":     "The database is empty now. Fix the cause in the message, then run the same restore command again.",
 	"BACKUP_CONFIG_WRITE_FAILED":           "The database was restored but some config files were not. Fix the cause, then run the restore again with --force and the confirmation.",
 	"BACKUP_NO_KEYRING":                    "This backup has no keyring file, so it cannot be restored. Use a backup that dhow-server backup create made.",
-	"MIGRATE_DRYRUN_NO_DATABASE":           "Pass --admin-url-file with the address of a database user that may create databases, or give your user that right.",
+	"MIGRATE_DRYRUN_NO_DATABASE":           "Pass --admin-url-file with a user that has CREATEDB and is a member of the Dhow database user; a superuser works but is not needed. The restore never runs as that user.",
 	"MIGRATE_DRYRUN_RESTORE_FAILED":        "Read the message of the restore tool. Check that pg_restore is version 18 or newer. The live database was not touched.",
 	"MIGRATE_DRYRUN_MIGRATION_FAILED":      "Do not upgrade yet. The migration in the message fails on a copy of your data. Report it with the message.",
 }
