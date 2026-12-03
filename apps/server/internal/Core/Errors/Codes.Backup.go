@@ -1,0 +1,25 @@
+package apperrors
+
+const (
+	CodeBackupNotABackup        = "BACKUP_NOT_A_BACKUP"
+	CodeBackupFormatUnsupported = "BACKUP_FORMAT_UNSUPPORTED"
+	CodeBackupWrongKey          = "BACKUP_WRONG_KEY"
+	CodeBackupCorrupt           = "BACKUP_CORRUPT"
+	CodeBackupTruncated         = "BACKUP_TRUNCATED"
+	CodeBackupChunkMissing      = "BACKUP_CHUNK_MISSING"
+	CodeBackupChunkOrder        = "BACKUP_CHUNK_ORDER"
+	CodeBackupTrailingData      = "BACKUP_TRAILING_DATA"
+	CodeBackupManifestInvalid   = "BACKUP_MANIFEST_INVALID"
+	CodeBackupPartMismatch      = "BACKUP_PART_MISMATCH"
+	CodeBackupKeyFileInvalid    = "BACKUP_KEY_FILE_INVALID"
+	CodeBackupNoSpace           = "BACKUP_NO_SPACE"
+	CodeBackupTooLarge          = "BACKUP_TOO_LARGE"
+	CodeBackupPruneFailed       = "BACKUP_PRUNE_FAILED"
+	CodeBackupRestoreRefused    = "BACKUP_RESTORE_REFUSED"
+	CodeBackupRestoreWiped      = "BACKUP_RESTORE_FAILED_AFTER_WIPE"
+	CodeBackupConfigWriteFailed = "BACKUP_CONFIG_WRITE_FAILED"
+	CodeBackupNoKeyring         = "BACKUP_NO_KEYRING"
+	CodeDryRunNoDatabase        = "MIGRATE_DRYRUN_NO_DATABASE"
+	CodeDryRunRestoreFailed     = "MIGRATE_DRYRUN_RESTORE_FAILED"
+	CodeDryRunMigrationFailed   = "MIGRATE_DRYRUN_MIGRATION_FAILED"
+)

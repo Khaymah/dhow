@@ -11,6 +11,7 @@ import (
 	"time"
 
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	apperrors "github.com/Khaymah/dhow/apps/server/internal/Core/Errors"
 	"github.com/Khaymah/dhow/internal/backup"
 )
 
@@ -141,6 +142,7 @@ func runBackupWith(ctx context.Context, args []string, host backupHost) error {
 
 type backupError struct {
 	code int
+	name string
 	err  error
 }
 
@@ -149,6 +151,8 @@ func (e *backupError) Error() string { return e.err.Error() }
 func (e *backupError) Unwrap() error { return e.err }
 
 func (e *backupError) ExitCode() int { return e.code }
+
+func (e *backupError) Name() string { return e.name }
 
 var (
 	errNoSpace            = errors.New("BACKUP_NO_SPACE: there is not enough free space; nothing was written")
@@ -181,33 +185,40 @@ var backupExitCodes = map[string]int{
 	backup.CodeKeyFile:           90,
 }
 
+type exitRule struct {
+	match []error
+	code  int
+	name  string
+}
+
+var exitRules = []exitRule{
+	{[]error{errNoSpace}, exitNoSpace, apperrors.CodeBackupNoSpace},
+	{[]error{errRestoreWiped}, exitRestoreWiped, apperrors.CodeBackupRestoreWiped},
+	{[]error{errConfigAfterRestore}, exitConfigWrite, apperrors.CodeBackupConfigWriteFailed},
+	{[]error{errRestoreRefused, errConfigExists, errConfigWhere, errConfigDestination, errConfigConflict}, exitRestoreRefused, apperrors.CodeBackupRestoreRefused},
+	{[]error{errBackupHasNoKR}, exitNoKeyring, apperrors.CodeBackupNoKeyring},
+	{[]error{errDryRunCreate, errDryRunSameName, errDryRunAdminURL}, exitDryRunCreate, apperrors.CodeDryRunNoDatabase},
+	{[]error{errDryRunRestore}, exitDryRunRestore, apperrors.CodeDryRunRestoreFailed},
+	{[]error{errDryRunMigrate}, exitDryRunMigrate, apperrors.CodeDryRunMigrationFailed},
+	{[]error{errTooLarge}, exitTooLarge, apperrors.CodeBackupTooLarge},
+	{[]error{errPruneFailed}, exitPrune, apperrors.CodeBackupPruneFailed},
+}
+
 func asBackupError(err error) error {
-	switch {
-	case err == nil:
+	if err == nil {
 		return nil
-	case errors.Is(err, errNoSpace):
-		return &backupError{code: exitNoSpace, err: err}
-	case errors.Is(err, errRestoreWiped):
-		return &backupError{code: exitRestoreWiped, err: err}
-	case errors.Is(err, errConfigAfterRestore):
-		return &backupError{code: exitConfigWrite, err: err}
-	case errors.Is(err, errRestoreRefused), errors.Is(err, errConfigExists), errors.Is(err, errConfigWhere), errors.Is(err, errConfigDestination), errors.Is(err, errConfigConflict):
-		return &backupError{code: exitRestoreRefused, err: err}
-	case errors.Is(err, errBackupHasNoKR):
-		return &backupError{code: exitNoKeyring, err: err}
-	case errors.Is(err, errDryRunCreate), errors.Is(err, errDryRunSameName), errors.Is(err, errDryRunAdminURL):
-		return &backupError{code: exitDryRunCreate, err: err}
-	case errors.Is(err, errDryRunRestore):
-		return &backupError{code: exitDryRunRestore, err: err}
-	case errors.Is(err, errDryRunMigrate):
-		return &backupError{code: exitDryRunMigrate, err: err}
-	case errors.Is(err, errTooLarge):
-		return &backupError{code: exitTooLarge, err: err}
-	case errors.Is(err, errPruneFailed):
-		return &backupError{code: exitPrune, err: err}
 	}
-	if code, ok := backupExitCodes[backup.CodeOf(err)]; ok {
-		return &backupError{code: code, err: fmt.Errorf("%s: %w", backup.CodeOf(err), err)}
+	for _, rule := range exitRules {
+		for _, m := range rule.match {
+			if errors.Is(err, m) {
+				return &backupError{code: rule.code, name: rule.name, err: err}
+			}
+		}
+	}
+	if name := backup.CodeOf(err); name != "" {
+		if code, ok := backupExitCodes[name]; ok {
+			return &backupError{code: code, name: name, err: fmt.Errorf("%s: %w", name, err)}
+		}
 	}
 	return err
 }

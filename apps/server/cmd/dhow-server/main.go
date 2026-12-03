@@ -25,6 +25,7 @@ const (
 func main() {
 	if err := run(context.Background(), os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "dhow-server:", err)
+		printFix(os.Stderr, err, config.LocaleFromEnv())
 		os.Exit(exitCode(err))
 	}
 }

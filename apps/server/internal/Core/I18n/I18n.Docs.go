@@ -22,6 +22,7 @@ const (
 	pageProjects        = "guides/projects.md"
 	pageRunnerRegister  = "runner/register.md"
 	pageNotifications   = "guides/notifications.md"
+	pageBackup          = "install/backup.md"
 )
 
 var (
@@ -67,6 +68,11 @@ var (
 	refRefused        = docsRef{pageNotifications, "ما-يرفض-داو-الوصول-إليه", "what-dhow-refuses-to-reach"}
 	refDelivery       = docsRef{pageNotifications, "التسليم-وإعادة-المحاولة", "delivery-and-retries"}
 	refNotifyTrouble  = docsRef{pageNotifications, "استكشاف-الأخطاء", "troubleshooting"}
+	refBackupKey      = docsRef{pageBackup, "المفتاح-وسلسلة-المفاتيح", "the-key-and-the-keyring"}
+	refBackupCreate   = docsRef{pageBackup, "أخذ-نسخة", "take-a-backup"}
+	refBackupRestore  = docsRef{pageBackup, "الاسترجاع", "restore"}
+	refBackupDryRun   = docsRef{pageBackup, "تجربة-الترقية-على-نسخة", "try-an-upgrade-on-a-backup"}
+	refBackupExit     = docsRef{pageBackup, "رموز-الخروج", "exit-codes"}
 )
 
 var docsRefs = map[string]docsRef{
@@ -178,6 +184,27 @@ var docsRefs = map[string]docsRef{
 	"ROLLBACK_SETTINGS_INVALID":            refRollback,
 	"ENVIRONMENT_PAUSED":                   refEnvPause,
 	"TARGET_KEY_NEEDS_FACTOR":              refAccessKey,
+	"BACKUP_NOT_A_BACKUP":                  refBackupExit,
+	"BACKUP_FORMAT_UNSUPPORTED":            refBackupExit,
+	"BACKUP_WRONG_KEY":                     refBackupKey,
+	"BACKUP_CORRUPT":                       refBackupExit,
+	"BACKUP_TRUNCATED":                     refBackupExit,
+	"BACKUP_CHUNK_MISSING":                 refBackupExit,
+	"BACKUP_CHUNK_ORDER":                   refBackupExit,
+	"BACKUP_TRAILING_DATA":                 refBackupExit,
+	"BACKUP_MANIFEST_INVALID":              refBackupExit,
+	"BACKUP_PART_MISMATCH":                 refBackupExit,
+	"BACKUP_KEY_FILE_INVALID":              refBackupKey,
+	"BACKUP_NO_SPACE":                      refBackupCreate,
+	"BACKUP_TOO_LARGE":                     refBackupCreate,
+	"BACKUP_PRUNE_FAILED":                  refBackupCreate,
+	"BACKUP_RESTORE_REFUSED":               refBackupRestore,
+	"BACKUP_RESTORE_FAILED_AFTER_WIPE":     refBackupRestore,
+	"BACKUP_CONFIG_WRITE_FAILED":           refBackupRestore,
+	"BACKUP_NO_KEYRING":                    refBackupRestore,
+	"MIGRATE_DRYRUN_NO_DATABASE":           refBackupDryRun,
+	"MIGRATE_DRYRUN_RESTORE_FAILED":        refBackupDryRun,
+	"MIGRATE_DRYRUN_MIGRATION_FAILED":      refBackupDryRun,
 }
 
 func Fix(locale Locale, code string) string {
