@@ -38,7 +38,7 @@
 
 ## واقف على Sabry أو طرف خارجي
 
-- [ ] حسابات اختبار GitHub وGitLab (M4.5 وM4.6)
+- [ ] حسابات اختبار GitHub وGitLab (M4.5 وM4.6): الخطوات في [`Provider-Test-Accounts.md`](Provider-Test-Accounts.md)
 - [ ] اختبار اختراق خارجي ومراجعة خارجية لمسارات الدخول (M9)
 - [ ] توقيع `A11y-Manual-Checklist.md` ومراجعة `M7-Arabic-Copy-Review.md`
 - [ ] تشغيل `deploy/m6-demo/run.sh` على VPS نضيف بـ Debian 13
