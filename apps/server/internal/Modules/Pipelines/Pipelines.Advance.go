@@ -166,6 +166,9 @@ func (s *Service) launch(ctx context.Context, q *sqlc.Queries, st *step, i int, 
 			return true, s.endRunJob(ctx, q, st, i, state, reason)
 		}
 		env = e
+		if !env.RefAllowed {
+			return true, s.endWithDetail(ctx, q, st, i, models.JobSkipped, models.ReasonEnvironmentRef, refDetail(st.run, env.Name))
+		}
 		if vars, err = s.environmentVars(ctx, q, st.run, env.ID); err != nil {
 			return false, err
 		}
@@ -184,9 +187,6 @@ func (s *Service) launch(ctx context.Context, q *sqlc.Queries, st *step, i int, 
 	}
 	if !run {
 		return true, s.endRunJob(ctx, q, st, i, models.JobSkipped, models.ReasonConditionFalse)
-	}
-	if env != nil && !env.RefAllowed {
-		return true, s.endWithDetail(ctx, q, st, i, models.JobSkipped, models.ReasonEnvironmentRef, refDetail(st.run, env.Name))
 	}
 	spec, origin, err := plan.BuildWithOrigins(ctx, evalCtx)
 	if errors.Is(err, pipelinespec.ErrSecretScope) {

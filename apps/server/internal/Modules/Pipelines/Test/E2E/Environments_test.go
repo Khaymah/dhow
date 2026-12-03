@@ -201,6 +201,23 @@ func TestABranchTheEnvironmentDoesNotAllowIsSkippedWithoutOpeningASecret(t *test
 	}
 }
 
+func TestAConditionNeverReadsProtectedVariablesOnARefTheEnvironmentRefuses(t *testing.T) {
+	for _, condition := range []string{"vars.TARGET == 'staging-9'", "vars.TARGET == 'prod-1'"} {
+		t.Run(condition, func(t *testing.T) {
+			w := newWorld(t)
+			w.production(t)
+			w.defs.Put(shaA, pipeline(strings.Replace(envPipeline, "vars.TARGET == 'prod-1'", condition, 1)))
+			got := w.env.Deliver(w.trigger(triggers.EventPush, "refs/heads/feature/login", shaA))
+			require.True(t, got.Created)
+			w.env.StartRuns()
+			w.complete(t, "build")
+			deploy := w.env.RunJobs(got.RunID)["deploy"]
+			assert.Equal(t, []string{"skipped", "ENVIRONMENT_REF_NOT_ALLOWED"}, []string{deploy.State, deploy.Reason})
+			assert.False(t, w.secretUsed(t))
+		})
+	}
+}
+
 func TestAPullRequestReachesTheEnvironmentOnlyWhenTheEnvironmentAllowsIt(t *testing.T) {
 	for _, allow := range []bool{false, true} {
 		w := newWorld(t)
