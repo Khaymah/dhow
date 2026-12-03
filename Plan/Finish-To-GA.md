@@ -29,7 +29,8 @@
 - [x] M10.1: اختبار الترقية في الـ CI (U3)، [ADR-0125](ADR/0125-upgrade-test-in-ci.md). فاضل أول تشغيل أخضر على `main`
 - [x] M11.2: نافذة بروتوكول الـ runner N وN-1، [ADR-0126](ADR/0126-runner-protocol-window.md). `TargetVersion` وعرض الواجهة اتنقلوا لـ M11.5
 - [x] M11.6أ: قناة الإعلانات الأمنية والقوالب ([ADR-0127](ADR/0127-security-advisory-channel.md)). فاضل منها `docs/security/verify-release.md` لأنه محتاج release حقيقي يتجرّب عليه
-- [ ] بعدهم بالترتيب: M9.2 وM9.3، وM9.7 (مراجعة داخلية مستقلة)، وM9.8 وM9.9
+- [x] M9.7: ست مراجعات داخلية مستقلة بسياق نضيف ([ADR-0120](ADR/0120-internal-security-review-only.md)). مفيش Critical ولا High، و7 Medium و13 Low و8 Info في [`M9-Findings.md`](M9-Findings.md)
+- [ ] بعدهم بالترتيب: M9.2 وM9.3، وM9.8 (إصلاح الـ 7 Medium، والـ Low اللي ليها إصلاح صغير) وM9.9
 
 ## الموجة 3: M10 ثم M11
 
