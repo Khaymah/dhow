@@ -102,24 +102,34 @@ func TestEnvRoundTrip(t *testing.T) {
 }
 
 func TestRenderEnvQuotesWhatTheBareFormWouldChange(t *testing.T) {
-	for name, value := range map[string]string{
-		"empty": "", "plain": "abc", "quoted": `"q"`, "single quoted": `'q'`, "inner quote": `a"b`, "escaped quote": `a\"b`,
-		"backslash": `a\b`, "trailing backslash": `x\`, "hash": "#c", "equals": "a=b=c", "leading space": "  a", "trailing space": "a  ",
-		"only spaces": "   ", "dollar": "$HOME", "backtick": "`x`", "lone quote": `"`, "arabic": "مرحبا",
+	for name, c := range map[string]struct{ value, line string }{
+		"empty":              {"", "K="},
+		"plain":              {"abc", "K=abc"},
+		"address":            {"https://dhow.example.com:8443/a?b=c&d=[::1]", "K=https://dhow.example.com:8443/a?b=c&d=[::1]"},
+		"equals":             {"a=b=c", "K=a=b=c"},
+		"hash":               {"#c", "K=#c"},
+		"dollar":             {"$HOME", "K=$HOME"},
+		"arabic":             {"مرحبا", "K=مرحبا"},
+		"quoted":             {`"q"`, `K='"q"'`},
+		"inner quote":        {`a"b`, `K='a"b'`},
+		"lone quote":         {`"`, `K='"'`},
+		"escaped quote":      {`a\"b`, `K='a\"b'`},
+		"backslash":          {`a\b`, `K='a\b'`},
+		"trailing backslash": {`x\`, `K='x\'`},
+		"leading space":      {"  a", "K='  a'"},
+		"trailing space":     {"a  ", "K='a  '"},
+		"only spaces":        {"   ", "K='   '"},
+		"single quoted":      {`'q'`, `K="'q'"`},
+		"lone single quote":  {`'`, `K="'"`},
+		"both quotes":        {`a'b"c\d`, `K="a'b\"c\\d"`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			entries := []installer.EnvEntry{{Key: "K", Value: value}}
-			require.NoError(t, installer.CheckEnv(entries))
-			assert.Equal(t, entries, installer.ParseEnv(installer.RenderEnv(entries, nil)))
+			entries := []installer.EnvEntry{{Key: "K", Value: c.value}}
+			rendered := installer.RenderEnv(entries, nil)
+			assert.Equal(t, c.line+"\n", string(rendered))
+			assert.Equal(t, entries, installer.ParseEnv(rendered))
 		})
 	}
-	for name, value := range map[string]string{"newline": "a\nb", "carriage return": "a\rb", "nul": "a\x00b"} {
-		t.Run(name, func(t *testing.T) {
-			require.ErrorIs(t, installer.CheckEnv([]installer.EnvEntry{{Key: "K", Value: value}}), installer.ErrEnvEntry)
-		})
-	}
-	require.ErrorIs(t, installer.CheckEnv([]installer.EnvEntry{{Key: "A=B", Value: "x"}}), installer.ErrEnvEntry)
-	assert.Equal(t, "K=plain\n", string(installer.RenderEnv([]installer.EnvEntry{{Key: "K", Value: "plain"}}, nil)))
 }
 
 func TestExecuteSkipsDoneStepsAndRollsBackAFailure(t *testing.T) {

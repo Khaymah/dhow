@@ -3,12 +3,8 @@ package installer
 import (
 	"bufio"
 	"bytes"
-	"errors"
-	"fmt"
 	"strings"
 )
-
-var ErrEnvEntry = errors.New("cannot be written to an env file")
 
 type EnvEntry struct {
 	Key   string
@@ -41,22 +37,15 @@ func EnvValue(entries []EnvEntry, key string) string {
 	return ""
 }
 
-func CheckEnv(entries ...[]EnvEntry) error {
-	for _, list := range entries {
-		for _, e := range list {
-			if e.Key == "" || strings.TrimSpace(e.Key) != e.Key || strings.ContainsAny(e.Key, "= \t\r\n\x00") || strings.HasPrefix(e.Key, "#") || strings.ContainsAny(e.Value, "\r\n\x00") {
-				return fmt.Errorf("entry %q %w", e.Key, ErrEnvEntry)
-			}
-		}
-	}
-	return nil
-}
-
 func renderValue(v string) string {
-	if Unquote(strings.TrimSpace(v)) == v {
+	switch {
+	case !strings.ContainsAny(v, "\\\"'") && strings.TrimSpace(v) == v:
 		return v
+	case !strings.Contains(v, "'"):
+		return "'" + v + "'"
+	default:
+		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(v) + `"`
 	}
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(v) + `"`
 }
 
 func RenderEnv(managed, existing []EnvEntry) []byte {

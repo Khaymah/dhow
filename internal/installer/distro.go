@@ -68,7 +68,7 @@ func Unquote(v string) string {
 		return unescapeDouble(v[1 : len(v)-1])
 	}
 	if len(v) >= 2 && v[0] == '\'' && v[len(v)-1] == '\'' {
-		v = v[1 : len(v)-1]
+		return v[1 : len(v)-1]
 	}
 	return strings.ReplaceAll(v, `\"`, `"`)
 }

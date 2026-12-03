@@ -41,12 +41,12 @@ func FuzzParseEnv(f *testing.F) {
 }
 
 func FuzzRenderEnvRoundTrip(f *testing.F) {
-	for _, s := range []string{"", "plain", `"q"`, `'q'`, `a"b`, `a\"b`, `\`, `x\`, " lead", "trail ", "a=b", "#c", `"`, `""`, "$HOME", "`x`", "مرحبا"} {
+	for _, s := range []string{"", "plain", `"q"`, `'q'`, `a"b`, `a\"b`, `\`, `x\`, " lead", "trail ", "a=b", "#c", `"`, `""`, "$HOME", "`x`", "مرحبا", `'`, `a'b"c\d`, `'a`, `"a`} {
 		f.Add("K", s)
 	}
 	f.Fuzz(func(t *testing.T, key, value string) {
 		entries := []installer.EnvEntry{{Key: key, Value: value}}
-		if err := installer.CheckEnv(entries); err != nil {
+		if key == "" || strings.TrimSpace(key) != key || strings.ContainsAny(key, "= \t\r\n\x00") || strings.HasPrefix(key, "#") || strings.ContainsAny(value, "\r\n\x00") {
 			return
 		}
 		got := installer.ParseEnv(installer.RenderEnv(entries, nil))
