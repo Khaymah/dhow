@@ -7,6 +7,7 @@ apps/web/E2E/Report/
 apps/server/internal/App/WebDist/*
 !apps/server/internal/App/WebDist/.keep
 coverage.out
+/apps/server/cmd/dhow-server/dhow-server
 *.test
 
 # Dependencies

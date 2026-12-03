@@ -30,6 +30,10 @@ func main() {
 }
 
 func exitCode(err error) int {
+	var backupFailure *backupError
+	if errors.As(err, &backupFailure) {
+		return backupFailure.ExitCode()
+	}
 	var incompatible *migrations.IncompatibleError
 	if errors.As(err, &incompatible) {
 		return incompatible.ExitCode()
@@ -53,11 +57,13 @@ func run(ctx context.Context, args []string) error {
 		return runMigrate(ctx, args[1:])
 	case args[0] == app.CommandKeys:
 		return runKeys(ctx, args[1:])
+	case args[0] == commandBackup:
+		return runBackupSignals(ctx, args[1:])
 	case installer.IsCommand(args[0]):
 		return runInstaller(ctx, args)
 	default:
-		return fmt.Errorf("unknown command %q; run without arguments to start the server, or use %q, %q, %q, %q, %q, %q or %q",
-			args[0], commandHealthcheck, commandVersion, app.CommandMigrate, app.CommandKeys, installer.CommandInstall, installer.CommandDoctor, installer.CommandUninstall)
+		return fmt.Errorf("unknown command %q; run without arguments to start the server, or use %q, %q, %q, %q, %q, %q, %q or %q",
+			args[0], commandHealthcheck, commandVersion, app.CommandMigrate, app.CommandKeys, commandBackup, installer.CommandInstall, installer.CommandDoctor, installer.CommandUninstall)
 	}
 }
 
@@ -71,6 +77,12 @@ func runKeys(ctx context.Context, args []string) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return app.RunKeys(ctx, args, os.Stdout)
+}
+
+func runBackupSignals(ctx context.Context, args []string) error {
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return runBackup(ctx, args)
 }
 
 func runInstaller(ctx context.Context, args []string) error {
