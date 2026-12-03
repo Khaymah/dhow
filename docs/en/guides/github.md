@@ -27,7 +27,7 @@ POST /api/v1/instance/git-providers/github/manifest-callback
 ```
 
 - `Organization` is optional. Leave it empty to create the app on your personal account, or write a GitHub organization name to create it there.
-- The manifest asks only for these permissions: `contents: read`, `metadata: read`, `pull_requests: read` and `checks: write`. It asks for no `statuses` and no write access to code.
+- The manifest asks only for these permissions: `contents: read`, `metadata: read`, `pull_requests: read` and `checks: write`, plus the organization permission `members: read` to read the user's role when connecting. It asks for no `statuses` and no write access to code.
 - The subscribed events are `push`, `pull_request` and `check_run`. GitHub always sends `installation`.
 - Dhow exchanges the `code` for the private key, the webhook secret and the client secret, and stores them sealed with `Core/Keys`. None of them appears in a response, log or event. The response holds only `AppId`, `Slug` and `InstallUrl`.
 - The `State` is single use, expires after 10 minutes, and is bound to the user who started the step.
@@ -53,13 +53,13 @@ POST /api/v1/organizations/{id}/git-connections/github/install-callback
 {"InstallationId": 123456, "Code": "<code-from-github>", "State": "<state-from-the-redirect>"}
 ```
 
-Dhow does not trust the installation number that comes from the browser. It exchanges the `Code` for the user's token, checks that the installation is in that user's `GET /user/installations`, and discards the token right after the check.
+Dhow does not trust the installation number that comes from the browser. It exchanges the `Code` for the user's token, checks that the installation is in that user's `GET /user/installations`, then that the user administers the owner of the installation. For a personal account, its id must equal the user id from `GET /user`. For an organization, `GET /user/memberships/orgs/{org}` must answer state `active` and role `admin`. After the check Dhow revokes the token at GitHub with `DELETE /applications/{client_id}/token` and discards it. Being a collaborator on a repository is not enough: only someone who administers the account or the organization is accepted. If you created the app before `members: read` was added, add it in the app settings on GitHub and accept it in the organization.
 
 | Case | Answer |
 |---|---|
 | A new installation that belongs to the user | `201` with the connection |
 | The installation is already bound to this organization | `200`, no change |
-| The installation does not belong to the user | `403 GITHUB_INSTALLATION_NOT_YOURS` |
+| The installation does not belong to the user, or the user does not administer it | `403 GITHUB_INSTALLATION_NOT_YOURS` |
 | The installation is bound to another organization in Dhow | `409 GITHUB_INSTALLATION_TAKEN` |
 | `State` expired, used, or from another user | `400 GITHUB_SETUP_INVALID` |
 | The server has no app | `409 GITHUB_APP_NOT_CONFIGURED` |
@@ -83,6 +83,7 @@ PUT /api/v1/organizations/{id}/projects/{projectId}/repository
 ```
 
 - `CloneUrl` is not needed with GitHub, and Dhow takes the address from GitHub itself.
+- The repository must be in the installation's repository list, and a public repository outside it is refused. Anyone with `project.manage` sees every repository of the installation and can link any of them, so install the app on GitHub only on the repositories Dhow should see.
 - A project has one repository. If it is already linked to another repository, Dhow answers `409 REPOSITORY_ALREADY_LINKED`, and repeating the same request answers `200` with no change. The same repository can be linked to more than one project in the organization.
 - Dhow reads the pipeline definition from GitHub through the API at the requested sha, with no clone.
 - No checkout token is stored. Dhow mints a fresh token when each run starts, limited to one repository with `contents: read` only, hands it to the runner through secrets, and it expires within an hour.
@@ -99,7 +100,7 @@ Dhow receives GitHub events on `POST /webhooks/github`. It verifies the signatur
 | GitHub is unavailable for verification | `503` with `Retry-After` |
 
 - `push`: starts a run if the sha is really the branch head on GitHub. Otherwise the event is recorded as ignored with the reason `superseded`.
-- `pull_request`: runs pull requests from the same repository. A pull request from a fork does not start a run without approval, and Dhow reads its origin from GitHub, not from the event.
+- `pull_request`: runs pull requests from the same repository. A pull request from a fork does not start a run without approval, and Dhow reads its origin from GitHub, not from the event. If you set `ForkPolicy` to `automatic`, a fork pull request gets a `contents: read` token for the private base repository during the checkout step. Keep manual approval for private repositories.
 - `installation`: Dhow decides the state by asking GitHub, so replaying an old event has no effect.
 - `check_run` with `rerequested`: recorded as ignored with the reason `rerun_not_supported`.
 
@@ -112,7 +113,7 @@ Dhow writes the result of each run to GitHub as a check run named `Dhow` with a 
 | `GITHUB_APP_NOT_CONFIGURED` | The server has no GitHub App | The server owner creates it from "Server settings" |
 | `GITHUB_APP_EXISTS` | An active app exists | Remove it first if you want to replace it |
 | `GITHUB_SETUP_INVALID` | `State` or `Code` is not valid | Start again within 10 minutes, as the same user |
-| `GITHUB_INSTALLATION_NOT_YOURS` | The installation is not among the user's installations | Sign in to GitHub with the account that installed the app |
+| `GITHUB_INSTALLATION_NOT_YOURS` | The installation is not among the user's installations, or the user does not administer its owner | Sign in to GitHub as the owner of the account, or an admin of the organization, that installed the app |
 | `GITHUB_INSTALLATION_TAKEN` | The installation is bound to another organization | Close the connection in the other organization, or install the app on another account |
 | `GITHUB_REQUEST_FAILED` | GitHub refused the request or did not answer | Check GitHub status and retry, and check that the app is not suspended |
 | `GIT_CONNECTION_UNAVAILABLE` | The connection is suspended or closed | Re-enable the installation on GitHub, or connect the organization again |
