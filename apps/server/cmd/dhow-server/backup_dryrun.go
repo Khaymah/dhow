@@ -186,7 +186,7 @@ func liveRole(liveURL string) (string, error) {
 	return cfg.User, nil
 }
 
-func createTempDatabase(ctx context.Context, admin, liveURL string) (*dryRunDatabase, error) {
+func createTempDatabase(ctx context.Context, l *lines, now time.Time, admin, liveURL string) (*dryRunDatabase, error) {
 	name, err := tempDatabaseName()
 	if err != nil {
 		return nil, err
@@ -210,6 +210,9 @@ func createTempDatabase(ctx context.Context, admin, liveURL string) (*dryRunData
 	if current == name || !reTempDatabase.MatchString(name) {
 		return nil, errors.Join(errDryRunSameName, conn.Close(ctx))
 	}
+	if err := sweepTempDatabases(ctx, conn, l, now); err != nil {
+		return nil, errors.Join(err, conn.Close(ctx))
+	}
 	db := &dryRunDatabase{name: name, url: target, admin: conn}
 	quoted := pgx.Identifier{name}.Sanitize()
 	if _, err := conn.Exec(ctx, "CREATE DATABASE "+quoted+" OWNER "+pgx.Identifier{role}.Sanitize()); err != nil {
@@ -220,6 +223,9 @@ func createTempDatabase(ctx context.Context, admin, liveURL string) (*dryRunData
 		return nil, errors.Join(errDryRunCreate, err, conn.Close(ctx))
 	}
 	if _, err := conn.Exec(ctx, "REVOKE CONNECT ON DATABASE "+quoted+" FROM PUBLIC"); err != nil {
+		return nil, errors.Join(errDryRunCreate, err, db.drop(ctx))
+	}
+	if _, err := conn.Exec(ctx, "COMMENT ON DATABASE "+quoted+" IS '"+tempDatabaseStamp+now.UTC().Format(time.RFC3339)+"'"); err != nil {
 		return nil, errors.Join(errDryRunCreate, err, db.drop(ctx))
 	}
 	return db, nil
@@ -278,7 +284,7 @@ func migrateAgainstBackup(ctx context.Context, host backupHost, opts dryRunOptio
 	l := &lines{w: host.Out}
 	m := content.manifest
 	l.printf("Backup: %s (dhow %s, schema %d, floor %s, taken %s)", opts.File, m.DhowVersion, m.SchemaVersion, m.SchemaFloor, m.CreatedAt.Format(timestampLayout))
-	temp, err := createTempDatabase(ctx, admin, live.DatabaseURL)
+	temp, err := createTempDatabase(ctx, l, host.Now(), admin, live.DatabaseURL)
 	if err != nil {
 		return err
 	}

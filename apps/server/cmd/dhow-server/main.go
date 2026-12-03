@@ -69,7 +69,7 @@ func run(ctx context.Context, args []string) error {
 }
 
 func runMigrate(ctx context.Context, args []string) error {
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(ctx, stopSignals()...)
 	defer stop()
 	opts, handled, err := parseAgainstBackup(args)
 	if handled {
@@ -88,7 +88,7 @@ func runKeys(ctx context.Context, args []string) error {
 }
 
 func runBackupSignals(ctx context.Context, args []string) error {
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(ctx, stopSignals()...)
 	defer stop()
 	return runBackup(ctx, args)
 }
