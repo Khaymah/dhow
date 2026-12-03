@@ -238,7 +238,7 @@ func (s *Service) RevokeInvitation(ctx context.Context, org, id uuid.UUID) (mode
 		map[string]string{"Email": out.Email, "Role": out.Role})
 }
 
-func (s *Service) ResendInvitation(ctx context.Context, org, id uuid.UUID) (models.InvitationIssued, error) {
+func (s *Service) ResendInvitation(ctx context.Context, org, id uuid.UUID, factor *auth.Factor) (models.InvitationIssued, error) {
 	p, actor, err := actorIn(ctx, org)
 	if err != nil {
 		return models.InvitationIssued{}, err
@@ -255,6 +255,11 @@ func (s *Service) ResendInvitation(ctx context.Context, org, id uuid.UUID) (mode
 		}
 		if row.SendCount >= config.InvitationMaxSends {
 			return apperrors.InvitationSendLimit()
+		}
+		if grantsAdmin(policy.Role(row.Role)) {
+			if err := s.confirmGrant(ctx, p, factor); err != nil {
+				return err
+			}
 		}
 		if err := s.takeInviteLimits(ctx, org, p.UserID); err != nil {
 			return err

@@ -112,13 +112,24 @@ type TAddMemberProps = Omit<ITeamCardProps, 'actor'>;
 
 const AddMember = ({ organizationId, team }: TAddMemberProps) => {
   const t = useT();
+  const methods = useFactorMethods();
+  const needsFactor = team.Bindings.some((binding) => grantsAdmin(binding.Role));
   const [Open, setOpen] = useState(false);
   const members = useMembers(Open ? organizationId : undefined, 1, ALL_MEMBERS);
   const [Choice, setChoice] = useState('');
-  const add = useTeamChange(organizationId, team.Id, ({ userId }: { userId: string }) => addTeamMember(organizationId, team.Id, userId));
+  const add = useTeamChange(organizationId, team.Id, ({ userId, factor }: { userId: string; factor?: TCurrentFactor }) =>
+    addTeamMember(organizationId, team.Id, userId, factor),
+  );
   const inTeam = new Set(team.Members.map((member) => member.UserId));
   const candidates = (members.data?.Items ?? []).filter((member) => !inTeam.has(member.UserId));
   const picked = candidates.find((member) => member.UserId === Choice) ?? candidates.at(0);
+  const action = useFactorAction(methods ?? ['password'], async (proof: () => Promise<TCurrentFactor>) =>
+    add.mutateAsync({
+      userId: picked?.UserId ?? '',
+      factor: await proof(),
+      done: t('team.members.added', { name: picked?.Name ?? '' }),
+    }),
+  );
 
   if (!Open || members.data === undefined) {
     return (
@@ -141,12 +152,19 @@ const AddMember = ({ organizationId, team }: TAddMemberProps) => {
   }
   return (
     <div className="flex flex-wrap items-end gap-2 border-t border-line px-card py-3">
+      {needsFactor ? (
+        <div className="grid basis-full gap-3">
+          <p className="m-0 text-body-sm text-secondary">{t('team.factor.add')}</p>
+          {action.Notice ? <InlineAlert accent="failed" title={action.Notice} /> : null}
+          <FactorFields methods={methods ?? ['password']} draft={action.Draft} onChange={action.SetDraft} disabled={action.Busy} />
+        </div>
+      ) : null}
       <Field label={t('team.members.pick')} className="min-w-[12rem] flex-1">
         <Select
           compact
           value={picked.UserId}
           options={candidates.map((member) => ({ value: member.UserId, label: `${member.Name} · ${member.Email}` }))}
-          disabled={add.isPending}
+          disabled={add.isPending || action.Busy}
           onChange={(event) => {
             setChoice(event.target.value);
           }}
@@ -155,9 +173,10 @@ const AddMember = ({ organizationId, team }: TAddMemberProps) => {
       <Button
         size="sm"
         iconStart="plus"
-        disabled={add.isPending}
+        disabled={add.isPending || action.Busy}
         onClick={() => {
-          add.mutate({ userId: picked.UserId, done: t('team.members.added', { name: picked.Name }) });
+          if (needsFactor) void action.Run();
+          else add.mutate({ userId: picked.UserId, done: t('team.members.added', { name: picked.Name }) });
         }}
       >
         {t('team.members.addPicked')}

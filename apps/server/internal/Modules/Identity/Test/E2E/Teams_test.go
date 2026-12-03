@@ -34,7 +34,9 @@ func createTeam(t *testing.T, c *apptest.Client, org uuid.UUID, name, role strin
 
 func addToTeam(t *testing.T, c *apptest.Client, org uuid.UUID, team, user string) apptest.Response {
 	t.Helper()
-	return c.Do(apptest.Request{Method: http.MethodPost, Path: apptest.OrgPath(org, "/teams/"+team+"/members"), Body: map[string]string{"UserId": user}})
+	return c.Do(apptest.Request{Method: http.MethodPost, Path: apptest.OrgPath(org, "/teams/"+team+"/members"), Body: map[string]any{
+		"UserId": user, "CurrentFactor": apptest.PasswordFactor(apptest.DefaultSetup().Password),
+	}})
 }
 
 func TestTeamCrud(t *testing.T) {

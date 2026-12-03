@@ -85,8 +85,13 @@ export const updateTeam = (id: string, teamId: string, name: string, description
 export const deleteTeam = (id: string, teamId: string): Promise<void> =>
   requestVoid(() => ApiClient.DELETE('/organizations/{id}/teams/{teamId}', { params: team(id, teamId) }));
 
-export const addTeamMember = (id: string, teamId: string, userId: string): Promise<TTeamChange> =>
-  request(() => ApiClient.POST('/organizations/{id}/teams/{teamId}/members', { params: team(id, teamId), body: { UserId: userId } }));
+export const addTeamMember = (id: string, teamId: string, userId: string, factor?: TCurrentFactor): Promise<TTeamChange> =>
+  request(() =>
+    ApiClient.POST('/organizations/{id}/teams/{teamId}/members', {
+      params: team(id, teamId),
+      body: factor === undefined ? { UserId: userId } : { UserId: userId, CurrentFactor: factor },
+    }),
+  );
 
 export const removeTeamMember = (id: string, teamId: string, userId: string): Promise<TTeamChange> =>
   request(() =>
@@ -130,7 +135,10 @@ const invitation = (id: string, invitationId: string) => ({ path: { id, invitati
 export const revokeInvitation = (id: string, invitationId: string): Promise<TInvitation> =>
   request(() => ApiClient.DELETE('/organizations/{id}/invitations/{invitationId}', { params: invitation(id, invitationId) }));
 
-export const resendInvitation = (id: string, invitationId: string): Promise<TInvitationIssued> =>
+export const resendInvitation = (id: string, invitationId: string, factor?: TCurrentFactor): Promise<TInvitationIssued> =>
   request(() =>
-    ApiClient.POST('/organizations/{id}/invitations/{invitationId}/resend', { params: invitation(id, invitationId) }),
+    ApiClient.POST('/organizations/{id}/invitations/{invitationId}/resend', {
+      params: invitation(id, invitationId),
+      body: factor === undefined ? {} : { CurrentFactor: factor },
+    }),
   );

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -218,7 +219,9 @@ type AcceptInvitationRequest struct {
 
 // AddTeamMemberRequest defines model for AddTeamMemberRequest.
 type AddTeamMemberRequest struct {
-	UserId openapi_types.UUID `json:"UserId"`
+	// CurrentFactor Proof of a factor the user already has. `password` is accepted only while the account has no second factor; afterwards one of `totp`, `recovery_code` or `passkey` is required. A wrong factor answers `INVALID_CURRENT_FACTOR` and is throttled like a sign-in attempt.
+	CurrentFactor *CurrentFactor     `json:"CurrentFactor,omitempty"`
+	UserId        openapi_types.UUID `json:"UserId"`
 }
 
 // BindableRole A role that an invitation or a team binding may grant. Owner comes only from a direct membership.
@@ -583,6 +586,12 @@ type PageMeta struct {
 	Total int `json:"Total"`
 }
 
+// ResendInvitationRequest defines model for ResendInvitationRequest.
+type ResendInvitationRequest struct {
+	// CurrentFactor Proof of a factor the user already has. `password` is accepted only while the account has no second factor; afterwards one of `totp`, `recovery_code` or `passkey` is required. A wrong factor answers `INVALID_CURRENT_FACTOR` and is throttled like a sign-in attempt.
+	CurrentFactor *CurrentFactor `json:"CurrentFactor,omitempty"`
+}
+
 // RevokedCount defines model for RevokedCount.
 type RevokedCount struct {
 	Revoked int `json:"Revoked"`
@@ -836,6 +845,9 @@ type UpdateOrganizationJSONRequestBody = UpdateOrganizationRequest
 
 // CreateInvitationJSONRequestBody defines body for CreateInvitation for application/json ContentType.
 type CreateInvitationJSONRequestBody = CreateInvitationRequest
+
+// ResendInvitationJSONRequestBody defines body for ResendInvitation for application/json ContentType.
+type ResendInvitationJSONRequestBody = ResendInvitationRequest
 
 // UpdateLogRetentionJSONRequestBody defines body for UpdateLogRetention for application/json ContentType.
 type UpdateLogRetentionJSONRequestBody = UpdateLogRetentionRequest
@@ -2595,6 +2607,7 @@ func (response RevokeInvitationdefaultJSONResponse) VisitRevokeInvitationRespons
 type ResendInvitationRequestObject struct {
 	Id           Id           `json:"id"`
 	InvitationId InvitationId `json:"invitationId"`
+	Body         *ResendInvitationJSONRequestBody
 }
 
 type ResendInvitationResponseObject interface {
@@ -3804,6 +3817,16 @@ func (sh *strictHandler) ResendInvitation(w http.ResponseWriter, r *http.Request
 
 	request.Id = id
 	request.InvitationId = invitationId
+
+	var body ResendInvitationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.ResendInvitation(ctx, request.(ResendInvitationRequestObject))

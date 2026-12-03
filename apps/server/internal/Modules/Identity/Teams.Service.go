@@ -232,6 +232,7 @@ type teamTx struct {
 	team   uuid.UUID
 	before map[uuid.UUID]policy.Role
 	users  []uuid.UUID
+	admin  bool
 }
 
 func (s *Service) beginTeamChange(ctx context.Context, q *sqlc.Queries, t *teamTx, extra ...uuid.UUID) error {
@@ -253,6 +254,7 @@ func (s *Service) beginTeamChange(ctx context.Context, q *sqlc.Queries, t *teamT
 		if !policy.CanGrant(t.actor, policy.Role(b.Role)) {
 			return apperrors.RoleNotAllowed()
 		}
+		t.admin = t.admin || grantsAdmin(policy.Role(b.Role))
 	}
 	members, err := q.ListTeamMembers(ctx, sqlc.ListTeamMembersParams{TeamID: t.team, OrganizationID: t.org})
 	if err != nil {

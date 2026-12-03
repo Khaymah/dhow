@@ -15,16 +15,36 @@ import (
 	models "github.com/Khaymah/dhow/apps/server/internal/Modules/Identity/Models"
 )
 
-func (s *Service) AddTeamMember(ctx context.Context, org, team, user uuid.UUID) (models.TeamChange, error) {
+var errFactorRequired = errors.New("identity: a grant to an admin team needs a confirmed factor")
+
+func (s *Service) AddTeamMember(ctx context.Context, org, team, user uuid.UUID, factor *auth.Factor) (models.TeamChange, error) {
 	now := s.now()
-	change, err := s.teamChange(ctx, org, team, []uuid.UUID{user}, true, func(q *sqlc.Queries, _ *teamTx) error {
-		if _, err := loadMember(ctx, q, org, user); isNotFound(err) {
-			return apperrors.ValidationFailed(detail(fieldUserID, messageNotAMember))
-		} else if err != nil {
-			return err
+	confirmed := false
+	add := func() (models.TeamChange, error) {
+		return s.teamChange(ctx, org, team, []uuid.UUID{user}, true, func(q *sqlc.Queries, t *teamTx) error {
+			if t.admin && !confirmed {
+				return errFactorRequired
+			}
+			if _, err := loadMember(ctx, q, org, user); isNotFound(err) {
+				return apperrors.ValidationFailed(detail(fieldUserID, messageNotAMember))
+			} else if err != nil {
+				return err
+			}
+			return q.InsertTeamMember(ctx, sqlc.InsertTeamMemberParams{OrganizationID: org, TeamID: team, UserID: user, Now: now})
+		})
+	}
+	change, err := add()
+	if errors.Is(err, errFactorRequired) {
+		p, _, actorErr := actorIn(ctx, org)
+		if actorErr != nil {
+			return models.TeamChange{}, actorErr
 		}
-		return q.InsertTeamMember(ctx, sqlc.InsertTeamMemberParams{OrganizationID: org, TeamID: team, UserID: user, Now: now})
-	})
+		if err = s.confirmGrant(ctx, p, factor); err != nil {
+			return models.TeamChange{}, err
+		}
+		confirmed = true
+		change, err = add()
+	}
 	if uniqueConstraint(err) == constraintTeamMember {
 		return models.TeamChange{}, apperrors.AlreadyMember()
 	}

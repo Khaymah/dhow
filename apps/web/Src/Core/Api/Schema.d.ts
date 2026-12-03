@@ -1044,7 +1044,7 @@ export interface paths {
         put?: never;
         /**
          * Add a member of the organization to a team
-         * @description Needs `member.manage`, and the caller's role must be at least every role the team grants. Only members of the organization can join its teams. If the member's effective role rises, every session of the member is revoked.
+         * @description Needs `member.manage`, and the caller's role must be at least every role the team grants. Only members of the organization can join its teams. If the member's effective role rises, every session of the member is revoked. Adding anyone to a team that holds a binding of the `admin` role or a higher one needs a current factor of the caller and a browser session (`SESSION_REQUIRED` for an API token).
          */
         post: operations["addTeamMember"];
         delete?: never;
@@ -1172,7 +1172,7 @@ export interface paths {
         put?: never;
         /**
          * Make a new link for an invitation
-         * @description Needs `member.manage` and a role at least the invited one. Replaces the token, so the old link stops working, and starts a new 7-day period. Emails the new link when SMTP is set up. An invitation is sent at most 5 times in all; after that the answer is 409 `INVITATION_SEND_LIMIT`, so revoke it and invite again. A member may create or resend `DHOW_RATE_LIMIT_INVITES_USER` invitations an hour and an organization may receive `DHOW_RATE_LIMIT_INVITES_ORG`; above either the answer is 429 `RATE_LIMITED` with `Retry-After`.
+         * @description Needs `member.manage` and a role at least the invited one. Replaces the token, so the old link stops working, and starts a new 7-day period. Emails the new link when SMTP is set up. An invitation is sent at most 5 times in all; after that the answer is 409 `INVITATION_SEND_LIMIT`, so revoke it and invite again. Making a new link for an invitation of the `admin` role needs a current factor of the caller and a browser session (`SESSION_REQUIRED` for an API token), decided by the role stored on the invitation. A member may create or resend `DHOW_RATE_LIMIT_INVITES_USER` invitations an hour and an organization may receive `DHOW_RATE_LIMIT_INVITES_ORG`; above either the answer is 429 `RATE_LIMITED` with `Retry-After`.
          */
         post: operations["resendInvitation"];
         delete?: never;
@@ -4633,6 +4633,10 @@ export interface components {
         AddTeamMemberRequest: {
             /** Format: uuid */
             UserId: string;
+            CurrentFactor?: components["schemas"]["CurrentFactor"];
+        };
+        ResendInvitationRequest: {
+            CurrentFactor?: components["schemas"]["CurrentFactor"];
         };
         CreateRoleBindingRequest: {
             Scope: components["schemas"]["BindingScope"];
@@ -8109,7 +8113,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ResendInvitationRequest"];
+            };
+        };
         responses: {
             /** @description The invitation and its new link. */
             200: {

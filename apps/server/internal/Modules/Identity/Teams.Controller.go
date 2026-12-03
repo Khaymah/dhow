@@ -116,7 +116,7 @@ func (c *Controller) AddTeamMember(ctx context.Context, req gen.AddTeamMemberReq
 	if req.Body == nil {
 		return nil, apperrors.BadRequest()
 	}
-	change, err := c.service.AddTeamMember(ctx, req.Id, req.TeamId, req.Body.UserId)
+	change, err := c.service.AddTeamMember(ctx, req.Id, req.TeamId, req.Body.UserId, optionalFactorOf(req.Body.CurrentFactor))
 	if err != nil {
 		return nil, err
 	}

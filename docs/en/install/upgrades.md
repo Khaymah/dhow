@@ -140,3 +140,5 @@ Upgrade the server first and then the runners, because a runner one version behi
 ## Notes for particular releases
 
 Ingest tokens made before migration 00078 have no recorded confirmation for protected environments. Dhow refuses the upload of any such token that reaches a protected environment with `403 INGEST_REACH_NOT_ACKNOWLEDGED` until a project admin confirms the reach from the token list. This is intended, because it fails closed. No release was published before this one, so in practice nobody is affected.
+
+Admin invitations made before this change stay valid until they expire, which is 7 days. Accepting one asks nothing of the person who sent it, because the holder of the link accepts it. From this release on, inviting an admin, sending an admin invitation again, binding the admin role to a team, and adding someone to a team that holds that role all need the current factor and a browser session, and an API token cannot do them. Revoke any old admin invitation you do not recognise and create it again.
