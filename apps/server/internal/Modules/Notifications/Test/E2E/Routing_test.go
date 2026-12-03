@@ -44,6 +44,22 @@ func TestAnEmailChannelMailsTheMembersOfTheChosenRolesInTheLanguageOfTheChannel(
 	assert.NotContains(t, sent[0].Body, "{")
 }
 
+func TestAMemberRemovedBeforeTheWorkerRunsGetsNoChannelEmailAndTheRowIsNotRetried(t *testing.T) {
+	w := newWorld(t)
+	w.env.SignedIn(w.org, "maint@example.com", "maintainer")
+	w.emailChannel("team", "en")
+	w.deploymentEvent(eventbus.DeploymentFinished, "failed")
+	_, err := w.env.Pool.Exec(context.Background(),
+		`UPDATE "Memberships" SET "IsDeleted" = true WHERE "OrganizationId" = $1 AND "UserId" = (SELECT "Id" FROM "Users" WHERE lower("Email") = 'maint@example.com')`, w.org)
+	require.NoError(t, err)
+
+	w.drain()
+	assert.NotContains(t, recipients(w.env.SentMail(w.mail)), "maint@example.com")
+	assert.Contains(t, recipients(w.env.SentMail(w.mail)), w.email, "a current member still gets the email")
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM "NotificationOutbox" WHERE "State" = 'dead' AND "LastError" = 'no_recipient' AND "Attempts" = 1`))
+	assert.Zero(t, w.count(`SELECT count(*) FROM "NotificationOutbox" WHERE "State" IN ('pending', 'sending')`))
+}
+
 func TestAMemberWhoMutedTheNotificationsGetsNoChannelEmailButAccountMailStillArrives(t *testing.T) {
 	w := newWorld(t)
 	admin, _ := w.env.SignedIn(w.org, "admin@example.com", "admin")

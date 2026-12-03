@@ -172,6 +172,11 @@ WHERE "RecipientUserId" = @user_id AND "Kind" = 'email' AND "EventName" <> 'noti
 -- name: GetNotificationUser :one
 SELECT "Id", "Email", "Name", "Locale" FROM "Users" WHERE "Id" = @id AND NOT "IsDeleted" AND NOT "Disabled";
 
+-- name: NotificationMemberActive :one
+SELECT EXISTS (
+    SELECT 1 FROM "Memberships" WHERE "UserId" = @user_id AND "OrganizationId" = @organization_id AND NOT "IsDeleted"
+);
+
 -- name: UpsertNotificationMute :exec
 INSERT INTO "NotificationMutes" ("UserId", "Muted") VALUES (@user_id, @muted)
 ON CONFLICT ("UserId") DO UPDATE SET "Muted" = EXCLUDED."Muted", "IsDeleted" = false, "UpdatedAt" = now();
