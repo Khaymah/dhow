@@ -58,6 +58,13 @@ api() {
     --request "$method" --header 'Content-Type: application/json' --header "Origin: $public_url" "$@" \
     ${body:+--data "$body"} -- "$base$path"
 }
+api_stdin() {
+  local prefix=$1 method=$2 path=$3
+  shift 3
+  curl --silent --show-error --max-time 10 --dump-header "$prefix.head" --output "$prefix.body" --write-out '%{http_code}' \
+    --request "$method" --header 'Content-Type: application/json' --header "Origin: $public_url" "$@" \
+    --data-binary @- -- "$base$path"
+}
 as_runner() {
   runuser -u dhow-runner -- env DHOW_RUNNER_CA_FILE=/etc/dhow-runner/ca.pem DHOW_RUNNER_SERVER_ORIGIN="$public_url" \
     DHOW_RUNNER_STATE_DIR=/var/lib/dhow-runner "$@"
@@ -88,8 +95,8 @@ cookie=$(sed -n 's/^[Ss]et-[Cc]ookie: \(__Host-dhow_session=[^;]*\);.*/\1/p' "$w
 session=(--header "Cookie: $cookie" --header "X-CSRF-Token: $(json_field "$work/login.body" CsrfToken)")
 api "$work/me" GET /api/v1/me '' "${session[@]}" >/dev/null
 org_id=$(json_field "$work/me.body" OrganizationId)
-status=$(api "$work/rrt" POST "/api/v1/organizations/$org_id/runner-registration-tokens" \
-  "$(printf '{"Labels":["pool=smoke"],"CurrentFactor":{"Method":"password","Password":"%s"}}' "$password")" "${session[@]}")
+status=$(printf '{"Labels":["pool=smoke"],"CurrentFactor":{"Method":"password","Password":"%s"}}' "$password" |
+  api_stdin "$work/rrt" POST "/api/v1/organizations/$org_id/runner-registration-tokens" "${session[@]}")
 expect "a registration token is created" test "$status" = 201
 
 printf 'Installing the shipped unit\n'

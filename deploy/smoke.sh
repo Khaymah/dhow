@@ -51,6 +51,14 @@ api() {
     --data "$body" -- "http://127.0.0.1:$port$path"
 }
 
+api_stdin() {
+  local prefix=$1 method=$2 path=$3
+  shift 3
+  curl --silent --show-error --max-time 10 --output "$prefix.body" --dump-header "$prefix.head" \
+    --write-out '%{http_code}' --request "$method" --header 'Content-Type: application/json' "$@" \
+    --data-binary @- -- "http://127.0.0.1:$port$path"
+}
+
 http() {
   local prefix=$1 path=$2
   curl --silent --show-error --max-time 5 --output "$prefix.body" --dump-header "$prefix.head" \
@@ -254,8 +262,8 @@ org_id=$(json_field "$work/me3.body" OrganizationId)
 expect "the organization id is known" test -n "$org_id"
 spare_recovery=$(grep -o '[0-9A-Z]\{4\}-[0-9A-Z]\{4\}-[0-9A-Z]\{4\}-[0-9A-Z]\{4\}' "$work/totp-confirm.body" | sed -n 2p)
 expect "a spare recovery code is available" test -n "$spare_recovery"
-status=$(api "$work/rrt" POST "/api/v1/organizations/$org_id/runner-registration-tokens" \
-  "$(printf '{"Labels":["pool=smoke"],"CurrentFactor":{"Method":"recovery_code","Code":"%s"}}' "$spare_recovery")" "${origin[@]}" "${session[@]}")
+status=$(printf '{"Labels":["pool=smoke"],"CurrentFactor":{"Method":"recovery_code","Code":"%s"}}' "$spare_recovery" |
+  api_stdin "$work/rrt" POST "/api/v1/organizations/$org_id/runner-registration-tokens" "${origin[@]}" "${session[@]}")
 expect "creating a registration token answers 201" test "$status" = 201
 rrt=$(json_field "$work/rrt.body" Token)
 expect "the registration token starts with dhow_rrt_" test "${rrt:0:9}" = dhow_rrt_
