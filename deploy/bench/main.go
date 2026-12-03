@@ -179,6 +179,9 @@ func runConfig(ctx context.Context, o options, limits Limits, log *slog.Logger) 
 }
 
 func run(ctx context.Context, args []string) error {
+	if len(args) > 0 && args[0] == "load" {
+		return runLoad(ctx, args[1:])
+	}
 	o, err := parseFlags(args)
 	if err != nil {
 		return err

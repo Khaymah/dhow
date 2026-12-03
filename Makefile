@@ -128,6 +128,16 @@ bench-run: ## Measure an image that is already built (IMAGE=dhow:dev, BENCH_ARGS
 	CGO_ENABLED=0 $(GO) build -trimpath -tags dhowtest -o $(BENCH_DIR)/dhow-runner ./apps/runner/cmd/dhow-runner
 	$(GO) run ./deploy/bench -image $(IMAGE) -runner $(BENCH_DIR)/dhow-runner -out $(BENCH_DIR)/results.json -work $(BENCH_DIR)/work $(BENCH_ARGS)
 
+LOAD_DIR  ?= bin/load
+LOAD_ARGS ?=
+
+.PHONY: load
+load: build ## Run the load scenarios on bin/dhow-server (export DHOW_LOAD_DATABASE_URL, an empty PostgreSQL 18 database named *_test or *_load that the run empties; LOAD_ARGS="-scale small")
+	@test -n "$$DHOW_LOAD_DATABASE_URL" || { echo "export DHOW_LOAD_DATABASE_URL first: an empty PostgreSQL 18 database whose name ends in _test or _load. The run empties it" >&2; exit 1; }
+	mkdir -p $(LOAD_DIR)
+	CGO_ENABLED=0 $(GO) build -trimpath -tags dhowtest -o $(LOAD_DIR)/dhow-runner ./apps/runner/cmd/dhow-runner
+	$(GO) run ./deploy/bench load -server bin/dhow-server -runner $(LOAD_DIR)/dhow-runner -out $(LOAD_DIR)/results.json -work $(LOAD_DIR)/work $(LOAD_ARGS)
+
 .PHONY: tools
 tools: ## Build the pinned protoc plugins into bin/tools
 	GOBIN=$(abspath $(TOOLS_DIR)) $(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOBUF_VERSION)
