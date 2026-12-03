@@ -84,7 +84,7 @@ func FuzzProvenanceJSON(f *testing.F) {
 		`{"A":"` + strings.Repeat("x", 257) + `"}`,
 		`{"1bad":"v"}`,
 		`{"Key":"line\nbreak"}`,
-		`{"Key":"zero​width"}`,
+		"{\"Key\":\"zero\u200bwidth\"}",
 		`{"Key":"مرحبا"}`,
 		`{"K":"\ud800"}`,
 		`{"Key":"\u0000"}`,

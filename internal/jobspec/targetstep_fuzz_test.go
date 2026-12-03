@@ -33,7 +33,7 @@ func FuzzParseTargetStep(f *testing.F) {
 	seed(func(v map[string]string) { v[jobspec.EnvTargetKeepRelease] = "51" })
 	seed(func(v map[string]string) { v[jobspec.EnvTargetKind] = "compose" })
 	seed(func(v map[string]string) { v[jobspec.EnvTargetHosts] = "[]" })
-	seed(func(v map[string]string) { v[jobspec.EnvTargetHosts] = v[jobspec.EnvTargetHosts] + " []" })
+	seed(func(v map[string]string) { v[jobspec.EnvTargetHosts] += " []" })
 	seed(func(v map[string]string) { v[jobspec.EnvTargetSettings] = `{"ReloadCommand":"a\nb"}` })
 	seed(func(v map[string]string) { v[jobspec.EnvTargetSettings] = `{"Shared":["../x"]}` })
 	seed(func(v map[string]string) { v[jobspec.EnvTargetSettings] = `{"Unknown":1}` })

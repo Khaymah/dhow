@@ -1,6 +1,7 @@
 package hostname
 
 import (
+	"errors"
 	"net/netip"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func FuzzCheck(f *testing.F) {
 	f.Fuzz(func(t *testing.T, host string) {
 		err := Check(host)
 		if err != nil {
-			if err != ErrInvalid && err != ErrIP {
+			if !errors.Is(err, ErrInvalid) && !errors.Is(err, ErrIP) {
 				t.Fatalf("an unexpected error: %v", err)
 			}
 			return
