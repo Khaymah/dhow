@@ -49,7 +49,11 @@ func (app App) Uninstall(ctx context.Context, opts UninstallOptions) error {
 		if a.Mode == ModeCompose || a.Database.Mode == DatabaseInstall {
 			dbNote = m.T(KeyPurgeLocalDatabase)
 		}
-		app.say("\n%s\n%s\n", m.T(KeyPurgeWarning, ConfigDir, StateDir), dbNote)
+		keyPath := BackupKeyPath
+		if a.Mode == ModeCompose {
+			keyPath = ComposeBackup
+		}
+		app.say("\n%s\n%s\n%s\n", m.T(KeyPurgeWarning, ConfigDir, StateDir), m.T(KeyPurgeBackupKey, keyPath, BackupDir), dbNote)
 		match, err := p.Typed(m.T(KeyPurgeType), PurgePhrase)
 		if err != nil {
 			return err

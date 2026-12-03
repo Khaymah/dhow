@@ -142,6 +142,7 @@ const (
 	KeyPurgeLocalDatabase      Key = "purge.local.database"
 	KeyPurgeType               Key = "purge.type"
 	KeyPurgeWarning            Key = "purge.warning"
+	KeyPurgeBackupKey          Key = "purge.backup.key"
 	KeyRequirementsURL         Key = "requirements.url"
 	KeyRerunHint               Key = "rerun.hint"
 	KeyResourceEnough          Key = "resource.enough"

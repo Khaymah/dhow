@@ -142,6 +142,7 @@ var arMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyPurgeLocalDatabase:      "سنحذف أيضًا قاعدة بيانات dhow والـ role الخاص بها.",
 	KeyPurgeType:               "لتحذف كل شيء، اكتب بالضبط",
 	KeyPurgeWarning:            "سيحذف هذا %s و%s نهائيًا، ومعهما المفتاح السري. دون نسخة احتياطية لن تعود البيانات.",
+	KeyPurgeBackupKey:          "ويحذف أيضًا مفتاح النسخ %s. تبقى النسخ في %s على القرص، لكنها لا تُفتح بدون هذا المفتاح. انسخ المفتاح إلى مكان آمن قبل أن تتابع.",
 	KeyRequirementsURL:         "https://github.com/Khaymah/dhow/blob/main/docs/requirements.md",
 	KeyRerunHint:               "أصلح السبب وشغّل installer مرة أخرى: الخطوات التي اكتملت تبقى كما هي، وسيتخطاها.",
 	KeyResourceEnough:          "%s (الحد الأدنى %s، والموصى به %s)",

@@ -43,6 +43,19 @@ func TestUninstallLeavesUnitsTheInstallerDidNotWrite(t *testing.T) {
 	assert.False(t, f.ran("systemctl disable --now dhow-backup.timer"))
 }
 
+func TestThePurgeWarningNamesTheBackupKeyAndTheBackupsThatNeedIt(t *testing.T) {
+	f := installedWithTimer(t)
+	app, out := newApp(f, PurgePhrase+"\n")
+	require.NoError(t, app.Uninstall(context.Background(), UninstallOptions{Purge: true}), out.String())
+	assert.Contains(t, out.String(), "It also deletes the backup key "+BackupKeyPath)
+	assert.Contains(t, out.String(), "The backups in "+BackupDir+" stay on disk, but they cannot be opened without that key")
+	assert.Contains(t, out.String(), "Copy the key somewhere safe")
+
+	ar := NewMessages(LangAr).T(KeyPurgeBackupKey, BackupKeyPath, BackupDir)
+	assert.Contains(t, ar, BackupKeyPath)
+	assert.Contains(t, ar, BackupDir)
+}
+
 func TestTheKeptUnitsNoteReadsInArabicToo(t *testing.T) {
 	assert.Contains(t, NewMessages(LangAr).T(KeyNoteBackupUnitsKept, BackupTimerPath), BackupTimerPath)
 }

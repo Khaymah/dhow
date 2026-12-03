@@ -142,6 +142,7 @@ var enMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyPurgeLocalDatabase:      "The dhow database and its role are deleted too.",
 	KeyPurgeType:               "To delete everything, type exactly",
 	KeyPurgeWarning:            "This permanently deletes %s and %s, including the secret key. Without a backup the data cannot be recovered.",
+	KeyPurgeBackupKey:          "It also deletes the backup key %s. The backups in %s stay on disk, but they cannot be opened without that key. Copy the key somewhere safe before you continue.",
 	KeyRequirementsURL:         "https://github.com/Khaymah/dhow/blob/main/docs/en/requirements.md",
 	KeyRerunHint:               "Fix the cause and run the installer again: finished steps are kept and skipped.",
 	KeyResourceEnough:          "%s (minimum %s, recommended %s)",
