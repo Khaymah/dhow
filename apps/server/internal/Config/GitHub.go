@@ -28,4 +28,6 @@ const (
 	GitHubRateLimitFallback   = time.Minute
 	GitHubRetryAfterMax       = time.Hour
 	GitHubFailureRetry        = 30 * time.Second
+	GitHubStartPerUser        = 20
+	GitHubStartWindow         = time.Hour
 )

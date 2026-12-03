@@ -23,6 +23,11 @@ const (
 	fieldState      = "State"
 )
 
+const (
+	accountUser         = "User"
+	accountOrganization = "Organization"
+)
+
 func isUniqueViolation(err error) bool {
 	var pg *pgconn.PgError
 	return errors.As(err, &pg) && pg.Code == uniqueViolation
@@ -122,6 +127,7 @@ func (s *Service) userInstallation(ctx context.Context, app sqlc.GitHubApp, in m
 	if err != nil {
 		return ghInstallation{}, githubFailure(err, apperrors.GitHubSetupInvalid())
 	}
+	defer s.revokeUserToken(ctx, app.ClientId, string(secret), token)
 	found, ok, err := s.github.api.hasUserInstallation(ctx, token, in.InstallationID)
 	if err != nil {
 		return ghInstallation{}, githubFailure(err, apperrors.GitHubSetupInvalid())
@@ -129,7 +135,37 @@ func (s *Service) userInstallation(ctx context.Context, app sqlc.GitHubApp, in m
 	if !ok {
 		return ghInstallation{}, apperrors.GitHubInstallationNotYours()
 	}
+	if err := s.proveAdministration(ctx, token, found); err != nil {
+		return ghInstallation{}, err
+	}
 	return found, nil
+}
+
+func (s *Service) revokeUserToken(ctx context.Context, clientID, secret, token string) {
+	if err := s.github.api.revokeUserToken(ctx, clientID, secret, token); err != nil {
+		s.log.WarnContext(ctx, "the GitHub user token could not be revoked; it expires on its own", "error", err)
+	}
+}
+
+func (s *Service) proveAdministration(ctx context.Context, token string, found ghInstallation) error {
+	api := s.github.api
+	administers := false
+	var err error
+	switch found.Account.Type {
+	case accountUser:
+		var id int64
+		id, err = api.authenticatedUser(ctx, token)
+		administers = err == nil && id > 0 && id == found.Account.ID
+	case accountOrganization:
+		administers, err = api.administersOrganization(ctx, token, found.Account.Login)
+	}
+	if err != nil {
+		return githubFailure(err, apperrors.GitHubInstallationNotYours())
+	}
+	if !administers {
+		return apperrors.GitHubInstallationNotYours()
+	}
+	return nil
 }
 
 func (s *Service) bindInstallation(ctx context.Context, org, actor uuid.UUID, found ghInstallation) (models.ConnectedGitConnection, error) {
@@ -182,6 +218,9 @@ func (s *Service) RevokeGitConnection(ctx context.Context, org, id uuid.UUID) (m
 	}
 	if err != nil {
 		return models.GitConnection{}, err
+	}
+	if row.InstallationId.Valid {
+		s.github.drop(row.InstallationId.Int64)
 	}
 	data := map[string]string{"Provider": models.ProviderGitHub, "Reason": "revoked"}
 	return connectionOf(row), s.auditConnection(ctx, eventbus.ProjectGitConnectionClosed, &p.UserID, org, id, data)

@@ -104,7 +104,7 @@ var arFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"GITHUB_APP_NOT_CONFIGURED":            "أنشئ تطبيق GitHub من إعدادات السيرفر، ثم أعد المحاولة.",
 	"GITHUB_APP_EXISTS":                    "استخدم التطبيق الحالي، أو أزله من إعدادات السيرفر ثم أنشئ غيره.",
 	"GITHUB_SETUP_INVALID":                 "ابدأ الخطوة من أولها بالضغط على الزر مرة أخرى. الرابط يعمل مرة واحدة ولمدة 10 دقائق.",
-	"GITHUB_INSTALLATION_NOT_YOURS":        "سجّل الدخول إلى GitHub بحساب له صلاحية على التنصيب، ثم أعد الربط.",
+	"GITHUB_INSTALLATION_NOT_YOURS":        "سجّل الدخول إلى GitHub بحساب صاحب الحساب أو مدير المؤسسة التي ثبّتت التطبيق، ثم أعد الربط.",
 	"GITHUB_INSTALLATION_TAKEN":            "اطلب من المؤسسة الأخرى إغلاق الربط أولًا، أو ثبّت التطبيق على حساب آخر.",
 	"GITHUB_REQUEST_FAILED":                "تحقق من حالة GitHub ثم أعد المحاولة. إن تكرر الخطأ فراجع سجل السيرفر.",
 	"GIT_CONNECTION_UNAVAILABLE":           "أعد تفعيل التنصيب على GitHub، أو اربط GitHub من جديد.",

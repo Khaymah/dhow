@@ -104,7 +104,7 @@ var enFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"GITHUB_APP_NOT_CONFIGURED":            "Create the GitHub App in the server settings, then try again.",
 	"GITHUB_APP_EXISTS":                    "Use the current App, or remove it in the server settings and create another.",
 	"GITHUB_SETUP_INVALID":                 "Start the step again with the button. The link works once and for 10 minutes.",
-	"GITHUB_INSTALLATION_NOT_YOURS":        "Sign in to GitHub with an account that has access to the installation, then connect again.",
+	"GITHUB_INSTALLATION_NOT_YOURS":        "Sign in to GitHub as the owner of the account, or an admin of the organization, that installed the app, then connect again.",
 	"GITHUB_INSTALLATION_TAKEN":            "Ask the other organization to close its connection first, or install the App on another account.",
 	"GITHUB_REQUEST_FAILED":                "Check the status of GitHub and try again. If it repeats, read the server log.",
 	"GIT_CONNECTION_UNAVAILABLE":           "Unsuspend the installation on GitHub, or connect GitHub again.",

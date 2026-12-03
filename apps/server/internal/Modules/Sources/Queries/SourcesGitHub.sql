@@ -41,6 +41,12 @@ WHERE "StateHash" = @state_hash AND "Kind" = @kind AND "UserId" = @user_id
   AND "ConsumedAt" IS NULL AND "ExpiresAt" > @now::timestamptz AND NOT "IsDeleted"
 RETURNING "Id";
 
+-- name: GitHubSetupFlowsRetire :execrows
+UPDATE "GitSetupFlows"
+SET "IsDeleted" = true, "UpdatedAt" = @now::timestamptz
+WHERE "Kind" IN ('manifest', 'install') AND NOT "IsDeleted"
+  AND ("ConsumedAt" IS NOT NULL OR "ExpiresAt" <= @now::timestamptz);
+
 -- name: GitHubConnectionsList :many
 SELECT *
 FROM "GitConnections"

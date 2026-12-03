@@ -20,6 +20,7 @@ import (
 	apperrors "github.com/Khaymah/dhow/apps/server/internal/Core/Errors"
 	eventbus "github.com/Khaymah/dhow/apps/server/internal/Core/EventBus"
 	keys "github.com/Khaymah/dhow/apps/server/internal/Core/Keys"
+	ratelimit "github.com/Khaymah/dhow/apps/server/internal/Core/RateLimit"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 	dbtx "github.com/Khaymah/dhow/apps/server/internal/Database/Tx"
 	models "github.com/Khaymah/dhow/apps/server/internal/Modules/Sources/Models"
@@ -27,6 +28,7 @@ import (
 )
 
 const (
+	limitGitHubStart   = "github-setup-start"
 	flowManifest       = "manifest"
 	flowInstall        = "install"
 	contextAppKey      = "github-app-private-key:"
@@ -142,7 +144,21 @@ func stateHash(state string) []byte {
 	return sum[:]
 }
 
+func (s *Service) chargeStart(ctx context.Context, user uuid.UUID) error {
+	if s.limiter == nil {
+		return nil
+	}
+	d, err := s.limiter.Take(ctx, ratelimit.Limit{Name: limitGitHubStart, Max: config.GitHubStartPerUser, Window: config.GitHubStartWindow}, user.String())
+	if err != nil {
+		return err
+	}
+	return d.Err()
+}
+
 func (s *Service) startFlow(ctx context.Context, q *sqlc.Queries, kind string, user uuid.UUID, org *uuid.UUID) (string, time.Time, error) {
+	if err := s.chargeStart(ctx, user); err != nil {
+		return "", time.Time{}, err
+	}
 	state, hash, err := newState()
 	if err != nil {
 		return "", time.Time{}, err
@@ -172,7 +188,7 @@ func (s *Service) manifestFor(name string) (string, error) {
 		"redirect_url":             s.publicURL + config.GitHubManifestBackPath,
 		"callback_urls":            []string{s.publicURL + config.GitHubCallbackPath},
 		"public":                   false,
-		"default_permissions":      map[string]string{"contents": "read", "metadata": "read", "checks": "write", "pull_requests": "read"},
+		"default_permissions":      map[string]string{"contents": "read", "metadata": "read", "checks": "write", "pull_requests": "read", "members": "read"},
 		"default_events":           []string{"push", "pull_request", "check_run"},
 		"request_oauth_on_install": true,
 	}

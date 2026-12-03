@@ -29,6 +29,7 @@ var (
 var (
 	fullNamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$`)
 	codePattern     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
+	loginPattern    = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
 )
 
 type RateLimitedError struct {
@@ -47,12 +48,14 @@ type githubAPI struct {
 }
 
 type apiRequest struct {
-	method string
-	url    string
-	bearer string
-	accept string
-	body   any
-	limit  int64
+	method  string
+	url     string
+	bearer  string
+	basicID string
+	basicPW string
+	accept  string
+	body    any
+	limit   int64
 }
 
 const (
@@ -105,6 +108,9 @@ func (g *githubAPI) send(ctx context.Context, r apiRequest) ([]byte, error) {
 	}
 	if r.bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+r.bearer)
+	}
+	if r.basicID != "" {
+		req.SetBasicAuth(r.basicID, r.basicPW)
 	}
 	resp, err := g.client.Do(req)
 	if err != nil {
@@ -206,7 +212,9 @@ func (g *githubAPI) convertManifest(ctx context.Context, code string) (ghManifes
 }
 
 type ghAccount struct {
+	ID    int64  `json:"Id"`
 	Login string `json:"Login"`
+	Type  string `json:"Type"`
 }
 
 type ghInstallation struct {
@@ -258,6 +266,45 @@ func (g *githubAPI) hasUserInstallation(ctx context.Context, userToken string, i
 		}
 	}
 	return ghInstallation{}, false, nil
+}
+
+func (g *githubAPI) authenticatedUser(ctx context.Context, userToken string) (int64, error) {
+	var out struct {
+		ID int64 `json:"Id"`
+	}
+	if err := g.getJSON(ctx, userToken, "/user", &out); err != nil {
+		return 0, err
+	}
+	if out.ID <= 0 {
+		return 0, fmt.Errorf("%w: the user has no id", ErrGitHubResponse)
+	}
+	return out.ID, nil
+}
+
+func (g *githubAPI) administersOrganization(ctx context.Context, userToken, login string) (bool, error) {
+	if !loginPattern.MatchString(login) {
+		return false, nil
+	}
+	var out struct {
+		State string `json:"State"`
+		Role  string `json:"Role"`
+	}
+	err := g.getJSON(ctx, userToken, "/user/memberships/orgs/"+url.PathEscape(login), &out)
+	if errors.Is(err, ErrGitHubNotFound) || errors.Is(err, ErrGitHubDenied) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return out.State == "active" && out.Role == "admin", nil
+}
+
+func (g *githubAPI) revokeUserToken(ctx context.Context, clientID, clientSecret, token string) error {
+	_, err := g.send(ctx, apiRequest{
+		method: http.MethodDelete, url: g.api + "/applications/" + url.PathEscape(clientID) + "/token",
+		basicID: clientID, basicPW: clientSecret, body: map[string]string{"access_token": token},
+	})
+	return err
 }
 
 func (g *githubAPI) installation(ctx context.Context, appJWT string, id int64) (ghInstallation, error) {

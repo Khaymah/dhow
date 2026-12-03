@@ -718,3 +718,18 @@ func (q *Queries) GitHubSetupFlowInsert(ctx context.Context, arg GitHubSetupFlow
 	)
 	return err
 }
+
+const gitHubSetupFlowsRetire = `-- name: GitHubSetupFlowsRetire :execrows
+UPDATE "GitSetupFlows"
+SET "IsDeleted" = true, "UpdatedAt" = $1::timestamptz
+WHERE "Kind" IN ('manifest', 'install') AND NOT "IsDeleted"
+  AND ("ConsumedAt" IS NOT NULL OR "ExpiresAt" <= $1::timestamptz)
+`
+
+func (q *Queries) GitHubSetupFlowsRetire(ctx context.Context, now time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, gitHubSetupFlowsRetire, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

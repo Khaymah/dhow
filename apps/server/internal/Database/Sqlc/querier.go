@@ -268,6 +268,7 @@ type Querier interface {
 	GitHubRevokeAllConnections(ctx context.Context, now time.Time) ([]GitHubRevokeAllConnectionsRow, error)
 	GitHubSetupFlowConsume(ctx context.Context, arg GitHubSetupFlowConsumeParams) (uuid.UUID, error)
 	GitHubSetupFlowInsert(ctx context.Context, arg GitHubSetupFlowInsertParams) error
+	GitHubSetupFlowsRetire(ctx context.Context, now time.Time) (int64, error)
 	GroupBlocked(ctx context.Context, arg GroupBlockedParams) (bool, error)
 	HasIdentityForProvider(ctx context.Context, arg HasIdentityForProviderParams) (bool, error)
 	HideNotificationInboxOfOrganization(ctx context.Context, arg HideNotificationInboxOfOrganizationParams) (int64, error)

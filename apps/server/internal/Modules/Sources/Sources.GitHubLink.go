@@ -32,19 +32,21 @@ func (s *Service) fetchGitHubRepository(ctx context.Context, org, connection uui
 	if err != nil {
 		return ghRepository{}, err
 	}
-	var repo ghRepository
+	var repos []ghRepository
 	err = s.github.withToken(ctx, s, installation, func(token string) error {
 		var err error
-		repo, err = s.github.api.repository(ctx, token, external)
+		repos, err = s.github.api.installationRepositories(ctx, token)
 		return err
 	})
-	if errors.Is(err, ErrGitHubNotFound) || errors.Is(err, ErrGitHubDenied) {
-		return ghRepository{}, invalid(fieldExternalID)
-	}
 	if err != nil {
 		return ghRepository{}, githubFailure(err, invalid(fieldExternalID))
 	}
-	return repo, nil
+	for _, r := range repos {
+		if r.ID == external {
+			return r, nil
+		}
+	}
+	return ghRepository{}, invalid(fieldExternalID)
 }
 
 func (s *Service) linkGitHub(ctx context.Context, p auth.Principal, org, project uuid.UUID, in models.LinkInput) (models.Linked, error) {

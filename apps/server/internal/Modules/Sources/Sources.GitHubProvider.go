@@ -165,7 +165,7 @@ func (p githubProvider) FetchFile(ctx context.Context, repo models.Repository, s
 	var out []byte
 	err = p.s.github.withToken(ctx, p.s, a.Installation, func(token string) error {
 		var err error
-		out, err = p.s.github.api.file(ctx, token, a.FullName, sha, path)
+		out, err = p.s.github.api.file(ctx, token, a.ExternalID, sha, path)
 		return err
 	})
 	return out, err
@@ -205,10 +205,6 @@ func (p githubProvider) MintCheckoutCredential(ctx context.Context, repo models.
 	if err != nil {
 		return Credential{}, err
 	}
-	u, err := gitsource.Parse(a.CloneURL)
-	if err != nil {
-		return Credential{}, err
-	}
 	jwt, err := p.s.appJWT(ctx)
 	if err != nil {
 		return Credential{}, err
@@ -220,7 +216,29 @@ func (p githubProvider) MintCheckoutCredential(ctx context.Context, repo models.
 	if err := checkoutScopeOK(tok, a.ExternalID); err != nil {
 		return Credential{}, err
 	}
+	u, err := p.s.currentCloneURL(ctx, repo, a, tok.Token)
+	if err != nil {
+		return Credential{}, err
+	}
 	return Credential{Kind: credentialToken, Secret: []byte(tok.Token), URL: u.String()}, nil
+}
+
+func (s *Service) currentCloneURL(ctx context.Context, repo models.Repository, a githubAccess, token string) (gitsource.URL, error) {
+	found, err := s.github.api.repository(ctx, token, a.ExternalID)
+	if err != nil {
+		return gitsource.URL{}, err
+	}
+	u, err := gitsource.Parse(s.github.api.web + "/" + found.FullName + ".git")
+	if err != nil {
+		return gitsource.URL{}, fmt.Errorf("%w: the repository name is not usable", ErrGitHubResponse)
+	}
+	if found.FullName != a.FullName {
+		_, err = s.queries().GitHubRepositoryRename(ctx, sqlc.GitHubRepositoryRenameParams{
+			ID: repo.ID, OrganizationID: repo.OrganizationID, FullName: found.FullName, CloneUrl: u.String(),
+			DefaultBranch: found.DefaultBranch, Now: s.now(),
+		})
+	}
+	return u, err
 }
 
 func checkoutScopeOK(tok ghToken, repository int64) error {

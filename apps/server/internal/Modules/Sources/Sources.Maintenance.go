@@ -14,10 +14,11 @@ import (
 var ErrDeliveryPartitionMissing = errors.New("no webhook delivery partition covers the current day")
 
 type MaintenanceResult struct {
-	Skipped     bool
-	Created     int
-	Dropped     int
-	ExpiredKeys int64
+	Skipped      bool
+	Created      int
+	Dropped      int
+	ExpiredKeys  int64
+	RetiredFlows int64
 }
 
 func (s *Service) Maintain(ctx context.Context) (MaintenanceResult, error) {
@@ -43,7 +44,10 @@ func (s *Service) Maintain(ctx context.Context) (MaintenanceResult, error) {
 			return fmt.Errorf("drop expired webhook delivery partitions: %w", err)
 		}
 		out.Created, out.Dropped = int(created), int(dropped)
-		out.ExpiredKeys, err = q.ExpirePreviousDeployKeys(ctx, s.now())
+		if out.ExpiredKeys, err = q.ExpirePreviousDeployKeys(ctx, s.now()); err != nil {
+			return err
+		}
+		out.RetiredFlows, err = q.GitHubSetupFlowsRetire(ctx, s.now())
 		return err
 	})
 	return out, err
@@ -62,9 +66,9 @@ func (s *Service) RunMaintenance(ctx context.Context) {
 		switch {
 		case err != nil && ctx.Err() == nil:
 			s.log.ErrorContext(ctx, "webhook delivery maintenance failed; the next pass retries", "error", err)
-		case res.Created > 0 || res.Dropped > 0 || res.ExpiredKeys > 0:
+		case res.Created > 0 || res.Dropped > 0 || res.ExpiredKeys > 0 || res.RetiredFlows > 0:
 			s.log.InfoContext(ctx, "webhook deliveries maintained", "created", res.Created, "dropped", res.Dropped,
-				"expired_deploy_keys", res.ExpiredKeys)
+				"expired_deploy_keys", res.ExpiredKeys, "retired_setup_flows", res.RetiredFlows)
 		}
 	}
 }

@@ -139,6 +139,9 @@ func (s *Service) githubInstallationEvent(ctx context.Context, env githubEnvelop
 	if err != nil {
 		return models.Received{}, err
 	}
+	if truth != models.ConnectionActive {
+		s.github.drop(id)
+	}
 	for _, r := range rows {
 		if truth == models.ConnectionActive {
 			continue
