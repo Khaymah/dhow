@@ -4,8 +4,6 @@ on:
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
-  pull_request:
-    types: [labeled, synchronize, ready_for_review]
 
 permissions:
   contents: read
@@ -16,9 +14,6 @@ concurrency:
 
 jobs:
   chaos:
-    if: >-
-      github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'chaos'))
     name: Runner chaos (server, runner, Podman, Postgres)
     runs-on: ubuntu-26.04
     timeout-minutes: 75

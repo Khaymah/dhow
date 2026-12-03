@@ -4,32 +4,6 @@ on:
   schedule:
     - cron: "29 3 * * *"
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - apps/server/**
-      - apps/runner/**
-      - internal/**
-      - packages/proto/**
-      - deploy/dev/**
-      - deploy/dhow-git/**
-      - deploy/m3-demo/**
-      - deploy/m4-demo/**
-      - deploy/m5-demo/**
-      - deploy/m6-demo/**
-      - deploy/m7-demo/**
-      - deploy/e2e/**
-      - deploy/e2e-targets/**
-      - deploy/ingest-e2e/**
-      - apps/plugins/**
-      - apps/cli/**
-      - apps/github-action/**
-      - deploy/ci/demo-areas.sh
-      - apps/web/**
-      - packages/openapi/**
-      - go.mod
-      - go.sum
-      - .github/workflows/demo.yml
 
 permissions:
   contents: read
@@ -40,7 +14,6 @@ concurrency:
 
 jobs:
   changes:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Changed areas
     runs-on: ubuntu-24.04
     outputs:

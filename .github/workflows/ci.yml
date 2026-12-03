@@ -1,10 +1,9 @@
 name: CI
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,7 +14,6 @@ concurrency:
 
 jobs:
   changes:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Changed areas
     runs-on: ubuntu-24.04
     outputs:
@@ -86,7 +84,7 @@ jobs:
           git diff --exit-code -- apps/server/internal/Modules apps/server/internal/Database/Sqlc packages/proto/gen
           test -z "$(git status --porcelain --untracked-files=all -- packages/proto/gen)"
       - name: Fetch main for the proto breaking check
-        if: github.event_name == 'pull_request'
+        if: github.ref != 'refs/heads/main'
         run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/heads/main
       - name: Lint the runner protocol
         run: make proto-lint
