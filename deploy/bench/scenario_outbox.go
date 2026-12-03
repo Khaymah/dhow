@@ -51,17 +51,22 @@ func snapshot(ctx context.Context, conn *pgx.Conn, channel string) (outboxSnap, 
 }
 
 func (w *loadWorld) createChannel(ctx context.Context, name, address string) (string, error) {
-	r := w.send(ctx, request{Method: http.MethodPost, Path: w.orgPath("/notification-channels"), Session: &w.Owner,
+	r := w.send(ctx, request{
+		Method: http.MethodPost, Path: w.orgPath("/notification-channels"), Session: &w.Owner,
 		Body: map[string]any{
 			"Kind": "webhook", "Name": name, "Url": address,
 			"CurrentFactor": map[string]string{"Method": "password", "Password": w.Password},
-		}})
+		},
+	})
 	if err := r.Failure(); err != nil {
 		return "", fmt.Errorf("create the channel %q: %w", name, err)
 	}
 	var created struct{ Channel struct{ ID string } }
-	if err := r.Decode(&created); err != nil || created.Channel.ID == "" {
-		return "", fmt.Errorf("create the channel %q: no id in the answer: %v", name, err)
+	if err := r.Decode(&created); err != nil {
+		return "", fmt.Errorf("read the channel %q: %w", name, err)
+	}
+	if created.Channel.ID == "" {
+		return "", fmt.Errorf("create the channel %q: no id in the answer", name)
 	}
 	return created.Channel.ID, nil
 }
@@ -73,12 +78,12 @@ func runOutbox(ctx context.Context, w *loadWorld, res *ScenarioResult) {
 		return
 	}
 	slow := w.Scale.OutboxSlow
-	rcv, err := startReceiver(w.Authority, slow, "/fail", "/slow", "/ok")
+	rcv, err := startReceiver(ctx, w.Authority, slow, "/fail", "/slow", "/ok")
 	if err != nil {
 		res.Problem = err.Error()
 		return
 	}
-	defer rcv.Close()
+	defer rcv.Close(ctx)
 	conn, err := pgx.Connect(ctx, w.Opts.DatabaseURL)
 	if err != nil {
 		res.Problem = "connect to the database: " + err.Error()

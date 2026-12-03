@@ -31,7 +31,7 @@ type localServer struct {
 	Port        int
 	Extra       map[string]string
 	cmd         *exec.Cmd
-	done        chan error
+	done        chan struct{}
 	exitErr     error
 	exited      bool
 	mu          sync.Mutex
@@ -111,14 +111,14 @@ func (s *localServer) Start(ctx context.Context) error {
 		return fmt.Errorf("start %s: %w", s.Binary, err)
 	}
 	s.cmd = cmd
-	s.done = make(chan error, 1)
+	s.done = make(chan struct{})
 	go func() {
 		err := cmd.Wait()
 		_ = logFile.Close()
 		s.mu.Lock()
 		s.exited, s.exitErr = true, err
 		s.mu.Unlock()
-		s.done <- err
+		close(s.done)
 	}()
 	return s.waitListening(ctx)
 }
@@ -142,8 +142,11 @@ func (s *localServer) waitListening(ctx context.Context) error {
 func (s *localServer) Alive() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.exited && s.exitErr != nil {
+		return fmt.Errorf("the server exited: %w", s.exitErr)
+	}
 	if s.exited {
-		return fmt.Errorf("the server exited: %v", s.exitErr)
+		return errors.New("the server exited")
 	}
 	return nil
 }

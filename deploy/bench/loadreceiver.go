@@ -116,11 +116,11 @@ type receiver struct {
 	Address string
 }
 
-func startReceiver(a *authority, delay time.Duration, paths ...string) (*receiver, error) {
+func startReceiver(ctx context.Context, a *authority, delay time.Duration, paths ...string) (*receiver, error) {
 	if !a.IP.IsValid() {
 		return nil, errors.New("no address for the receiver")
 	}
-	ln, err := net.Listen("tcp", net.JoinHostPort(a.IP.String(), "0"))
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort(a.IP.String(), "0"))
 	if err != nil {
 		return nil, err
 	}
@@ -174,8 +174,8 @@ func (r *receiver) Stats(path string) *receiverStats { return r.stats[path] }
 
 func (r *receiver) URL(path string) string { return "https://" + r.Address + path }
 
-func (r *receiver) Close() {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+func (r *receiver) Close(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()
 	if err := r.srv.Shutdown(ctx); err != nil {
 		_ = r.srv.Close()

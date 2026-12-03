@@ -90,8 +90,10 @@ type ingestTarget struct {
 func (w *loadWorld) createIngestTargets(ctx context.Context, orgs, tokens int) ([][]ingestTarget, error) {
 	out := make([][]ingestTarget, orgs)
 	for o := range orgs {
-		r := w.send(ctx, request{Method: http.MethodPost, Path: "/api/v1/organizations", Session: &w.Owner,
-			Body: map[string]string{"Name": "Ingest " + strconv.Itoa(o), "Slug": "ingest-" + strconv.Itoa(o)}})
+		r := w.send(ctx, request{
+			Method: http.MethodPost, Path: "/api/v1/organizations", Session: &w.Owner,
+			Body: map[string]string{"Name": "Ingest " + strconv.Itoa(o), "Slug": "ingest-" + strconv.Itoa(o)},
+		})
 		if err := r.Failure(); err != nil {
 			return nil, fmt.Errorf("create organization %d: %w", o, err)
 		}
@@ -106,22 +108,35 @@ func (w *loadWorld) createIngestTargets(ctx context.Context, orgs, tokens int) (
 		if orgID == "" {
 			orgID = org.Organization.ID
 		}
-		p := w.send(ctx, request{Method: http.MethodPost, Path: "/api/v1/organizations/" + orgID + "/projects", Session: &w.Owner,
-			Body: map[string]string{"Name": "Ingest", "Slug": "ingest"}})
+		p := w.send(ctx, request{
+			Method: http.MethodPost, Path: "/api/v1/organizations/" + orgID + "/projects", Session: &w.Owner,
+			Body: map[string]string{"Name": "Ingest", "Slug": "ingest"},
+		})
 		var project struct{ ID string }
-		if err := p.Failure(); err != nil || p.Decode(&project) != nil {
-			return nil, fmt.Errorf("create the project of organization %d: %v", o, p.Failure())
+		if err := p.Failure(); err != nil {
+			return nil, fmt.Errorf("create the project of organization %d: %w", o, err)
+		}
+		if err := p.Decode(&project); err != nil {
+			return nil, fmt.Errorf("read the project of organization %d: %w", o, err)
 		}
 		for t := range tokens {
-			tr := w.send(ctx, request{Method: http.MethodPost, Path: "/api/v1/organizations/" + orgID + "/projects/" + project.ID + "/ingest-tokens", Session: &w.Owner,
+			tr := w.send(ctx, request{
+				Method: http.MethodPost, Path: "/api/v1/organizations/" + orgID + "/projects/" + project.ID + "/ingest-tokens", Session: &w.Owner,
 				Body: map[string]any{
 					"Name":          "load-" + strconv.Itoa(t),
 					"RefPatterns":   []map[string]string{{"Kind": "branch", "Pattern": ingestBranch}},
 					"CurrentFactor": map[string]string{"Method": "password", "Password": w.Password},
-				}})
+				},
+			})
 			var created struct{ Value string }
-			if err := tr.Failure(); err != nil || tr.Decode(&created) != nil || created.Value == "" {
-				return nil, fmt.Errorf("create ingest token %d of organization %d: %v %s", t, o, tr.Failure(), tr.Code)
+			if err := tr.Failure(); err != nil {
+				return nil, fmt.Errorf("create ingest token %d of organization %d: %w", t, o, err)
+			}
+			if err := tr.Decode(&created); err != nil {
+				return nil, fmt.Errorf("read ingest token %d of organization %d: %w", t, o, err)
+			}
+			if created.Value == "" {
+				return nil, fmt.Errorf("ingest token %d of organization %d came back with no value", t, o)
 			}
 			out[o] = append(out[o], ingestTarget{Org: orgID, Token: created.Value})
 		}

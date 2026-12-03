@@ -53,8 +53,11 @@ func (w *loadWorld) createJob(ctx context.Context, s *Session, name string) (str
 		return "", fmt.Errorf("create the job %q: %w", name, err)
 	}
 	var created jobDetail
-	if err := r.Decode(&created); err != nil || created.Job.ID == "" {
-		return "", fmt.Errorf("create the job %q: no id in the answer: %v", name, err)
+	if err := r.Decode(&created); err != nil {
+		return "", fmt.Errorf("read the job %q: %w", name, err)
+	}
+	if created.Job.ID == "" {
+		return "", fmt.Errorf("create the job %q: no id in the answer", name)
 	}
 	return created.Job.ID, nil
 }

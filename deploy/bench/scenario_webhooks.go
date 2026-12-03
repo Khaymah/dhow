@@ -76,17 +76,24 @@ func webhookBody(n int) []byte {
 func (w *loadWorld) createHooks(ctx context.Context, count int) ([]hook, error) {
 	hooks := make([]hook, 0, count)
 	for i := range count {
-		r := w.send(ctx, request{Method: http.MethodPost, Path: w.orgPath("/projects"), Session: &w.Owner,
-			Body: map[string]string{"Name": "Hook " + strconv.Itoa(i), "Slug": "hook-" + strconv.Itoa(i)}})
+		r := w.send(ctx, request{
+			Method: http.MethodPost, Path: w.orgPath("/projects"), Session: &w.Owner,
+			Body: map[string]string{"Name": "Hook " + strconv.Itoa(i), "Slug": "hook-" + strconv.Itoa(i)},
+		})
 		if err := r.Failure(); err != nil {
 			return nil, fmt.Errorf("create project %d: %w", i, err)
 		}
 		var project struct{ ID string }
-		if err := r.Decode(&project); err != nil || project.ID == "" {
-			return nil, fmt.Errorf("create project %d: no id in the answer: %v", i, err)
+		if err := r.Decode(&project); err != nil {
+			return nil, fmt.Errorf("read project %d: %w", i, err)
 		}
-		link := w.send(ctx, request{Method: http.MethodPut, Path: w.orgPath("/projects/" + project.ID + "/repository"), Session: &w.Owner,
-			Body: map[string]string{"CloneUrl": fmt.Sprintf(cloneURLFormat, i)}})
+		if project.ID == "" {
+			return nil, fmt.Errorf("create project %d: no id in the answer", i)
+		}
+		link := w.send(ctx, request{
+			Method: http.MethodPut, Path: w.orgPath("/projects/" + project.ID + "/repository"), Session: &w.Owner,
+			Body: map[string]string{"CloneUrl": fmt.Sprintf(cloneURLFormat, i)},
+		})
 		if err := link.Failure(); err != nil {
 			return nil, fmt.Errorf("link the repository of project %d: %w", i, err)
 		}
@@ -94,8 +101,11 @@ func (w *loadWorld) createHooks(ctx context.Context, count int) ([]hook, error) 
 			Repository    struct{ WebhookURL string }
 			WebhookSecret string
 		}
-		if err := link.Decode(&linked); err != nil || linked.WebhookSecret == "" || linked.Repository.WebhookURL == "" {
-			return nil, fmt.Errorf("link the repository of project %d: no webhook in the answer: %v", i, err)
+		if err := link.Decode(&linked); err != nil {
+			return nil, fmt.Errorf("read the repository of project %d: %w", i, err)
+		}
+		if linked.WebhookSecret == "" || linked.Repository.WebhookURL == "" {
+			return nil, fmt.Errorf("link the repository of project %d: no webhook in the answer", i)
 		}
 		u, err := url.Parse(linked.Repository.WebhookURL)
 		if err != nil {
