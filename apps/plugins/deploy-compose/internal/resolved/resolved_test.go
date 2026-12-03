@@ -103,6 +103,18 @@ func TestWhateverTheParserMissedFailsClosedAfterInterpolation(t *testing.T) {
 		"volume options": func(m, _ map[string]any) {
 			m["volumes"] = map[string]any{"data": map[string]any{"driver_opts": map[string]any{"device": "/"}}}
 		},
+		"a reserved label in the map form": func(_, web map[string]any) {
+			web["labels"] = map[string]any{"ok": "1", "com.docker.compose.project": "other"}
+		},
+		"a reserved label in the list form": func(_, web map[string]any) {
+			web["labels"] = []any{"ok=1", "Com.Docker.compose.service=x"}
+		},
+		"a reserved label on a volume": func(m, _ map[string]any) {
+			m["volumes"] = map[string]any{"data": map[string]any{"labels": map[string]any{"com.docker.compose.volume": "x"}}}
+		},
+		"a reserved label on a network": func(m, _ map[string]any) {
+			m["networks"] = map[string]any{"n": map[string]any{"labels": []any{"com.docker.x=y"}}}
+		},
 		"an external volume":  func(m, _ map[string]any) { m["volumes"] = map[string]any{"data": map[string]any{"external": true}} },
 		"an external network": func(m, _ map[string]any) { m["networks"] = map[string]any{"n": map[string]any{"external": true}} },
 		"userns host":         func(_, web map[string]any) { web["userns_mode"] = "host" },
@@ -148,6 +160,20 @@ func TestASecretOrAConfigFromAFileOfTheReleasePasses(t *testing.T) {
 		m["configs"] = map[string]any{"conf": map[string]any{"name": "shop_conf", "file": release + "/conf/app.toml", "x-note": "kept"}}
 	})
 	require.NoError(t, resolved.Check(out, expect()))
+}
+
+func TestAReservedLabelIsRefusedEvenWithTheAdministratorOption(t *testing.T) {
+	e := expect()
+	e.AllowUnsafe = true
+	edit := func(_, web map[string]any) { web["labels"] = map[string]any{"com.docker.compose.project": "other"} }
+	assert.Equal(t, resolved.Code, code(t, resolved.Check(model(edit), e)))
+}
+
+func TestOtherLabelsPass(t *testing.T) {
+	edit := func(_, web map[string]any) {
+		web["labels"] = map[string]any{"com.example.a": "b", "traefik.enable": "true"}
+	}
+	require.NoError(t, resolved.Check(model(edit), expect()))
 }
 
 func TestTheAdministratorOptionRelaxesTheSecurityFieldsButNotTheImagesTheProjectOrTheVolumes(t *testing.T) {
@@ -220,19 +246,20 @@ func TestRealComposeOutputOfAcceptedFilesPassesAndOfDangerousFilesDoesNot(t *tes
 	}
 
 	dangerous := map[string]string{
-		"privileged":                    "    privileged: true\n",
-		"network host":                  "    network_mode: host\n",
-		"cap_add":                       "    cap_add: [SYS_ADMIN]\n",
-		"pid host":                      "    pid: host\n",
-		"a writable bind":               "    volumes:\n      - ./conf:/conf\n",
-		"userns host":                   "    userns_mode: host\n",
-		"cgroup host":                   "    cgroup: host\n",
-		"sysctls":                       "    sysctls:\n      net.ipv4.ip_forward: 1\n",
-		"group_add":                     "    group_add: [docker]\n",
-		"a runtime":                     "    runtime: runc\n",
-		"a cgroup parent":               "    cgroup_parent: /system.slice\n",
-		"a secret outside":              "    secrets: [key]\nsecrets:\n  key:\n    file: /etc/hostname\n",
-		"a secret from the environment": "    secrets: [key]\nsecrets:\n  key:\n    environment: HOME\n",
+		"a reserved label through interpolation": "    labels:\n      - ${P:-com.docker}.compose.project=other\n",
+		"privileged":                             "    privileged: true\n",
+		"network host":                           "    network_mode: host\n",
+		"cap_add":                                "    cap_add: [SYS_ADMIN]\n",
+		"pid host":                               "    pid: host\n",
+		"a writable bind":                        "    volumes:\n      - ./conf:/conf\n",
+		"userns host":                            "    userns_mode: host\n",
+		"cgroup host":                            "    cgroup: host\n",
+		"sysctls":                                "    sysctls:\n      net.ipv4.ip_forward: 1\n",
+		"group_add":                              "    group_add: [docker]\n",
+		"a runtime":                              "    runtime: runc\n",
+		"a cgroup parent":                        "    cgroup_parent: /system.slice\n",
+		"a secret outside":                       "    secrets: [key]\nsecrets:\n  key:\n    file: /etc/hostname\n",
+		"a secret from the environment":          "    secrets: [key]\nsecrets:\n  key:\n    environment: HOME\n",
 	}
 	for name, extra := range dangerous {
 		dir := t.TempDir()

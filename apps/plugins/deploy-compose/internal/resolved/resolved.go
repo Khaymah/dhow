@@ -68,6 +68,9 @@ func checkService(name string, svc map[string]any, e Expect) error {
 	if _, ok := svc["build"]; ok {
 		return bad("service " + name + " builds an image")
 	}
+	if policy.ReservedLabels(svc["labels"]) {
+		return bad("service " + name + " has a label with the reserved prefix")
+	}
 	if err := checkVolumes(name, svc["volumes"], e); err != nil {
 		return err
 	}
@@ -160,7 +163,23 @@ func checkBind(name string, m map[string]any, e Expect) error {
 	return nil
 }
 
+func checkTopLabels(model map[string]any) error {
+	for _, kind := range []string{"volumes", "networks", "secrets", "configs"} {
+		items, _ := model[kind].(map[string]any)
+		for name, raw := range items {
+			item, _ := raw.(map[string]any)
+			if policy.ReservedLabels(item["labels"]) {
+				return bad(kind + " " + name + " has a label with the reserved prefix")
+			}
+		}
+	}
+	return nil
+}
+
 func checkTop(model map[string]any, e Expect) error {
+	if err := checkTopLabels(model); err != nil {
+		return err
+	}
 	volumes, _ := model["volumes"].(map[string]any)
 	for name, raw := range volumes {
 		v, _ := raw.(map[string]any)

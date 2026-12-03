@@ -170,6 +170,10 @@ func (c *checker) serviceAlways(name string, svc map[string]any) error {
 }
 
 func hasDockerLabel(v any) bool {
+	return ReservedLabels(v) || interpolatedLabelKey(v)
+}
+
+func ReservedLabels(v any) bool {
 	switch labels := v.(type) {
 	case map[string]any:
 		for k := range labels {
@@ -181,6 +185,26 @@ func hasDockerLabel(v any) bool {
 		for _, item := range labels {
 			text, _ := item.(string)
 			if dockerLabel(text) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func interpolatedLabelKey(v any) bool {
+	switch labels := v.(type) {
+	case map[string]any:
+		for k := range labels {
+			if hasInterpolation(k) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range labels {
+			text, _ := item.(string)
+			key, _, _ := strings.Cut(text, "=")
+			if hasInterpolation(key) {
 				return true
 			}
 		}

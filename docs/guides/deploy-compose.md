@@ -130,7 +130,7 @@ with:
 | `COMPOSE_ENV_FORBIDDEN` | متغير يبدأ بـ `COMPOSE_` أو `DOCKER_` أو `LD_` في `shared/.env`، أو سطر فيه لا تستطيع الإضافة قراءته |
 | `COMPOSE_UNSAFE_NETWORK_MODE` | `network_mode` غير `none` (عدا `host` الذي يتبع قاعدته). لربط خدمة بشبكة استخدم `networks` |
 | `COMPOSE_UNSAFE_PROJECT_NAME` | `name:` في أعلى الملف لا يساوي اسم المشروع في الهدف |
-| `COMPOSE_UNSAFE_LABEL` | وسم يبدأ بـ `com.docker.` |
+| `COMPOSE_UNSAFE_LABEL` | وسم يبدأ بـ `com.docker.`، أو وسم يحتوي مفتاحه على `${...}` لأن المتغير قد يكوّن هذه البادئة. يُفحص النموذج النهائي أيضًا |
 | `COMPOSE_UNSAFE_BIND_OPTIONS` | في صيغة الربط الطويلة: `bind.propagation` أو `bind.selinux` أو `bind.recursive` أو `bind.create_host_path: true` |
 | `COMPOSE_RESOLVED_UNSAFE` | الملف بعد حساب Compose للمتغيرات والدمج يخالف ما فُحص: مشروع أو صورة أو ربط أو خيار أمان أو volume |
 | `COMPOSE_INVALID` | ملف ليس YAML صحيحًا، أو فيه وسم YAML غير أساسي مثل `!reset` و`!override`، أو فيه أكثر من مستند، أو مفتاح مكرر، أو بلا خدمات، أو أكبر من 256 KiB، أو غير موجود في الأرشيف، أو فيه نص حيث يجب أن تكون القيمة `true` أو `false` (مثل `read_only: "true"`)، أو وضع ربط غير معروف في `volumes` |
@@ -173,7 +173,7 @@ volumes:
 - المتغير غير المعرّف يصبح فارغًا، ويحذّر Compose.
 - قيم `shared/.env` يستطيع التطبيق أن يقرأها، وهذا مقصود: ضع فيه ما يجوز للتطبيق أن يراه فقط. المتغيرات التي تستخدم في `environment` تظهر داخل الحاوية.
 - ملف `shared/.env` فيه متغير يبدأ بـ `COMPOSE_` أو `DOCKER_` أو `LD_` يوقف النشر بـ `COMPOSE_ENV_FORBIDDEN`، لأن هذه المتغيرات تغيّر ما يقرؤه Compose. والإضافة تقرأ الملف بقواعد Compose نفسها (`export` ومسافات وأسطر Windows)، وأي سطر لا تستطيع قراءته يوقف النشر بالرمز نفسه. لا تستخدم قيمًا من عدة أسطر في هذا الملف.
-- أين يُسمح بـ `${...}`: في قيم `environment` (قائمة أو خريطة)، وفي `command` و`entrypoint` و`labels` و`healthcheck.test` فقط. هذه نصوص تخص الحاوية ولا تصبح مسارات على السيرفر ولا إعدادات أمان. في أي مكان آخر، مثل `image` و`ports` و`networks` و`volumes` و`read_only` و`privileged`، يفشل النشر بـ `COMPOSE_UNSAFE_INTERPOLATION` حتى مع `AllowUnsafeCompose`.
+- أين يُسمح بـ `${...}`: في قيم `environment` (قائمة أو خريطة)، وفي `command` و`entrypoint` و`labels` (في قيمها لا في مفاتيحها) و`healthcheck.test` فقط. هذه نصوص تخص الحاوية ولا تصبح مسارات على السيرفر ولا إعدادات أمان. في أي مكان آخر، مثل `image` و`ports` و`networks` و`volumes` و`read_only` و`privileged`، يفشل النشر بـ `COMPOSE_UNSAFE_INTERPOLATION` حتى مع `AllowUnsafeCompose`.
 - السبب: تفحص الإضافة الملف كما هو، أما Compose فيحسب المتغيرات بعد ذلك. قيمة مثل `read_only: "${RO:-false}"` تبدو للفاحص نصًا، وتصبح `false` عند Compose، فيُربط المجلد للكتابة. لذلك لا تُقبل المتغيرات حيث تؤثر القيمة على السيرفر.
 - لكتابة علامة `$` حرفيًا اكتب `$$`. الكتابة `$$$X` تعني `$` حرفيًا ثم متغير، فتُرفض خارج الأماكن المسموحة.
 - القيم المنطقية والأرقام التي تقرؤها الإضافة يجب أن تكون من نوعها في YAML (`true` و`false` بلا علامات اقتباس). وقيمة الوضع في `volumes` مثل `:ro` تقبل الرموز المعروفة فقط (`ro` و`rw` و`private` و`rprivate` و`nocopy` و`delegated` و`cached` و`consistent`)، ولا يزيد الإدخال على ثلاثة أجزاء. رموز SELinux والانتشار الأخرى (`z` و`Z` و`shared` و`slave`) لا تُقبل.

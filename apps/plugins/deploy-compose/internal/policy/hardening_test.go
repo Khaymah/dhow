@@ -98,6 +98,43 @@ func TestLabelsMayNotUseTheDockerPrefix(t *testing.T) {
 	assert.Empty(t, code)
 }
 
+func TestLabelKeysThatInterpolateCannotReachTheDockerPrefix(t *testing.T) {
+	for name, extra := range map[string]string{
+		"a list key with a default":    "    labels:\n      - ${P:-com.docker}.compose.project=other\n",
+		"a list key that is a name":    "    labels:\n      - ${P}.compose.project=other\n",
+		"a whole list item":            "    labels:\n      - ${L}\n",
+		"a list key after an equals":   "    labels:\n      - ${P:-a=b}.x=1\n",
+		"a map key":                    "    labels:\n      \"${P}.compose.project\": other\n",
+		"a map key with a default":     "    labels:\n      \"${P:-com.docker}.x\": other\n",
+		"a list key of a second place": "    labels:\n      - ok=1\n      - $P.compose.project=other\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, allow := range []bool{false, true} {
+				_, code := check(t, compose(extra), policy.Options{AllowUnsafe: allow})
+				assert.Equal(t, "COMPOSE_UNSAFE_LABEL", code, "allow=%v", allow)
+			}
+		})
+	}
+	for name, extra := range map[string]string{
+		"a value that interpolates":  "    labels:\n      - traefik.rule=Host(${HOST})\n      - a=${B:-c}\n",
+		"a map value":                "    labels:\n      a.b: ${B}\n",
+		"an escaped dollar in a key": "    labels:\n      - a$$b=1\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, code := check(t, compose(extra), policy.Options{})
+			assert.Empty(t, code)
+		})
+	}
+}
+
+func TestReservedLabelsAreFoundInBothForms(t *testing.T) {
+	assert.True(t, policy.ReservedLabels(map[string]any{"com.docker.compose.project": "x"}))
+	assert.True(t, policy.ReservedLabels([]any{"a=b", " COM.DOCKER.x=y"}))
+	assert.False(t, policy.ReservedLabels(map[string]any{"com.example": "x"}))
+	assert.False(t, policy.ReservedLabels([]any{"com.dockerx=y", 3}))
+	assert.False(t, policy.ReservedLabels(nil))
+}
+
 func TestBindOptionsOfTheLongFormNeedTheAdministratorOption(t *testing.T) {
 	long := func(opts string) string {
 		return "    volumes:\n      - type: bind\n        source: ./c\n        target: /c\n        read_only: true\n        bind:\n" + opts
