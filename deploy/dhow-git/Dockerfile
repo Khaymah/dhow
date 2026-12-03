@@ -11,7 +11,7 @@ RUN apk add --no-cache \
         c-ares=1.34.9-r0 \
         libcurl=8.14.1-r4 \
         libedit=20250104.3.1-r1 \
-        libexpat=2.10.0-r0 \
+        libexpat=2.11.0-r0 \
         libidn2=2.3.7-r0 \
         libncursesw=6.5_p20250503-r0 \
         libpsl=0.21.5-r3 \
@@ -19,7 +19,7 @@ RUN apk add --no-cache \
         ncurses-terminfo-base=6.5_p20250503-r0 \
         nghttp2-libs=1.69.0-r0 \
         pcre2=10.46-r1 \
-        zstd-libs=1.5.7-r0 \
+        zstd-libs=1.6.0-r1 \
     && rm -rf /usr/share/git-core/templates /etc/ssh/ssh_config /etc/ssh/ssh_config.d /etc/gitconfig \
     && find / -xdev -type f -perm /6000 -exec chmod a-s {} + \
     && git --version \

@@ -135,7 +135,7 @@
 - **ممنوع أي إشارة لـ AI** في أي commit أو PR: لا `Co-Authored-By: Claude` ولا «Generated with Claude Code» ولا روابط sessions.
 - ممنوع `--no-verify`، وممنوع force-push على `main`.
 - **أي branch بيتفتح له draft PR من أول commit**، وفي وصفه «اتعمل» و«لسه»، عشان الشغل يبقى محفوظ وظاهر.
-- **الـ CI مابيشتغلش على الـ draft.** كل job فيه شرط `!github.event.pull_request.draft`، والـ `pull_request` بيسمع لـ `ready_for_review`. والـ PR بيتحوّل لـ «Ready for review» بعد ما الميزة تخلص و`make check` والمراجعة الأمنية يعدّوا، فالـ CI يشتغل ساعتها. وأي workflow جديد لازم ياخد نفس الشرط.
+- **الـ CI بيشتغل على `main` بس ([ADR-0119](Plan/ADR/0119-ci-runs-on-main-only.md)).** `ci` و`codeql` و`installer` مع كل push لـ `main`، و`demo` و`chaos` كل ليلة، ومفيش workflow اختبارات بيشتغل تلقائي على الـ PR. الاستثناء الوحيد `dependency-review`، وبيشتغل على الـ PR اللي مش draft. فالفحص قبل الدمج هو `make check` على جهازك (وأوامر الواجهة لو اتغيّرت)، ولأي تغيير خطير (migration أو أمان أو صورة Docker أو الـ runner) شغّل الـ workflow يدوي على الـ branch من Actions ← Run workflow. والـ PR بيتحوّل لـ «Ready for review» بعد ما الميزة تخلص و`make check` والمراجعة الأمنية يعدّوا. وأي workflow اختبارات جديد ياخد `push` على `main` و`workflow_dispatch` من غير `pull_request`.
 - **الـ branch بيتمسح تلقائي بعد الدمج** (`delete-merged-branch.yml`). والـ branches القديمة بتتمسح بـ `cleanup-merged-branches.yml` يدوي، وهو بيمسح بس الـ branch اللي آخر commit فيه هو نفس آخر commit في PR اندمج.
 
 ## التواصل

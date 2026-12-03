@@ -1,27 +1,9 @@
 name: Installer
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - apps/server/internal/Core/Installer/**
-      - apps/server/internal/Config/**
-      - apps/server/cmd/dhow-server/**
-      - apps/runner/**
-      - apps/cli/**
-      - internal/installer/**
-      - internal/runnersig/**
-      - packages/proto/**
-      - deploy/**
-      - apps/web/vite.config.ts
-      - apps/web/package.json
-      - .github/workflows/installer.yml
-      - .github/workflows/release.yml
-      - Makefile
-      - go.mod
-      - go.sum
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,7 +14,6 @@ concurrency:
 
 jobs:
   scripts:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Scripts and the systemd unit
     runs-on: ubuntu-24.04
     steps:
@@ -67,7 +48,6 @@ jobs:
           grep -Eq 'exposure level for dhow-runner.service: [0-6]\.[0-9] (MEDIUM|OK|SAFE|PERFECT)' rating-runner.txt
 
   get-runner:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: get.sh --component runner and cli against a local release
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -84,7 +64,6 @@ jobs:
         run: deploy/install/e2e/get-runner.sh "$RUNNER_TEMP/dist"
 
   runner-install:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: dhow-runner install, doctor, a job and uninstall with rootless Podman
     # ubuntu-24.04 ships Podman 4.9.3, below the 5.4 floor of ADR-0043, so the real-Podman run needs ubuntu-26.04
     # (the isolation job uses it for the same reason). runner-install-container covers ubuntu-24.04 hosts.
@@ -124,7 +103,6 @@ jobs:
             "postgres://dhow:dhow-ci-only@127.0.0.1:5432/dhow?sslmode=disable"
 
   runner-install-container:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: dhow-runner install in a Debian 13 systemd container (fake driver)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -153,7 +131,6 @@ jobs:
         run: make runner-install-e2e RUNNER_E2E_DATABASE_URL="postgres://dhow:dhow-ci-only@127.0.0.1:5432/dhow?sslmode=disable"
 
   dev-setup-fresh:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Development setup on a fresh ${{ matrix.image }} with a Windows PATH
     strategy:
       fail-fast: false
@@ -174,7 +151,6 @@ jobs:
           --test-db-url=postgres://dhow:unused@127.0.0.1:5432/dhow_test
 
   dev-compose:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Development stack with Docker only
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -227,7 +203,6 @@ jobs:
         run: docker compose --profile fake-runner down --volumes
 
   dev-setup:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Development setup on ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -261,7 +236,6 @@ jobs:
           grep -q setup_url server.log
 
   build:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Build dhow-server
     runs-on: ubuntu-24.04
     steps:
