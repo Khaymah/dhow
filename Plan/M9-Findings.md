@@ -113,6 +113,8 @@
 | M98B-5 | البريد: الـ TLS handshake اليدوي سليم (اتجرّب بشهادة مش موثوقة وباسم غلط)، وناقصه اختبارين في الـ repo | Info | بيتضافوا مع الـ batch | — | — |
 | M98B-6 | الدخول: تقييم M97A-4 كـ oracle توقيت لمهاجم من غير دخول | Low | خطر مقبول: بيكشف إن الحساب في مؤسسات كتير بس، والـ throttle بالبريد بيحدّه لحوالي 5 عينات في الساعة | — | — |
 | M98B-7 | الإشعارات: `Settled` بيرجع ساكت لو `OrganizationID` فاضي | Info | بيتضاف warning مع الـ batch | — | — |
+| M93-1 | الـ migrator: القفل على اتصال والـ migration على اتصال تاني، فسيرفر اتقتل في نص migration بيسيب backend يتيم، والتشغيل الجاي بيبدأ نفس الـ migration فوقه (`deadlock detected` في migration 42، أو مسح فهرس لسه بيتبني) | Medium | اتقفل (ADR-0134): قفل تشغيل على نفس اتصال الـ migration، والتشغيل الجاي بيستنى اليتيم | #174 | `TestUpWaitsWhileAnotherSessionStillRunsAMigration` في `apps/server/internal/Database/Migrations/`، وسيناريو الفوضى `TestKillingTheServerInTheMiddleOfAMigrationStopsClosedAndTheNextStartFinishesIt` |
+| M93-2 | فحص الـ registry الجديد في الـ runner (M97B) كسر الـ demos والـ chaos: الـ registry المحلي عنوانه خاص، و`localhost` بيتحل لـ `127.0.0.1` و`::1` والاتنين لازم يتسمحوا | Info | اتقفل في إعدادات الاختبارات: عنوان ثابت للـ registry في الـ demos ومسموح للـ runner، و`::1/128` في الـ chaos. سلوك المنتج صح ومكتوب في `docs/runner/configuration.md` | #174 | workflows `demo` و`chaos` |
 
 ## المراجعات
 

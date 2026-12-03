@@ -31,7 +31,7 @@ services:
   runner:
     environment:
       DHOW_DEV_RUNNER_CHECKOUT_IMAGE: ${DHOW_DEMO_CHECKOUT_IMAGE:-}
-      DHOW_DEV_RUNNER_EGRESS_ALLOW_PRIVATE_CIDRS: ${DHOW_DEMO_FORGEJO_IP}/32
+      DHOW_DEV_RUNNER_EGRESS_ALLOW_PRIVATE_CIDRS: ${DHOW_DEMO_FORGEJO_IP}/32,${DHOW_DEMO_REGISTRY_IP}/32
     volumes:
       - type: bind
         source: ${DHOW_DEMO_WORK}/certs/ca.crt
@@ -72,6 +72,7 @@ services:
         read_only: true
     networks:
       default:
+        ipv4_address: ${DHOW_DEMO_REGISTRY_IP}
         aliases: [registry.dhow-demo.test]
 
   tools:
