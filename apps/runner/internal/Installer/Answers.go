@@ -60,10 +60,10 @@ func ParseAnswers(r io.Reader) (Answers, error) {
 
 func (a *Answers) normalize() {
 	a.Lang = strings.ToLower(strings.TrimSpace(a.Lang))
-	a.URL = strings.TrimSuffix(strings.TrimSpace(a.URL), "/")
+	a.URL = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(a.URL), "/"))
 	a.TokenFile = strings.TrimSpace(a.TokenFile)
 	a.Name = strings.TrimSpace(a.Name)
-	a.ServerOrigin = strings.TrimSuffix(strings.TrimSpace(a.ServerOrigin), "/")
+	a.ServerOrigin = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(a.ServerOrigin), "/"))
 	a.CAFile = strings.TrimSpace(a.CAFile)
 	a.Driver = strings.ToLower(strings.TrimSpace(a.Driver))
 	if a.Driver == "" {

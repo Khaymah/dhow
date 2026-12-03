@@ -21,6 +21,8 @@ func FuzzParseAnswers(f *testing.F) {
 		"url: https://dhow.example.com\nname: \"" + strings.Repeat("ا", 101) + "\"\n",
 		"url: https://dhow.example.com\ncapacity: 17\n",
 		"url: https://dhow.example.com\nunknown: 1\n",
+		"url: \"https://dhow.example.com /\"\n",
+		"url: https://dhow.example.com\nserver_origin: \"https://dhow.example.com /\"\n",
 		"",
 	} {
 		f.Add(s)
