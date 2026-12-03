@@ -288,7 +288,8 @@ FUZZ_TARGETS += \
 	$(addprefix $(SERVER_FUZZ_DIR)/,Config/Settings:FuzzParseSettings Core/RunnerAuth:FuzzRunnerTokens Core/Response:FuzzETagMatches Core/Response:FuzzETagOf \
 	Core/Installer:FuzzParseAnswers Core/Mail:FuzzBuildMessage Core/Keys:FuzzParseRecipient \
 	Modules/Notifications/Test/Edge:FuzzNotificationPayload Modules/Notifications/Test/Edge:FuzzNotificationSignature) \
-	internal/jobspec:FuzzParseTargetStep apps/plugins/deploy-compose/internal/resolved:FuzzResolvedCheck
+	internal/jobspec:FuzzParseTargetStep apps/plugins/deploy-compose/internal/resolved:FuzzResolvedCheck \
+	$(addprefix $(SERVER_FUZZ_DIR)/,Core/Alert:FuzzApproximateIP Core/Alert:FuzzAlertMessage Core/Auth:FuzzMatchRange)
 
 define fuzz_listed
 	@found=$$(grep -rhoE '^func Fuzz[A-Za-z0-9]+' $(1) --include='*_test.go' | sed 's/^func //' | sort); \
