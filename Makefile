@@ -284,7 +284,10 @@ FUZZ_TARGETS += \
 	internal/installer:FuzzParseEnv internal/installer:FuzzParseOSRelease internal/installer:FuzzParseMemTotal internal/installer:FuzzDecodeAnswers \
 	internal/netguard:FuzzParseCIDRs internal/netguard:FuzzPolicyDenial internal/hostname:FuzzCheck \
 	internal/ingestpush:FuzzEndpoint internal/ingestpush:FuzzProvenanceJSON internal/ingestpush:FuzzValidToken \
-	internal/sshhostkey:FuzzParse internal/runnersig:FuzzMessagesAreUnambiguous internal/runnersig:FuzzParseKeys
+	internal/sshhostkey:FuzzParse internal/runnersig:FuzzMessagesAreUnambiguous internal/runnersig:FuzzParseKeys \
+	$(addprefix $(SERVER_FUZZ_DIR)/,Config/Settings:FuzzParseSettings Core/RunnerAuth:FuzzRunnerTokens Core/Response:FuzzETagMatches Core/Response:FuzzETagOf \
+	Core/Installer:FuzzParseAnswers Core/Mail:FuzzBuildMessage Core/Keys:FuzzParseRecipient \
+	Modules/Notifications/Test/Edge:FuzzNotificationPayload Modules/Notifications/Test/Edge:FuzzNotificationSignature)
 
 define fuzz_listed
 	@found=$$(grep -rhoE '^func Fuzz[A-Za-z0-9]+' $(1) --include='*_test.go' | sed 's/^func //' | sort); \
