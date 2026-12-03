@@ -61,6 +61,13 @@ func TestMigrateCommands(t *testing.T) {
 	}
 }
 
+func TestTheMigrateUsageMentionsTheDryRunAgainstABackup(t *testing.T) {
+	usage := app.ErrMigrateUsage.Error()
+	assert.Contains(t, usage, "migrate dry-run --against-backup FILE")
+	assert.Contains(t, usage, "--admin-url-file FILE")
+	assert.Contains(t, usage, "migrate status|plan|dry-run [--timeout 60s]")
+}
+
 func TestMigrateDryRunWithNothingPending(t *testing.T) {
 	ctx := context.Background()
 	pool := dbtest.NewPool(t)

@@ -25,10 +25,10 @@ const (
 	MigratePlan     = "plan"
 	MigrateDryRun   = "dry-run"
 	phaseUnmarked   = "expand (before the rule)"
-	migrateUsageFmt = "usage: dhow-server migrate %s|%s|%s [--timeout 60s]"
+	migrateUsageFmt = "usage: dhow-server migrate %s|%s|%s [--timeout 60s]\n       dhow-server migrate %s --against-backup FILE [--key-file FILE] [--work-dir DIR] [--pg-restore CMD] [--admin-url-file FILE] [--timeout 10m]"
 )
 
-var ErrMigrateUsage = fmt.Errorf(migrateUsageFmt, MigrateStatus, MigratePlan, MigrateDryRun)
+var ErrMigrateUsage = fmt.Errorf(migrateUsageFmt, MigrateStatus, MigratePlan, MigrateDryRun, MigrateDryRun)
 
 type MigrateOptions struct {
 	Command string
