@@ -38,7 +38,7 @@
 
 ## واقف على Sabry أو طرف خارجي
 
-- [x] حسابات اختبار GitHub وGitLab (M4.5 وM4.6): Sabry جهّزها يوم 2026-12-03 (4 secrets في environment `providers` و2 variables). التوكنات بتخلص حوالي 2027-03-03. فاضل تأكيد إن `DHOW_GITLAB_TEST_PROJECT` اتصحّح لمسار المشروع الفعلي
+- [x] حسابات اختبار GitHub وGitLab (M4.5 وM4.6): Sabry جهّزها يوم 2026-12-03 (4 secrets في environment `providers` و2 variables). `DHOW_GITLAB_TEST_PROJECT` اتصحّح لمسار المشروع الفعلي وملف الـ `.pem` اتمسح (تأكيد Sabry). التوكنات بتخلص حوالي 2027-03-03
 - [x] ~~اختبار اختراق خارجي ومراجعة خارجية لمسارات الدخول (M9)~~: اتلغى بقرار Sabry (ADR-0120)
 - [ ] توقيع `A11y-Manual-Checklist.md` ومراجعة `M7-Arabic-Copy-Review.md`
 - [ ] تشغيل `deploy/m6-demo/run.sh` على VPS نضيف بـ Debian 13: اتأجّل لبعد أول فرق (قرار 8 في M10)
