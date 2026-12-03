@@ -2866,6 +2866,186 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/instance/git-providers/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show the GitHub App of this server
+         * @description Needs `instance.settings.manage`. Shows whether a GitHub App is set up, its id, its slug and the addresses GitHub uses. Never shows the private key, the webhook secret or the client secret.
+         */
+        get: operations["getGitHubApp"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instance/git-providers/github/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start making the GitHub App
+         * @description Needs `instance.settings.manage`. Answers the address to post the manifest to on GitHub and the manifest itself. The `state` in the address is single use, tied to the caller's account and expires after 10 minutes. Needs `DHOW_PUBLIC_URL`. An existing App answers `409 GITHUB_APP_EXISTS`.
+         */
+        post: operations["startGitHubManifest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instance/git-providers/github/manifest-callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish making the GitHub App
+         * @description Needs `instance.settings.manage`. The page GitHub sends the browser back to posts the `code` and the `state` once. A `state` that is unknown, expired, used, or made by another account answers `400 GITHUB_SETUP_INVALID`. The server trades the code for the App and keeps its keys sealed. None of them comes back.
+         */
+        post: operations["finishGitHubManifest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instance/git-providers/github/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove the GitHub App from this server
+         * @description Needs `instance.settings.manage`. Forgets the App's keys and closes every GitHub connection. The repositories stay linked and show `connection_revoked` until someone connects GitHub again. The App itself stays on GitHub until its owner deletes it there.
+         */
+        post: operations["removeGitHubApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/git-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Git connections of an organization
+         * @description Needs `project.read` in the organization.
+         */
+        get: operations["listGitConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/git-connections/github/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start connecting a GitHub installation
+         * @description Needs `git.connect`. Answers the GitHub address where the App is installed. Its `state` is single use, tied to the caller's account and this organization, and expires after 10 minutes. Without a GitHub App on the server it answers `409 GITHUB_APP_NOT_CONFIGURED`.
+         */
+        post: operations["startGitHubInstall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/git-connections/github/install-callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish connecting a GitHub installation
+         * @description Needs `git.connect`. The page GitHub sends the browser back to posts the `installation_id`, the `code` and the `state` once. The server trades the code for the person's own token, keeps it only for this call, and connects the installation only if it is in that person's list on GitHub (`403 GITHUB_INSTALLATION_NOT_YOURS` otherwise). An installation that another organization already uses answers `409 GITHUB_INSTALLATION_TAKEN`. The same organization connecting it again answers 200 with the same connection.
+         */
+        post: operations["finishGitHubInstall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/git-connections/{connectionId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a Git connection
+         * @description Needs `git.connect`. The repositories that use the connection stay linked and show `connection_revoked`. The installation stays on GitHub until its owner removes it there.
+         */
+        post: operations["revokeGitConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/git-connections/{connectionId}/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the repositories a connection can read
+         * @description Needs `project.manage` in the organization. Asks GitHub for the repositories of the installation, so the list is what GitHub shows now. A closed connection answers `409 GIT_CONNECTION_UNAVAILABLE`.
+         */
+        get: operations["listGitConnectionRepositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{id}/projects/{projectId}/runs": {
         parameters: {
             query?: never;
@@ -6074,10 +6254,10 @@ export interface components {
         /** @enum {string} */
         GitTransport: "https" | "ssh";
         /**
-         * @description `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint.
+         * @description `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it.
          * @enum {string}
          */
-        RepositoryState: "ready" | "host_key_unconfirmed";
+        RepositoryState: "ready" | "host_key_unconfirmed" | "connection_suspended" | "connection_revoked";
         Repository: {
             /** Format: uuid */
             Id: string;
@@ -6116,8 +6296,15 @@ export interface components {
             Data?: components["schemas"]["Repository"];
         };
         LinkRepositoryRequest: {
-            /** @description `ssh://user@host[:port]/path`, `user@host:path` or `https://host[:port]/path`. A DNS name, never an IP address, and no password, query, `..` or leading dash. */
-            CloneUrl: string;
+            /** @description `ssh://user@host[:port]/path`, `user@host:path` or `https://host[:port]/path`. A DNS name, never an IP address, and no password, query, `..` or leading dash. Required unless `ConnectionId` is sent. */
+            CloneUrl?: string;
+            /**
+             * Format: uuid
+             * @description A GitHub connection of the organization. With `ExternalId` it links a GitHub repository instead of a clone address. Dhow asks GitHub for the repository, so a name or address sent by the caller is never trusted.
+             */
+            ConnectionId?: string;
+            /** @description The repository id from the list of the connection. Needs `ConnectionId`. */
+            ExternalId?: string;
             /** @description Defaults to `main`. A branch name by the rules of `git check-ref-format`. */
             DefaultBranch?: string;
         };
@@ -6134,6 +6321,86 @@ export interface components {
         };
         ConfirmHostKeyRequest: {
             Fingerprint: string;
+        };
+        GitHubApp: {
+            Configured: boolean;
+            /** Format: int64 */
+            AppId?: number;
+            Slug?: string;
+            /** @description Where an organization installs the App on GitHub. */
+            InstallUrl?: string;
+            /** @description Where GitHub sends events. The same address for every repository. */
+            WebhookUrl: string;
+            /** Format: date-time */
+            CreatedAt?: string;
+        };
+        GitHubAppResponse: components["schemas"]["Envelope"] & {
+            Data?: components["schemas"]["GitHubApp"];
+        };
+        StartGitHubManifestRequest: {
+            /** @description The App name on GitHub. Defaults to `Dhow`. GitHub needs a name nobody uses. */
+            Name?: string;
+            /** @description A GitHub organization that owns the App. Without it the App belongs to the person who registers it. */
+            Organization?: string;
+        };
+        GitHubManifest: {
+            /** @description The GitHub address to post the manifest to, with the single use `state`. */
+            PostUrl: string;
+            /** @description The manifest as JSON text, for the form field named `manifest`. */
+            Manifest: string;
+            /** Format: date-time */
+            ExpiresAt: string;
+        };
+        GitHubManifestResponse: components["schemas"]["Envelope"] & {
+            Data?: components["schemas"]["GitHubManifest"];
+        };
+        GitHubCodeRequest: {
+            Code: string;
+            State: string;
+        };
+        GitHubInstall: {
+            InstallUrl: string;
+            /** Format: date-time */
+            ExpiresAt: string;
+        };
+        GitHubInstallResponse: components["schemas"]["Envelope"] & {
+            Data?: components["schemas"]["GitHubInstall"];
+        };
+        FinishGitHubInstallRequest: {
+            /** Format: int64 */
+            InstallationId: number;
+            Code: string;
+            State: string;
+        };
+        /** @enum {string} */
+        GitConnectionState: "active" | "suspended" | "revoked";
+        GitConnection: {
+            /** Format: uuid */
+            Id: string;
+            Provider: components["schemas"]["GitProvider"];
+            /** @description The GitHub account or organization the App is installed on. */
+            AccountLogin?: string;
+            /** Format: int64 */
+            InstallationId?: number;
+            State: components["schemas"]["GitConnectionState"];
+            /** Format: date-time */
+            CreatedAt: string;
+        };
+        GitConnectionResponse: components["schemas"]["Envelope"] & {
+            Data?: components["schemas"]["GitConnection"];
+        };
+        GitConnectionsResponse: components["schemas"]["Envelope"] & {
+            Data?: components["schemas"]["GitConnection"][];
+        };
+        GitConnectionRepository: {
+            /** @description The repository id on the provider. Send it to link the repository. */
+            ExternalId: string;
+            FullName: string;
+            DefaultBranch: string;
+            Private: boolean;
+        };
+        GitConnectionRepositoriesResponse: components["schemas"]["Envelope"] & {
+            Data?: components["schemas"]["GitConnectionRepository"][];
         };
         OverviewJobs: {
             /** @description Jobs in the `leased` or `running` state. */
@@ -6358,6 +6625,7 @@ export interface components {
         };
     };
     parameters: {
+        GitConnectionId: string;
         ProviderId: string;
         Id: string;
         RunnerId: string;
@@ -10748,6 +11016,228 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebhookSecretResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getGitHubApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The GitHub App, or `Configured` set to false. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubAppResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    startGitHubManifest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartGitHubManifestRequest"];
+            };
+        };
+        responses: {
+            /** @description Where to send the browser and what to send. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubManifestResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    finishGitHubManifest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitHubCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description The new GitHub App. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubAppResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeGitHubApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The server without a GitHub App. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubAppResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listGitConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connections, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitConnectionsResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    startGitHubInstall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to send the browser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubInstallResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    finishGitHubInstall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinishGitHubInstallRequest"];
+            };
+        };
+        responses: {
+            /** @description The connection already existed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitConnectionResponse"];
+                };
+            };
+            /** @description The new connection. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitConnectionResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    revokeGitConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                connectionId: components["parameters"]["GitConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The closed connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitConnectionResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listGitConnectionRepositories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                connectionId: components["parameters"]["GitConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repositories, at most 500. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitConnectionRepositoriesResponse"];
                 };
             };
             default: components["responses"]["Error"];

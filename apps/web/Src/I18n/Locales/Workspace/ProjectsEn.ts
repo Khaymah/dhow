@@ -97,6 +97,8 @@ export const ProjectsEn: Record<keyof typeof ProjectsAr, string> = {
   'repository.state.ready': 'Ready',
   'repository.state.waiting': 'Waiting for the first webhook',
   'repository.state.host_key_unconfirmed': 'Fingerprint not confirmed',
+  'repository.state.connection_suspended': 'GitHub connection suspended',
+  'repository.state.connection_revoked': 'GitHub connection closed',
   'repository.pending.title': 'The host key fingerprint waits for you',
   'repository.pending.body': 'We do not fetch code from this repository until you confirm the fingerprint. Webhooks that arrive now are recorded and start no run.',
   'repository.pending.confirm': 'Review and confirm the fingerprint',

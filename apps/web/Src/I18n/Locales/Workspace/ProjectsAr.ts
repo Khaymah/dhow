@@ -95,6 +95,8 @@ export const ProjectsAr = {
   'repository.state.ready': 'جاهز',
   'repository.state.waiting': 'ينتظر أول إشعار',
   'repository.state.host_key_unconfirmed': 'البصمة تنتظر التأكيد',
+  'repository.state.connection_suspended': 'اتصال GitHub موقوف',
+  'repository.state.connection_revoked': 'اتصال GitHub مغلق',
   'repository.pending.title': 'بصمة مفتاح السيرفر تنتظر تأكيدك',
   'repository.pending.body': 'لن نسحب الكود من هذا المستودع حتى تتأكد من البصمة. الإشعارات التي تصل الآن تُسجَّل ولا تبدأ تنفيذًا.',
   'repository.pending.confirm': 'راجع البصمة وأكّدها',
