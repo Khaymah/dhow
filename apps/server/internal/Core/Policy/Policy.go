@@ -70,6 +70,7 @@ const (
 	IngestManage          Action = "ingest.manage"
 	NotificationManage    Action = "notification.manage"
 	OrgNotificationManage Action = "org.notification.manage"
+	GitConnect            Action = "git.connect"
 
 	InstanceSettingsManage Action = "instance.settings.manage"
 )
@@ -80,7 +81,7 @@ func Actions() []Action {
 		RunnerRead, RunnerManage, TokenCreate, TokenManage, JobRead, JobCreate, JobCancel, LogRead, InstanceSettingsManage,
 		ProjectRead, ProjectManage, RunRead, RunTrigger, RunCancel, RunApprove, ArtifactRead,
 		EnvironmentManage, EnvironmentPause, EnvironmentBypass, DeploymentApprove, DeploymentRollback, DeploymentCheck, SecretRead, SecretManage, OrgSecretManage,
-		IngestManage, NotificationManage, OrgNotificationManage,
+		IngestManage, NotificationManage, OrgNotificationManage, GitConnect,
 	}
 }
 
@@ -111,14 +112,14 @@ func Grants(role Role) []Action {
 			OrgRead, OrgUpdate, OrgLeave, OrgTransfer, OrgSecurity, MemberRead, MemberManage, AuditRead, SessionManageSelf, RunnerRead,
 			RunnerManage, TokenCreate, TokenManage, JobRead, JobCreate, JobCancel, LogRead, ProjectRead, ProjectManage,
 			RunRead, RunTrigger, RunCancel, RunApprove, ArtifactRead, EnvironmentManage, EnvironmentPause, EnvironmentBypass, DeploymentApprove, DeploymentRollback, DeploymentCheck,
-			SecretRead, SecretManage, OrgSecretManage, IngestManage, NotificationManage, OrgNotificationManage,
+			SecretRead, SecretManage, OrgSecretManage, IngestManage, NotificationManage, OrgNotificationManage, GitConnect,
 		}
 	case RoleAdmin:
 		return []Action{
 			OrgRead, OrgUpdate, OrgLeave, MemberRead, MemberManage, AuditRead, SessionManageSelf, RunnerRead, RunnerManage,
 			TokenCreate, TokenManage, JobRead, JobCreate, JobCancel, LogRead, ProjectRead, ProjectManage,
 			RunRead, RunTrigger, RunCancel, RunApprove, ArtifactRead, EnvironmentManage, EnvironmentPause, EnvironmentBypass, DeploymentApprove, DeploymentRollback, DeploymentCheck,
-			SecretRead, SecretManage, OrgSecretManage, IngestManage, NotificationManage, OrgNotificationManage,
+			SecretRead, SecretManage, OrgSecretManage, IngestManage, NotificationManage, OrgNotificationManage, GitConnect,
 		}
 	case RoleMaintainer:
 		return []Action{

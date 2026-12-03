@@ -2,7 +2,7 @@
 
 # Link a Git repository
 
-Dhow links each project to one Git repository. This page covers generic Git: Gitea, Forgejo and any Git server that speaks SSH or https. Linking GitHub and GitLab comes in later phases. The dashboard steps are in [Projects and runs](projects.md#link-a-repository); this page shows them with the API.
+Dhow links each project to one Git repository. This page covers generic Git: Gitea, Forgejo and any Git server that speaks SSH or https. GitHub has its own page: [Connect GitHub](github.md). GitLab comes in a later phase. The dashboard steps are in [Projects and runs](projects.md#link-a-repository); this page shows them with the API.
 
 ## The address
 

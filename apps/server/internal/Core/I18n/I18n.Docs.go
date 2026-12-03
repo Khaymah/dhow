@@ -16,6 +16,7 @@ const (
 	pageDeploySSH       = "guides/deploy-ssh.md"
 	pageOidc            = "guides/oidc.md"
 	pageGit             = "guides/git.md"
+	pageGitHub          = "guides/github.md"
 	pageOrganization    = "guides/organization.md"
 	pageSettings        = "guides/instance-settings.md"
 	pageJobs            = "guides/jobs.md"
@@ -57,6 +58,9 @@ var (
 	refMail           = docsRef{pageSettings, "تجربة-البريد", "testing-mail"}
 	refGitHostKey     = docsRef{pageGit, "مفتاح-سيرفر-المستودع", "the-host-key"}
 	refGitDeployKey   = docsRef{pageGit, "مفتاح-المستودع", "the-deploy-key"}
+	refGitHubApp      = docsRef{pageGitHub, "إنشاء-التطبيق", "create-the-app"}
+	refGitHubConnect  = docsRef{pageGitHub, "ربط-مؤسسة", "connect-an-organization"}
+	refGitHubTrouble  = docsRef{pageGitHub, "استكشاف-الأخطاء", "troubleshooting"}
 	refProjectLink    = docsRef{pageProjects, "ربط-مستودع", "link-a-repository"}
 	refProjectRuns    = docsRef{pageProjects, "التنفيذات", "runs"}
 	refProjectManual  = docsRef{pageProjects, "التنفيذ-اليدوي", "manual-runs"}
@@ -164,6 +168,14 @@ var docsRefs = map[string]docsRef{
 	"HOST_KEY_NOT_PENDING":                 refGitHostKey,
 	"HOST_KEY_FINGERPRINT_MISMATCH":        refGitHostKey,
 	"DEPLOY_KEY_NOT_APPLICABLE":            refGitDeployKey,
+	"GITHUB_APP_NOT_CONFIGURED":            refGitHubApp,
+	"GITHUB_APP_EXISTS":                    refGitHubApp,
+	"GITHUB_SETUP_INVALID":                 refGitHubConnect,
+	"GITHUB_INSTALLATION_NOT_YOURS":        refGitHubConnect,
+	"GITHUB_INSTALLATION_TAKEN":            refGitHubConnect,
+	"GITHUB_REQUEST_FAILED":                refGitHubTrouble,
+	"GIT_CONNECTION_UNAVAILABLE":           refGitHubConnect,
+	"REPOSITORY_ALREADY_LINKED":            refProjectLink,
 	"RUN_NOT_RERUNNABLE":                   refProjectRuns,
 	"RUN_NOT_AWAITING_APPROVAL":            refProjectRuns,
 	"SHA_NOT_ON_REF":                       refProjectManual,

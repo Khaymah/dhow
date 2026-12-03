@@ -85,6 +85,8 @@ const (
 	ProjectDeployKeyConfirmed   = "project.deploy_key_confirmed"
 	ProjectWebhookSecretRotated = "project.webhook_secret_rotated"
 	ProjectRepositoryUnlinked   = "project.repository_unlinked"
+	ProjectGitConnectionCreated = "project.git_connection_created"
+	ProjectGitConnectionClosed  = "project.git_connection_closed"
 
 	RunCreated         = "project.run_created"
 	RunStarted         = "project.run_started"
@@ -227,6 +229,8 @@ func AuditedEvents() []string {
 		ProjectDeployKeyConfirmed,
 		ProjectWebhookSecretRotated,
 		ProjectRepositoryUnlinked,
+		ProjectGitConnectionCreated,
+		ProjectGitConnectionClosed,
 		RunCreated,
 		RunStarted,
 		RunCancelRequested,
