@@ -159,6 +159,7 @@ var (
 	errRestoreRefused     = errors.New("BACKUP_RESTORE_REFUSED: the restore was refused; nothing was changed")
 	errRestoreWiped       = errors.New("BACKUP_RESTORE_FAILED_AFTER_WIPE")
 	errConfigAfterRestore = errors.New("BACKUP_CONFIG_WRITE_FAILED")
+	errFencingAdvance     = errors.New("BACKUP_FENCING_ADVANCE_FAILED")
 )
 
 const (
@@ -169,6 +170,7 @@ const (
 	exitConfigWrite    = 95
 	exitTooLarge       = 96
 	exitPrune          = 97
+	exitFencingAdvance = 101
 )
 
 var backupExitCodes = map[string]int{
@@ -195,6 +197,7 @@ var exitRules = []exitRule{
 	{[]error{errNoSpace}, exitNoSpace, apperrors.CodeBackupNoSpace},
 	{[]error{errRestoreWiped}, exitRestoreWiped, apperrors.CodeBackupRestoreWiped},
 	{[]error{errConfigAfterRestore}, exitConfigWrite, apperrors.CodeBackupConfigWriteFailed},
+	{[]error{errFencingAdvance}, exitFencingAdvance, apperrors.CodeBackupFencingAdvanceFailed},
 	{[]error{errRestoreRefused, errConfigExists, errConfigWhere, errConfigDestination, errConfigConflict}, exitRestoreRefused, apperrors.CodeBackupRestoreRefused},
 	{[]error{errBackupHasNoKR}, exitNoKeyring, apperrors.CodeBackupNoKeyring},
 	{[]error{errDryRunCreate, errDryRunSameName, errDryRunAdminURL}, exitDryRunCreate, apperrors.CodeDryRunNoDatabase},

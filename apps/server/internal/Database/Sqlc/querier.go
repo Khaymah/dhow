@@ -19,6 +19,7 @@ type Querier interface {
 	AdoptRelease(ctx context.Context, arg AdoptReleaseParams) error
 	AdvanceAttemptLog(ctx context.Context, arg AdvanceAttemptLogParams) error
 	AdvanceBackfill(ctx context.Context, arg AdvanceBackfillParams) error
+	AdvanceFencingTokens(ctx context.Context, hostFloor int64) (int64, error)
 	AdvanceTotpStep(ctx context.Context, arg AdvanceTotpStepParams) (int64, error)
 	ApprovalRun(ctx context.Context, arg ApprovalRunParams) (ApprovalRunRow, error)
 	ApproveRun(ctx context.Context, arg ApproveRunParams) error

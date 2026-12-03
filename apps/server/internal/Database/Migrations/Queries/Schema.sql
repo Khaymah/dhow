@@ -12,3 +12,6 @@ JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 WHERE NOT i.indisvalid
   AND n.nspname = current_schema()
   AND c.relname = ANY(@names::text[]);
+
+-- name: AdvanceFencingTokens :one
+SELECT setval('"FencingTokens"', GREATEST(COALESCE(pg_sequence_last_value('"FencingTokens"'::regclass), 0), @host_floor::bigint, (extract(epoch FROM clock_timestamp()) * 1000000)::bigint))::bigint;

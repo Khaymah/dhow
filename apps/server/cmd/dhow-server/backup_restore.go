@@ -79,6 +79,10 @@ func backupRestoreCommand(ctx context.Context, host backupHost, opts backupOptio
 	if err := runRestore(ctx, pool, stage, tool, target, tables > 0); err != nil {
 		return err
 	}
+	floor, err := advanceFencingTokens(ctx, pool, host.Now())
+	if err != nil {
+		return err
+	}
 	if err := verifyKeyring(ctx, pool, ring); err != nil {
 		return err
 	}
@@ -90,6 +94,7 @@ func backupRestoreCommand(ctx context.Context, host backupHost, opts backupOptio
 	for _, w := range written {
 		l.printf("Restored file: %s", w)
 	}
+	l.printf("Fencing counter moved to %d: every runner grant after the restore is above every token issued before it", floor)
 	l.printf("Start dhow-server now; it applies the migrations it still needs.")
 	return l.err
 }

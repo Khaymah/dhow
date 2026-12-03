@@ -90,7 +90,8 @@ At start Dhow applies the database updates that the version still needs. What th
 2. It compares the keyring in the backup with the check values, and stops with code `79` when they differ.
 3. It prints what it will do: where the files go, and what it will replace.
 4. It clears every schema in the database, then restores in one transaction.
-5. It checks the keyring a second time against the restored database, then writes the config files.
+5. It moves the fencing counter above every token issued before the restore, so runners accept new runs after you restore an older backup. It prints the line `Fencing counter moved to`.
+6. It checks the keyring a second time against the restored database, then writes the config files.
 
 | Option | Effect |
 |---|---|
@@ -103,6 +104,8 @@ At start Dhow applies the database updates that the version still needs. What th
 | `--pg-restore CMD` | The `pg_restore` command to run. The default is `pg_restore` |
 
 With `--in-place` or `--config-target` you tell the command where the files go, so it never writes a file silently to a path that came from the backup. When the restore fails after it cleared the database, the database is empty and the command exits with code `93`. The backup and the key are intact, so fix the cause and run the same command again.
+
+Restore with this command only. If you run `pg_restore` by hand, the fencing counter does not move, and the runners refuse every new run after you restore a backup older than the last activity. If the command exits with code `101`, do not start Dhow until you run it again and it succeeds.
 
 ## Try an upgrade on a backup
 
@@ -183,6 +186,7 @@ On an error the command prints two lines after the message: "What to do" in one 
 | `98` | `MIGRATE_DRYRUN_NO_DATABASE` | The temporary database could not be created, or the `--admin-url-file` address is not valid |
 | `99` | `MIGRATE_DRYRUN_RESTORE_FAILED` | The restore into the temporary database failed |
 | `100` | `MIGRATE_DRYRUN_MIGRATION_FAILED` | An update failed on the copy of your data |
+| `101` | `BACKUP_FENCING_ADVANCE_FAILED` | The database was restored and the fencing counter did not move. Do not start Dhow: run the same restore command again with `--force` and the confirmation |
 
 ## Lost something? What to do
 

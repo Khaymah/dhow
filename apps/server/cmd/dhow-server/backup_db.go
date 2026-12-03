@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -64,6 +65,15 @@ func verifyKeyring(ctx context.Context, pool *pgxpool.Pool, ring *keys.Keyring) 
 		return err
 	}
 	return keys.NewManager(pool, provider, slog.New(slog.DiscardHandler)).Verify(ctx)
+}
+
+func advanceFencingTokens(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int64, error) {
+	floor, err := sqlc.New(pool).AdvanceFencingTokens(ctx, now.UnixMicro())
+	if err != nil {
+		return 0, fmt.Errorf("%w: the database WAS restored, but the fencing counter could not be moved above every token issued before the restore: %w. "+
+			"Do not start dhow-server. Fix the cause and run the same restore command again with --force and the confirmation", errFencingAdvance, err)
+	}
+	return floor, nil
 }
 
 func countUserTables(ctx context.Context, pool *pgxpool.Pool) (int64, string, error) {

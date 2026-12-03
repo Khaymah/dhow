@@ -201,6 +201,7 @@ var docsRefs = map[string]docsRef{
 	"BACKUP_RESTORE_REFUSED":               refBackupRestore,
 	"BACKUP_RESTORE_FAILED_AFTER_WIPE":     refBackupRestore,
 	"BACKUP_CONFIG_WRITE_FAILED":           refBackupRestore,
+	"BACKUP_FENCING_ADVANCE_FAILED":        refBackupRestore,
 	"BACKUP_NO_KEYRING":                    refBackupRestore,
 	"MIGRATE_DRYRUN_NO_DATABASE":           refBackupDryRun,
 	"MIGRATE_DRYRUN_RESTORE_FAILED":        refBackupDryRun,
