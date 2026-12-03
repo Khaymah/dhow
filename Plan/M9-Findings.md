@@ -35,7 +35,7 @@
 | M97A-1 | الـ runners: إنشاء registration token من غير العامل الحالي، ومسموح بـ PAT | Medium | الإصلاح مكتوب (ADR-0129) ومتراجع، وهيدخل مع إصلاح M98A | — | `TokenFactor_test.go` |
 | M97A-2 | العضوية: منح دور admin (دعوة أو تغيير دور أو binding) من غير العامل الحالي، ومسموح بـ PAT | Medium | الإصلاح مكتوب (ADR-0129)، والمراجعة لقت مسارين ناقصين (M98A-1 وM98A-2) بيتصلّحوا قبل ما يدخل | — | `AdminGrant_test.go` |
 | M97A-3 | الدخول: ترتيب الأقفال في `Session.Throttle.go` معكوس بين `reserve` و`settleSuccess` (deadlock محتمل، مش متجرّب) | Low | مفتوح، في M9.8 | — | — |
-| M97A-4 | الدخول: `failLogin` بيكتب صف تدقيق لكل مؤسسة، فالتوقيت ممكن يفرّق حساب في مؤسسات كتير (مش متقاس) | Low | مفتوح، في M9.8 | — | — |
+| M97A-4 | الدخول: `failLogin` بيكتب صف تدقيق لكل مؤسسة، فالتوقيت بيفرّق حساب في مؤسسات كتير | Low | اتقاس (6.3 ms لمؤسسة واحدة و60.8 ms لـ 30) وماتصلّحش: الإصلاح محتاج نقل كتابة التدقيق للـ outbox. خطر مقبول في الـ backlog (M98B-6) | — | — |
 | M97A-5 | المؤسسات: مع `DHOW_ORG_CREATION=any-user` مفيش حد لعدد المؤسسات لكل مستخدم | Low | مفتوح، في M9.8 | — | — |
 | M97A-6 | MFA: مفتاح القفل مشترك بين الدخول والـ step-up، فاللي معاه كلمة السر يقدر يقفل TOTP مؤقتًا | Info | يتكتب جنب F14 في نموذج الأمان | — | — |
 | M97B-1 | الصلاحيات: binding على مستوى المشروع بينزّل الدور، ومسارات المؤسسة (قايمة الـ jobs والموافقات والـ inbox) مابتشوفوش | Info | مش ممكن دلوقتي (مفيش طريقة تعمل binding بنطاق مشروع). يتكتب في ADR الميزة، زي M7R-2 | — | — |
@@ -43,7 +43,7 @@
 | M97C-1 | دخول الـ runners: الحد بالعنوان بس وبيتحسب قبل التحقق، فـ job يقدر يقفل كل الـ runners اللي ورا نفس الـ NAT (الشكل العدائي لـ M94-1) | Medium | اتقفل (ADR-0132): الفشل بيتحسب بعد التحقق وبالـ runner، والإثبات الصحيح عمره ما بيترفض | #174 | `TestBrokenRequestsFromOneAddressDoNotLockRunnersThatProveTheirSecret` و`TestThePerAddressCeilingAnswersQuicklyAndNeverBlocksAValidProof` و`TestAValidProofSucceedsWhileItsRunnerIsLockedAndClearsTheCount` في `apps/server/internal/Modules/Runners/Test/Integration/AuthThrottle_test.go` |
 | M97C-2 | الـ runner: `DHOW_RUNNER_RUNSC_PATH` بيعلن `gvisor` ومفيش كود بيستخدمه، فـ job بـ `Isolation: gvisor` بيشتغل في crun عادي | Medium | اتقفل (ADR-0130): `gvisor` مابيتعلنش، والمتغيّر بيوقف الإقلاع | #174 | `TestGVisorIsNeverAdvertised` في `apps/runner/internal/App/Isolation_test.go` |
 | M97C-3 | الـ runner: الصور المسحوبة مابتتمسحش ومالهاش حد حجم، فالقرص ممكن يتملى | Medium | اتقفل (ADR-0130): حد حجم 20 GiB وعمر 7 أيام، والمسح قبل كل سحب | #174 | `TestPlanPruneRemovesByAgeThenBySize` في `Podman.Images_test.go`، وخمس اختبارات `TestRealPodman*` على Podman حقيقي في `Podman.Images_real_test.go` (بتشتغل في `make runner-isolation`) |
-| M97C-4 | الاسترجاع: تسلسل `FencingTokens` بيرجع لورا بعد استرجاع نسخة قديمة، فالـ runners بترفض كل منحة | Low | مفتوح، في M9.8 (مع تمرين M9.3) | — | — |
+| M97C-4 | الاسترجاع: تسلسل `FencingTokens` بيرجع لورا بعد استرجاع نسخة قديمة، فالـ runners بترفض كل منحة | Low | اتقفل (ADR-0133): `backup restore` بيرفع التسلسل لوقت الساعة بالميكروثانية، ولو فشل بيقف برمز 101 | #174 | `backup_fencing_test.go` في `apps/server/cmd/dhow-server/`، وسيناريو الفوضى `TestLosingTheDatabaseAndRestoringABackupLosesTheJobsInFlightAndFencesTheOldLeases` (لسه ماتشغّلش في الـ CI) |
 | M97C-5 | الـ runner: سحب صورة مثبّتة بالـ digest بيروح لأي host من غير فحص `netguard` | Low | اتقفل | #174 | `TestThePullChecksTheRegistryHostFirst` في `apps/runner/internal/Sandbox/Podman/Podman.Registry_test.go` |
 | M97D-1 | الـ pipelines: شرط `if:` بيتقيّم بمتغيّرات بيئة محمية قبل فحص الـ ref المسموح | Low | مفتوح، في M9.8 | — | — |
 | M97D-2 | البريد: اتصال SMTP بـ dialer عادي، والفحص على العنوان المكتوب بس (المدير بس) | Low | مفتوح، في M9.8 | — | — |
@@ -53,8 +53,8 @@
 | M97F-3 | النشر بـ Compose: mount من نوع `image` بيعدّي من غير تثبيت ولا قايمة صور | Low | مفتوح، في M9.8 | — | — |
 | M97F-4 | النشر بـ Compose: `up` من غير `--remove-orphans`، فخدمة من إصدار فاشل بتفضل شغّالة بعد الرجوع | Low | مفتوح، في M9.8 | — | — |
 | M97F-5 | `internal/archive`: `Unpack` و`Pack` مافيهمش فحص `dotsOnlyLead` اللي في `Walk` (مفيش مستدعي لـ `Unpack` بره الاختبارات) | Info | دفاع في العمق، في M9.8 | — | — |
-| M97E-1 | الـ masking: base64 المقسوم على سطور (`base64` الافتراضي بيقسم على 76) مابيتغطّاش كله، وبادئة زي `user:` بتسيب كل السطور ظاهرة | Medium | مفتوح، في M9.8 | — | — |
-| M97E-2 | الـ masking: سر أكبر من 4 KiB (والسيرفر بيقبل لحد 32 KiB) مابيتغطّاش وهو base64 أو hex | Low | مفتوح، في M9.8 أو خطر مقبول برقم في §16.3 | — | — |
+| M97E-1 | الـ masking: base64 المقسوم على سطور (`base64` الافتراضي بيقسم على 76) مابيتغطّاش كله، وبادئة زي `user:` بتسيب كل السطور ظاهرة | Medium | اتقفل بعد تلات مراجعات عدائية: الفواصل (لحد 16 بايت نهايات سطور و256 مسافة) بتتعدّى جوه المطابقة عند أي shift وأي عرض | #174 | `TestIndentedWrappedBlocksAreMasked` و`FuzzMaskerWrappedBase64` في `apps/runner/internal/Masking/` |
+| M97E-2 | الـ masking: سر أكبر من 4 KiB (والسيرفر بيقبل لحد 32 KiB) مابيتغطّاش وهو base64 أو hex | Low | اتقفل: الأسرار الطويلة بتتغطّى بـ hash لكل block بمفتاح عشوائي، والباقي أقل من 32 حرف عند كل طرف | #174 | `Long_test.go` في `apps/runner/internal/Masking/` |
 | M97E-3 | Compose: `DHOW_SECRET_KEY` و`DHOW_DATABASE_URL` وكلمة سر SMTP في `environment:` بدل Docker secrets (المتغيّرات `_FILE` مدعومة) | Low | مفتوح، في M9.8 | — | — |
 | M97E-4 | فحص التسريب: مابيمسحش ردود مسارات الأسرار والمفاتيح والتوكنز، ومافيهوش صيغة base64 المقسوم | Low | مفتوح، في M9.8 (مع M9.3) | — | — |
 | M97E-5 | بواقي صغيرة: الـ sealer القديم لسه متبني، و`GitConnections.TokenSealed` من غير `Spec`، وأعمدة بتشارك نفس الـ label، و`ReadSecretFile` من غير فحص الرابط والمالك | Info | دفاع في العمق، في M9.8 | — | — |
@@ -83,16 +83,16 @@
 | M98A-4 | ترتيب الفحوص: الـ token بيشوف 404 للهدف الناقص قبل `SESSION_REQUIRED` | Info | مفيش تسريب جديد (الـ token بيقدر يقرا قايمة الأعضاء) | — | — |
 | M98A-5 | سكربتات `deploy/` بتحط كلمة السر أو recovery code في argv بتاع `curl` | Low | مفتوح، بيتصلّح مع الـ batch (`--data-binary @-`) | — | — |
 | M98A-6 | `CurrentFactor` ناقص بيتحسب محاولة فاشلة لمستخدم MFA | Info | نفس سلوك باقي مسارات الـ step-up | — | — |
-| M98E-1 | الـ masking (الإصلاح الأول): سلسلة CR/LF بتتحجز من غير حد وبوقت تربيعي (64 MiB في 40 ثانية و233 MiB ذاكرة) | Medium | اتصلّح في الـ worktree والمراجعة التانية أكدته (0.43 لـ 1.02 ثانية، والمحجوز 0). هيدخل مع إصلاح M98E-7 | — | اختبارات الوقت الخطي وقيد `Pending()` في الـ fuzz |
-| M98E-2 | الـ masking: الصيغة الخام لسر أكبر من 4 KiB مالهاش تغطية بالـ blocks، فطباعة جزء منه بتعدّي | Medium | اتصلّح في الـ worktree والمراجعة التانية أكدته | — | قطع البادئة واللاحقة، والطي على 64 و76 و80 |
-| M98E-3 | الـ masking: مسافة قبل نهاية السطر أو مسافة بادئة في base64 المقسوم بتسرّب | Low | اتصلّح جزء (لحد 15 مسافة)، والباقي هو M98E-7 | — | — |
-| M98E-4 | الـ masking: `Flush` بيصفّر الحالة، فسر مقسوم حواليه بيتسرّب (مفيش مسار حي) | Low | اتصلّح: `Close` نهائي | — | — |
-| M98E-5 | الـ masking: إعادة البناء لـ 50 سر بـ 32 KiB بتاخد 1.2 ثانية و600 MB | Low | اتحسّن: 0.59 ثانية و398 MB | — | `BenchmarkBuildLongSecrets` |
-| M98E-6 | الـ masking: hash الـ blocks من غير مفتاح | Low | اتصلّح: مفتاح عشوائي لكل Masker | — | — |
-| M98E-7 | الـ masking: حد 16 بايت لسلسلة الفواصل بيعدّ المسافة البادئة، فـ base64 مقسوم بمسافة 16 أو أكتر (Helm `nindent 16`، PEM جوه YAML) بيتسرّب كله | Medium | مفتوح، بيتصلّح قبل ما الـ batch يدخل: 4 بايت نهايات سطور و256 مسافة، وسقف ثابت للمحجوز | — | — |
-| M98E-8 | الـ masking: صيغ hex وURL وJSON مابتتحملش التقسيم على سطور (`xxd -p` بيقسم على 60) | Low | مكتوب كحد في الوثيقة. بيتصلّح للـ hex لو التغيير صغير | — | — |
+| M98E-1 | الـ masking (الإصلاح الأول): سلسلة CR/LF بتتحجز من غير حد وبوقت تربيعي (64 MiB في 40 ثانية و233 MiB ذاكرة) | Medium | اتقفل: المحجوز محدود بثابت، والوقت خطي | #174 | `TestRunsOfLineBreaksCostLinearTime` وقيد `Pending()` في الـ fuzz |
+| M98E-2 | الـ masking: الصيغة الخام لسر أكبر من 4 KiB مالهاش تغطية بالـ blocks، فطباعة جزء منه بتعدّي | Medium | اتقفل | #174 | قطع البادئة واللاحقة، والطي على 64 و76 و80 في `Long_test.go` |
+| M98E-3 | الـ masking: مسافة قبل نهاية السطر أو مسافة بادئة في base64 المقسوم بتسرّب | Low | اتقفل مع M98E-7 | #174 | `Wrapped_test.go` |
+| M98E-4 | الـ masking: `Flush` بيصفّر الحالة، فسر مقسوم حواليه بيتسرّب (مفيش مسار حي) | Low | اتقفل: `Close` نهائي | #174 | — |
+| M98E-5 | الـ masking: إعادة البناء لـ 50 سر بـ 32 KiB بتاخد 1.2 ثانية و600 MB | Low | اتحسّن: 0.59 ثانية و398 MB | #174 | `BenchmarkBuildLongSecrets` |
+| M98E-6 | الـ masking: hash الـ blocks من غير مفتاح | Low | اتقفل: مفتاح عشوائي لكل Masker | #174 | — |
+| M98E-7 | الـ masking: حد 16 بايت لسلسلة الفواصل بيعدّ المسافة البادئة، فـ base64 مقسوم بمسافة 16 أو أكتر (Helm `nindent 16`، PEM جوه YAML) بيتسرّب كله | Medium | اتقفل: 16 بايت نهايات سطور و256 مسافة أو tab، وسقف 256 KiB للمحجوز | #174 | `TestIndentedWrappedBlocksAreMasked` و`TestAMatchEndsAfterSeventeenLineBreakBytesOrTooManyBlanks` |
+| M98E-8 | الـ masking: صيغ hex وURL وJSON مابتتحملش التقسيم على سطور (`xxd -p` بيقسم على 60) | Low | اتقفل للـ hex. URL وJSON حد مكتوب في الوثيقة | #174 | `TestWrappedHexLikeXxdIsMasked` |
 | M98E-9 | الـ masking: سر 4096 بايت أو أقل بيتغطّى لما يتطبع كامل بس | Info | حد مكتوب في الوثيقة | — | — |
-| M98E-10 | الـ masking: `Write` بعد `Close` بيسكت ويرمي البايتات | Info | بيتصلّح مع M98E-7 (error ثابت) | — | — |
+| M98E-10 | الـ masking: `Write` بعد `Close` بيسكت ويرمي البايتات | Info | اتقفل: `ErrStreamClosed` | #174 | `TestWritingToAClosedStreamFailsWithTheSentinel` |
 | M98F-1 | Compose: «نفس الجهاز» في السيرفر هو نص العنوان، فنفس الجهاز بعنوان IP واسم DNS، أو port تاني، أو مؤسسة تانية، يشيل نفس اسم المشروع مرتين | Medium | مفتوح، بيتصلّح قبل ما الـ batch يدخل: الإضافة بتعلّم الحاويات بـ id الهدف وبترفض قبل `up` لو المشروع عليه id تاني | — | — |
 | M98F-2 | Compose: هدفين بنفس الاسم وجهازين بترتيب معكوس بيعملوا deadlock، والخسران بياخد 500 بدل 409 | Low | مفتوح، مع الـ batch (ترتيب ثابت للصفوف) | — | — |
 | M98F-3 | Compose: العمود المرآة مابيتحدّثش من النسخة الأقدم وقت ترقية تدريجية، فـ 409 من غير تفسير لحد ما الهدف يتعدّل | Low | بيتكتب في ADR-0131 | — | — |
@@ -100,6 +100,19 @@
 | M98F-5 | Compose: السيرفر بيقبل `_` في اسم المشروع والإضافة بترفضه، فالهدف بيتعمل وكل نشر بيفشل | Low | مفتوح، مع الـ batch (نمط واحد مشترك) | — | — |
 | M98F-6 | Compose: القاعدة لكل مؤسسة، والتحذير وقت الإقلاع بيكتب أسماء الأجهزة في السجل | Info | بيتكتب في ADR-0131، والتصادم بين مؤسستين بيتقفل بإصلاح M98F-1 | — | — |
 | M98F-7 | `internal/archive`: `Unpack` بيقبل hard links وحروف تحكم و`Walk` بيرفضهم | Info | بيتوحّد لو التغيير سطور قليلة | — | — |
+| M98E-11 | الـ masking: سقف الـ 256 KiB كان بيتطبّق في آخر كل `Write`، فالناتج بيختلف حسب التقطيع، والقطع بيسيب المحجوز ظاهر | Low | اتقفل: القطع عند البايت نفسه في أي تقطيع وفي `Finder`، وبيغطّي المحجوز. اللي بعد السقف من نفس السر مابيتغطّاش، ومكتوب في الوثيقة | #174 | `TestTheHeldCapGivesTheSameOutputForEveryChunking` و`FuzzMaskerChunkingMatchesOneShot` |
+| M98E-12 | الـ masking: 5 نهايات سطور ورا بعض بتنهي المطابقة (تراجع عن حد الـ 16 القديم) | Low | اتقفل: الحد رجع 16 | #174 | `TestAMatchEndsAfterSeventeenLineBreakBytesOrTooManyBlanks` |
+| M98E-13 | الـ masking: سر متكرر الحروف (`a` × 4096) بيخلّي التغطية بطيئة (0.3 MB/s) على سجل الـ job نفسه | Low | متساب، موجود من قبل وبيبطّأ الـ job اللي عمله بس | — | — |
+| M98E-14 | الـ masking: `xxd` و`hexdump -C` و`od` بأعمدة الـ offset والـ ASCII مابيتغطّوش لسر أكبر من سطر | Info | حد مكتوب في `docs/runner/run.md` | #174 | — |
+| M98E-15 | الـ masking: مفيش over-masking جديد من تغيير الـ hex (hexdump وUUIDs وSHAs وأرقام) | Info | اتأكد بالتشغيل | — | — |
+| M98E-16 | الـ masking: `ErrStreamClosed` مايتوصلّوش من أي مسار حي (`Logs/Writer.go` بيحرس بعلامته) | Info | اتأكد بالقراءة | — | — |
+| M98B-1 | المؤسسات: حد الـ 20 بيتطبّق على الإنشاء بس، والملكية ممكن توصل بالنقل أو برفع الدور | Low | بيتكتب في الوثيقة (النقل محتاج مالك تاني والعامل الحالي) | — | — |
+| M98B-2 | اختبار نطاق الـ `UPDATE` بيتعدّى بـ `RETURNING` وباسم schema وبـ `UPDATE` تاني في نفس الجملة | Low | مفتوح، بيتصلّح قبل ما الـ batch يدخل | — | — |
+| M98B-3 | الـ `UPDATE`s في `Rerun` و`Approve` بتاخد المؤسسة من الصف نفسه مش من الطلب، فالفلتر مابيضيفش عزل هناك | Low | مفتوح، بيتصلّح قبل ما الـ batch يدخل | — | — |
+| M98B-4 | البريد: سياسة الـ relay الجديدة بترفض NAT64 حتى لو العنوان المضمّن عام، وده بيكسر تنصيب IPv6 بس | Low | مفتوح، بيتصلّح قبل ما الـ batch يدخل | — | — |
+| M98B-5 | البريد: الـ TLS handshake اليدوي سليم (اتجرّب بشهادة مش موثوقة وباسم غلط)، وناقصه اختبارين في الـ repo | Info | بيتضافوا مع الـ batch | — | — |
+| M98B-6 | الدخول: تقييم M97A-4 كـ oracle توقيت لمهاجم من غير دخول | Low | خطر مقبول: بيكشف إن الحساب في مؤسسات كتير بس، والـ throttle بالبريد بيحدّه لحوالي 5 عينات في الساعة | — | — |
+| M98B-7 | الإشعارات: `Settled` بيرجع ساكت لو `OrganizationID` فاضي | Info | بيتضاف warning مع الـ batch | — | — |
 
 ## المراجعات
 
@@ -121,7 +134,8 @@
 | M9.8: الـ throttle (جولتين) | 2026-12-03 | `Runners.Throttle.go` وADR-0132، بتشغيل على PostgreSQL 18 وقياس توقيت و`EXPLAIN` | الهدف اتحقق. واحد Medium (M98C-1) اتقفل بتغيير التصميم، و4 Low (اتنين اتقفلوا واتنين مقبولين في الـ ADR) وواحد Info |
 | M9.8: الـ runner driver | 2026-12-03 | مخزن الصور و`gvisor` وفحص الـ registry، وADR-0130. واتجرّب على Podman 4.9.3 حقيقي | التجربة الحقيقية كشفت خطأين في المسح (صورة بأكتر من tag، وحجم محسوب مرتين) واتصلّحوا. لسه: التشغيل على Podman 5.4 في الـ CI |
 | M9.8: الـ step-up | 2026-12-03 | إنشاء registration token ومنح admin، وADR-0129. بتشغيل على PostgreSQL 18 | 2 Medium (M98A-1 وM98A-2: مسارين منح ناقصين) و2 Low و2 Info. الـ batch مش هيدخل قبل إصلاحهم |
-| M9.8: الـ masking (جولتين عدائيتين) | 2026-12-03 | `apps/runner/internal/Masking` و`Logs`. بتشغيل: 1.62 مليون حالة مقارنة بالتقطيع، و1.32 مليون مقابل بحث مرجعي، و`-race`، وقياس وقت | الجولة 1: 2 Medium في الإصلاح نفسه (M98E-1 وM98E-2) و4 Low. الجولة 2: كلهم ثابتين، وواحد Medium جديد (M98E-7) وواحد Low و2 Info. مفيش فرق في الـ over-masking عن قبل |
+| M9.8: الـ masking (تلات جولات عدائية) | 2026-12-03 | `apps/runner/internal/Masking` و`Logs`. بتشغيل: 1.62 مليون حالة مقارنة بالتقطيع، و1.32 مليون مقابل بحث مرجعي، و`-race`، وقياس وقت | الجولة 1: 2 Medium في الإصلاح نفسه و4 Low. الجولة 2: واحد Medium جديد (M98E-7) وواحد Low و2 Info. الجولة 3: مفيش Medium، و3 Low و3 Info. كل Medium اتقفل، وحالات المراجع اتشغّلت تاني على الكود الأخير ونجحت |
+| M9.8: إصلاحات السيرفر الصغيرة | 2026-12-03 | سبع commits: ترتيب أقفال الدخول، و`netguard` على SMTP، وشرط `if:`، ونطاق الـ `UPDATE`، وحد المؤسسات، وfuzz. بتشغيل على PostgreSQL 18 | مفيش Critical ولا High ولا Medium. 4 Low و3 Info (M98B). الـ TLS handshake اليدوي اتجرّب وطلع سليم |
 | M9.8: Compose | 2026-12-03 | الـ commits الخمسة وADR-0131 والـ migrations. بتشغيل `docker compose` الحقيقي (v5.7.1) و`make upgrade-test` | الـ labels وmounts الصور والأرشيف والـ migrations سليمين. 2 Medium مترابطين (M98F-1 وM98F-4) و3 Low و2 Info |
 
 ## التفاصيل
