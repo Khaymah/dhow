@@ -134,7 +134,7 @@ func (u *unpacker) entry(h *tar.Header, r io.Reader) error {
 	case tar.TypeReg:
 		return u.file(name, h, r)
 	case tar.TypeSymlink:
-		if !LinkStaysInside(name, h.Linkname) {
+		if !SafeLink(name, h.Linkname) {
 			return fmt.Errorf("%w: the link %s leaves the workspace", ErrUnsafe, name)
 		}
 		if err := u.clear(name); err != nil {

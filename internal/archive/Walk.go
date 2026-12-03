@@ -129,7 +129,7 @@ func walkEntry(h *tar.Header, seen, links map[string]bool) (Entry, error) {
 			e.Mode = execMode
 		}
 	case tar.TypeSymlink:
-		if !LinkStaysInside(name, h.Linkname) || hasControl(h.Linkname) || !dotsOnlyLead(h.Linkname) {
+		if !SafeLink(name, h.Linkname) {
 			return Entry{}, fmt.Errorf("%w: the link %s leaves the release", ErrUnsafe, name)
 		}
 		e.Kind, e.Mode, e.Link = KindSymlink, execMode, h.Linkname
