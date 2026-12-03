@@ -143,7 +143,7 @@ func (s *Service) githubInstallationEvent(ctx context.Context, env githubEnvelop
 		if truth == models.ConnectionActive {
 			continue
 		}
-		data := map[string]string{"Provider": models.ProviderGitHub, "Reason": truth, "Source": "github"}
+		data := map[string]string{"Provider": models.ProviderGitHub, "Reason": truth}
 		if err := s.auditConnection(ctx, eventbus.ProjectGitConnectionClosed, nil, r.OrganizationId, r.Id, data); err != nil {
 			return models.Received{}, err
 		}

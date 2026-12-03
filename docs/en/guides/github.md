@@ -83,7 +83,7 @@ PUT /api/v1/organizations/{id}/projects/{projectId}/repository
 ```
 
 - `CloneUrl` is not needed with GitHub, and Dhow takes the address from GitHub itself.
-- One GitHub repository links to one project in Dhow only, otherwise the answer is `409 REPOSITORY_ALREADY_LINKED`.
+- A project has one repository. If it is already linked to another repository, Dhow answers `409 REPOSITORY_ALREADY_LINKED`, and repeating the same request answers `200` with no change. The same repository can be linked to more than one project in the organization.
 - Dhow reads the pipeline definition from GitHub through the API at the requested sha, with no clone.
 - No checkout token is stored. Dhow mints a fresh token when each run starts, limited to one repository with `contents: read` only, hands it to the runner through secrets, and it expires within an hour.
 

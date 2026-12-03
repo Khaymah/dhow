@@ -108,7 +108,7 @@ func (s *Service) FinishGitHubInstall(ctx context.Context, org uuid.UUID, in mod
 	if err != nil || !out.Created {
 		return out, err
 	}
-	data := map[string]string{"Provider": models.ProviderGitHub, "Account": out.Connection.AccountLogin}
+	data := map[string]string{"Provider": models.ProviderGitHub, "Name": out.Connection.AccountLogin}
 	return out, s.auditConnection(ctx, eventbus.ProjectGitConnectionCreated, &p.UserID, org, out.Connection.ID, data)
 }
 
