@@ -29,6 +29,19 @@
    - ملف `deploy/compose/compose.yaml` في الـ repo بيفضل بـ `:latest` للتطوير والـ `make smoke`، والتثبيت بالـ digest بيحصل في الحزمة بس.
 6. **الوثائق:** `docs/install/compose.md` و`README.md` (والإنجليزي) بقوا «نزّل الحزمة وتحقق منها» (`cosign verify-blob` و`sha256sum --check`)، والترقية بحزمة جديدة بتبدّل `compose.yaml` وتسيب `.env` و`secrets/`. ملف `0.1.0.md` بالنسختين على القالب (الأقسام الفاضية بتقول «لا يوجد» صراحة).
 
+7. **التشديد بعد المراجعة (سلسلة التوريد):**
+   - **الـ shell:** `release.yml` و`release-gates.yml` فيهم `defaults.run.shell: bash` (يعني `-eo pipefail`). نتيجة البوابة بتتكتب في ملف، والخطوة بتفشل بحالة الأداة نفسها، وبعدها بس الملف بيتضاف لـ `$GITHUB_OUTPUT`. كان `| tee` بيخلّي الخطوة خضرا حتى لو البوابة فشلت. اختبار `deploy/release/workflows` بيتأكد من الـ `defaults` ومن إن أي سطر بيشغّل أدوات `deploy/release/` مافيهوش `|`.
+   - **بوابة CI:** الـ run لازم يكون من نفس الـ repo، وعلى branch `main`، وحدثه `push` أو `workflow_dispatch`، وفيه job `Upgrade (` ناجح. البوابة بتلف على كل الـ runs الناجحة للـ sha مش أول واحد بس. وكمان الـ commit لازم يكون ancestor لـ `origin/main` (`git merge-base --is-ancestor`).
+   - **الـ tag بالاسم الكامل:** الأدوات بتحل `refs/tags/<tag>^{commit}`، وبتفشل لو مش هو `GITHUB_SHA` (الـ flag `-sha`)، وكل `git log` و`diff` و`show` بتستخدم `refs/tags/...`. فـ branch اسمه زي الـ tag أو tag اتنقل مابيخدعوش الأدوات.
+   - **الـ migrations:** `--no-renames -z` (الـ rename بيتحسب إضافة وحذف، والأسماء غير الـ ASCII بتتقرا)، وأي migration معدّل أو محذوف من الـ tag السابق بيفشّل البوابة. قراءة `-- dhow:phase` و`-- dhow:floor` في `deploy/release/directives` بنفس منطق `Splitter.go` (سطر سطر، في الـ header قبل `-- +goose Up`)، وأي سطر `-- dhow:` في الـ header مش مطابق بالظبط لتوجيه معروف بيفشّل (`-- dhow:floor 0.1.0 x`). الاستيراد المباشر من `apps/server/internal` ممنوع بقاعدة `internal`، فاختبار `DirectivesParity_test.go` في حزمة `Migrations` بيعدّي كل ملفات `testdata/compat` وكل الـ migrations على المحلّلين ويقارن الـ phase والـ floor.
+   - **الـ changelog:** `git log -z`، وحذف أحرف Cf (زي U+202E)، وكسر الروابط (`://` و`www.` بعدهم zero-width space) وكسر `#123` و`org/repo#123`.
+   - **الوثائق و`verify-compose`:** `cosign verify-blob --certificate-identity` بالهوية الكاملة لنفس الإصدار (مش regexp)، و`sha256sum --check --strict`.
+   - **`verify-compose` و`smoke.sh`:** في وضع الحزمة `DHOW_IMAGE` مابيتعملوش export (بيتلغي لو موجود)، والـ smoke بيتأكد إن `docker compose config --images` بيرجّع الـ digest المثبّت في الحزمة بالظبط.
+   - **`sign-binaries`:** بيفشل لو الملفات في `dist/` غير الأرشيفات اللي في `SHA256SUMS` (وهو نفسه).
+   - **حماية الـ tags:** حماية الـ tags (ruleset بيحدد مين يقدر يعمل `v*`) إعداد عند المالك في GitHub، مش بيتعمل من الكود. لازم يتفعّل قبل أول tag، لأن البوابات بتحمي من الغلط مش من مهاجم عنده صلاحية كتابة.
+   - **قبول مخاطرة:** الصورة بتتدفع بالوسم `:<version>` و`:latest` وبتتوقّع في job `image` قبل ما `verify-compose` و`verify-install` يخلصوا. اتساب كده لأن تحريك `:latest` لـ job النشر محتاج `packages: write` وlogin في الـ job اللي عنده `contents: write`، وده توسيع صلاحيات أكبر من الخطر: الـ digest في الحزمة ثابت ومتوقّع، ومفيش حاجة بتنزّل الحزمة بتعتمد على `:latest`. لو فشل `verify-compose` بعد الدفع، الـ release مابيتنشرش، لكن الصورة بتفضل في ghcr لحد ما تتمسح يدويًا.
+   - **R11 (الـ Upgrade job):** `deploy/ci/changed-areas.sh` بيرجّع `upgrade=true` لأي حدث غير `pull_request`، يعني كل `push` على `main` وكل `workflow_dispatch` بيشغّلوا job الترقية. فمفيش حالة «push اتخطّى الـ Upgrade» اليوم. لو الملف اتغيّر بعدين وبقى بيتخطّاه، يبقى على مدير الإصدار يشغّل `ci.yml` يدوي على `main` عند الـ commit قبل الـ tag.
+
 ## البدائل اللي اترفضت
 - **ملفات `compose.yaml` و`init.sh` منفصلة كـ assets:** التحقق من كل ملف لوحده أطول، والـ tarball بيدخل في نفس مسار الـ `SHA256SUMS`.
 - **الاستمرار في `--generate-notes`:** مفيهوش تجميع، وبيحط عناوين الـ PRs زي ما هي من غير تنضيف.
