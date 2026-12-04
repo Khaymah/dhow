@@ -116,7 +116,7 @@ func checkExpiry(ctx context.Context, args []string, e env) error {
 	if err := writeIssue(*liveIssue, found); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(e.stdout, "live-mismatch=%t\n", found != nil)
+	_, _ = fmt.Fprintf(e.stdout, "live_mismatch=%t\n", found != nil)
 	return nil
 }
 

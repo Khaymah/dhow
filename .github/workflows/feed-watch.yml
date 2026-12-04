@@ -40,7 +40,14 @@ jobs:
         if: steps.branch.outputs.exists == 'true'
         id: expiry
         shell: bash
-        run: go run ./deploy/release/feed check-expiry -meta "$RUNNER_TEMP/tuf-metadata" -issue-file "$RUNNER_TEMP/issue.md" | tee -a "$GITHUB_OUTPUT"
+        env:
+          LIVE_URL: https://khaymah.github.io/dhow/updates/
+        run: |
+          go run ./deploy/release/feed check-expiry \
+            -meta "$RUNNER_TEMP/tuf-metadata" \
+            -issue-file "$RUNNER_TEMP/issue.md" \
+            -live-url "$LIVE_URL" \
+            -live-issue-file "$RUNNER_TEMP/live.md" | tee -a "$GITHUB_OUTPUT"
       - name: Open an issue when a role is low
         if: steps.expiry.outputs.low == 'true'
         env:
@@ -54,6 +61,19 @@ jobs:
             exit 0
           fi
           gh issue create --label feed-expiry --title "The update feed is close to its expiry" --body-file "$RUNNER_TEMP/issue.md"
+      - name: Open an issue when the live site differs from the branch
+        if: steps.expiry.outputs.live_mismatch == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh label create feed-live --description "The live update feed differs from the branch" --color B60205 2> /dev/null || true
+          open=$(gh issue list --label feed-live --state open --json number --jq 'length')
+          if [[ "$open" != "0" ]]; then
+            echo "an issue is already open"
+            exit 0
+          fi
+          gh issue create --label feed-live --title "The live update feed does not match the branch" --body-file "$RUNNER_TEMP/live.md"
 
   resign:
     name: Sign again now
@@ -104,14 +124,26 @@ jobs:
             fi
             dir="$RUNNER_TEMP/sums/$tag"
             mkdir -p "$dir"
-            gh release download "$tag" --dir "$dir" --pattern SHA256SUMS --pattern SHA256SUMS.sigstore.json
+            gh release download "$tag" --dir "$dir" --pattern SHA256SUMS --pattern SHA256SUMS.sigstore.json --pattern dhow-release.json
             cosign verify-blob \
               --bundle "$dir/SHA256SUMS.sigstore.json" \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
               --certificate-identity-regexp "$IDENTITY" \
               "$dir/SHA256SUMS"
           done
-      - name: Compare every archive of the targets with the signed checksums
+      - name: Verify the cosign signature of every image digest in the signed release files
+        if: steps.branch.outputs.exists == 'true'
+        run: |
+          go run ./deploy/release/feed monitor -meta "$RUNNER_TEMP/tuf-metadata" -sums-dir "$RUNNER_TEMP/sums" -images > "$RUNNER_TEMP/images.txt"
+          while read -r tag image; do
+            [[ -z "$tag" ]] && continue
+            cosign verify \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity-regexp "$IDENTITY" \
+              "$image" > /dev/null
+            echo "verified $tag $image"
+          done < "$RUNNER_TEMP/images.txt"
+      - name: Compare every archive and release file of the targets with the signed checksums
         if: steps.branch.outputs.exists == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -130,3 +162,30 @@ jobs:
             fi
           fi
           exit "$status"
+
+  report:
+    name: Open an issue when a check failed
+    needs: [freshness, monitor]
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create feed-watch --description "A check of the signed update feed failed" --color B60205 2> /dev/null || true
+          open=$(gh issue list --label feed-watch --state open --json number --jq 'length')
+          if [[ "$open" != "0" ]]; then
+            echo "an issue is already open"
+            exit 0
+          fi
+          gh issue create --label feed-watch \
+            --title "A check of the update feed failed" \
+            --body "A step of the daily feed check failed: $RUN_URL
+
+          This can be a missing or expired file, a feed that does not match the signed checksums, an image whose signature does not verify, or a live site that differs from the branch. Read the run, then see docs/security/release-keys.md."
