@@ -2,6 +2,7 @@ package tufrepo
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -56,17 +57,16 @@ func Assemble(ctx context.Context, o SiteOptions) (SiteReport, error) {
 	if o.Meta == "" {
 		return report, nil
 	}
-	selected, skipped, err := selectMeta(o.Meta)
+	result, expired, err := verifyForSite(ctx, o.Meta, o.Root, o.Now)
+	if err != nil {
+		return report, fmt.Errorf("%w: the metadata does not verify: %w", ErrSite, err)
+	}
+	report.MetaExpired = expired
+	selected, skipped, err := selectMeta(o.Meta, result.State)
 	if err != nil {
 		return report, err
 	}
 	report.Skipped = skipped
-	if _, err := Verify(ctx, DirSource{Dir: o.Meta}, o.Root, o.Now); err != nil {
-		if !errors.Is(err, updatefeed.ErrExpired) {
-			return report, fmt.Errorf("%w: the metadata does not verify: %w", ErrSite, err)
-		}
-		report.MetaExpired = true
-	}
 	for _, name := range selected {
 		if err := copyFile(filepath.Join(o.Meta, name), filepath.Join(o.Out, UpdatesDir, name)); err != nil {
 			return report, err
@@ -77,40 +77,100 @@ func Assemble(ctx context.Context, o SiteOptions) (SiteReport, error) {
 	return report, nil
 }
 
-func selectMeta(dir string) ([]string, []string, error) {
+func verifyForSite(ctx context.Context, dir string, root []byte, now time.Time) (updatefeed.Result, bool, error) {
+	result, err := Verify(ctx, DirSource{Dir: dir}, root, now)
+	if err == nil || !errors.Is(err, updatefeed.ErrExpired) {
+		return result, false, err
+	}
+	clock, ok := earliestExpiry(dir)
+	if !ok {
+		return updatefeed.Result{}, false, err
+	}
+	result, err = Verify(ctx, DirSource{Dir: dir}, root, clock.Add(-time.Second))
+	return result, true, err
+}
+
+func earliestExpiry(dir string) (time.Time, bool) {
+	data, err := ReadMeta(dir, TimestampFile)
+	if err != nil {
+		return time.Time{}, false
+	}
+	earliest, ok := declaredExpiry(data)
+	if !ok {
+		return time.Time{}, false
+	}
+	for _, role := range []string{"snapshot", "targets"} {
+		versions, err := Versions(dir, role)
+		if err != nil {
+			return time.Time{}, false
+		}
+		for i := len(versions) - 1; i >= 0; i-- {
+			body, err := ReadMeta(dir, VersionedName(versions[i], role))
+			if err != nil {
+				continue
+			}
+			if expires, ok := declaredExpiry(body); ok {
+				if expires.Before(earliest) {
+					earliest = expires
+				}
+				break
+			}
+		}
+	}
+	return earliest, true
+}
+
+func declaredExpiry(data []byte) (time.Time, bool) {
+	var outer map[string]json.RawMessage
+	if json.Unmarshal(data, &outer) != nil {
+		return time.Time{}, false
+	}
+	var signed map[string]json.RawMessage
+	if json.Unmarshal(outer["signed"], &signed) != nil {
+		return time.Time{}, false
+	}
+	var text string
+	if json.Unmarshal(signed["expires"], &text) != nil {
+		return time.Time{}, false
+	}
+	expires, err := time.Parse(time.RFC3339, text)
+	return expires, err == nil
+}
+
+func selectMeta(dir string, state updatefeed.State) ([]string, []string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: read the metadata directory: %w", ErrSite, err)
 	}
-	keep := map[string]bool{}
 	var skipped []string
 	for _, entry := range entries {
 		name := entry.Name()
-		if name == ".git" || name == ".github" {
-			continue
-		}
-		if name == TimestampFile && entry.Type().IsRegular() {
-			keep[name] = true
-			continue
-		}
-		if versionedName.MatchString(name) && entry.Type().IsRegular() {
+		if name == ".git" || name == ".github" || name == TimestampFile || versionedName.MatchString(name) {
 			continue
 		}
 		skipped = append(skipped, name)
 	}
-	if !keep[TimestampFile] {
-		return nil, nil, fmt.Errorf("%w: the metadata has no %s", ErrSite, TimestampFile)
-	}
 	names := []string{TimestampFile}
-	for role, limit := range map[string]int{"root": 0, "targets": keepVersion, "snapshot": keepVersion} {
+	limits := map[string]struct{ newest, keep int64 }{
+		"root":     {state.RootVersion, 0},
+		"targets":  {state.TargetsVersion, keepVersion},
+		"snapshot": {state.SnapshotVersion, keepVersion},
+	}
+	for role, limit := range limits {
 		versions, err := Versions(dir, role)
 		if err != nil {
 			return nil, nil, err
 		}
-		if limit > 0 && len(versions) > limit {
-			versions = versions[len(versions)-limit:]
-		}
+		var kept []int64
 		for _, v := range versions {
+			if v <= limit.newest {
+				kept = append(kept, v)
+			}
+		}
+		if limit.keep > 0 && int64(len(kept)) > limit.keep {
+			kept = kept[int64(len(kept))-limit.keep:]
+		}
+		for _, v := range kept {
 			names = append(names, VersionedName(v, role))
 		}
 	}

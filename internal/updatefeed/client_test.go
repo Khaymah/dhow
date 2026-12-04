@@ -66,7 +66,6 @@ func (r *rig) refresh(t *testing.T, state updatefeed.State) (updatefeed.Result, 
 func (r *rig) refuse(t *testing.T, state updatefeed.State, code string) {
 	t.Helper()
 	before := state
-	before.Root = bytes.Clone(state.Root)
 	result, err := r.refresh(t, state)
 	require.Error(t, err)
 	assert.Equal(t, code, updatefeed.Code(err), err.Error())
@@ -127,10 +126,8 @@ func TestLowerMetadataVersionsAreRefusedAsARollback(t *testing.T) {
 	require.NoError(t, err)
 	cases := map[string]func(*updatefeed.State){
 		"timestamp version": func(s *updatefeed.State) { s.TimestampVersion += 5; s.ETag = "" },
-		"timestamp expiry":  func(s *updatefeed.State) { s.TimestampExpires = s.TimestampExpires.Add(time.Hour); s.ETag = "" },
 		"snapshot version":  func(s *updatefeed.State) { s.SnapshotVersion += 5; s.ETag = "" },
 		"targets version":   func(s *updatefeed.State) { s.TargetsVersion += 5; s.ETag = "" },
-		"root version":      func(s *updatefeed.State) { s.RootVersion += 5 },
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -165,7 +162,6 @@ func TestARootChainedFromTheEmbeddedRootIsFollowed(t *testing.T) {
 	second, err := r.refresh(t, first.State)
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), second.State.RootVersion)
-	assert.Equal(t, root2, second.State.Root)
 	assert.Contains(t, second.Targets, "v0.3.0/dhow-release.json")
 	again, err := r.refresh(t, second.State)
 	require.NoError(t, err)

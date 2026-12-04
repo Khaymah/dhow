@@ -12,6 +12,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/theupdateframework/go-tuf/v2/metadata"
+	"github.com/theupdateframework/go-tuf/v2/metadata/trustedmetadata"
+
 	"github.com/Khaymah/dhow/internal/safefile"
 	"github.com/Khaymah/dhow/internal/updatefeed"
 )
@@ -77,7 +80,7 @@ func Versions(dir, role string) ([]int64, error) {
 			continue
 		}
 		n, err := strconv.ParseInt(m[1], 10, 64)
-		if err != nil {
+		if err != nil || n > updatefeed.MaxVersion-1 {
 			continue
 		}
 		out = append(out, n)
@@ -152,4 +155,26 @@ func (o OverlaySource) Fetch(ctx context.Context, name string, limit int64, etag
 		return updatefeed.Document{Body: body}, nil
 	}
 	return o.Base.Fetch(ctx, name, limit, etag)
+}
+
+func RootChain(root []byte, dir string) ([]*metadata.Metadata[metadata.RootType], error) {
+	trusted, err := trustedmetadata.New(root)
+	if err != nil {
+		return nil, fmt.Errorf("read the trusted root: %w", err)
+	}
+	chain := []*metadata.Metadata[metadata.RootType]{trusted.Root}
+	for range updatefeed.MaxRootRotations {
+		data, err := ReadMeta(dir, VersionedName(trusted.Root.Signed.Version+1, "root"))
+		if errors.Is(err, ErrNoMetadata) {
+			return chain, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if _, err := trusted.UpdateRoot(data); err != nil {
+			return nil, fmt.Errorf("the root file %d does not chain from the trusted root: %w", trusted.Root.Signed.Version+1, err)
+		}
+		chain = append(chain, trusted.Root)
+	}
+	return nil, fmt.Errorf("more than %d root files in a row", updatefeed.MaxRootRotations)
 }

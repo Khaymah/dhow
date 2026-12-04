@@ -24,7 +24,8 @@ const (
 	usage = `usage: dhow-feed COMMAND [flags]
 
 commands:
-  keys init      create the root, targets and online keys and the first root (the ceremony)
+  keys init      create the root keys, the targets key, the online keys and the first root (the ceremony)
+  keys rotate-root  sign the next root with the current root keys, and with new ones if they change
   build          build dhow-release.json and the unsigned targets file from a release
   sign-targets   sign the targets file with the offline targets key
   sign-online    sign the snapshot and the timestamp with the online keys
@@ -73,14 +74,14 @@ func run(ctx context.Context, args []string, e env) int {
 	}
 	name, rest := args[0], args[1:]
 	if name == "keys" {
-		if len(rest) == 0 || rest[0] != "init" {
+		if len(rest) == 0 || (rest[0] != "init" && rest[0] != "rotate-root") {
 			_, _ = io.WriteString(e.stderr, usage)
 			return 2
 		}
-		name, rest = "keys-init", rest[1:]
+		name, rest = "keys-"+rest[0], rest[1:]
 	}
 	commands := map[string]func(context.Context, []string, env) error{
-		"keys-init": keysInit, "build": build, "sign-targets": signTargets, "sign-online": signOnline,
+		"keys-init": keysInit, "keys-rotate-root": keysRotateRoot, "build": build, "sign-targets": signTargets, "sign-online": signOnline,
 		"site": site, "check-expiry": checkExpiry, "monitor": monitor, "check-root": checkRoot,
 	}
 	command, ok := commands[name]
@@ -131,7 +132,7 @@ func loadRoot(path string) ([]byte, error) {
 	return safefile.ReadRegular(path, maxRootFile)
 }
 
-func passphrase(e env, file string, confirm bool) (string, error) {
+func passphrase(e env, label, file string, confirm bool) (string, error) {
 	if file != "" {
 		data, err := safefile.ReadRegular(file, maxPassphraseFile)
 		if err != nil {
@@ -139,12 +140,12 @@ func passphrase(e env, file string, confirm bool) (string, error) {
 		}
 		return strings.TrimRight(string(data), "\r\n"), nil
 	}
-	first, err := e.prompt("Passphrase: ")
+	first, err := e.prompt(label + " passphrase: ")
 	if err != nil {
 		return "", err
 	}
 	if confirm {
-		again, err := e.prompt("Passphrase again: ")
+		again, err := e.prompt(label + " passphrase again: ")
 		if err != nil {
 			return "", err
 		}
@@ -153,6 +154,36 @@ func passphrase(e env, file string, confirm bool) (string, error) {
 		}
 	}
 	return first, nil
+}
+
+func splitList(value string) []string {
+	if value == "" {
+		return nil
+	}
+	parts := strings.Split(value, ",")
+	for i := range parts {
+		parts[i] = strings.TrimSpace(parts[i])
+	}
+	return parts
+}
+
+func passphrases(e env, labels []string, files []string, confirm bool) ([]string, error) {
+	if len(files) != 0 && len(files) != len(labels) {
+		return nil, usageError{fmt.Sprintf("-passphrase-files needs %d files, one for each key in the order of the directories", len(labels))}
+	}
+	out := make([]string, 0, len(labels))
+	for i, label := range labels {
+		file := ""
+		if len(files) != 0 {
+			file = files[i]
+		}
+		secret, err := passphrase(e, label, file, confirm && file == "")
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, secret)
+	}
+	return out, nil
 }
 
 func confirmed(e env, yes bool) error {

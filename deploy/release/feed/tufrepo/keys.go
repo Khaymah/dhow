@@ -19,11 +19,12 @@ const (
 	MinPassphraseWords = 7
 	MinWorkFactor      = 15
 	DefaultWorkFactor  = 18
+	MaxWorkFactor      = DefaultWorkFactor + 2
 	maxSealedKeyBytes  = 4 << 10
 )
 
 var (
-	ErrPassphrase = errors.New("the passphrase needs at least 7 words")
+	ErrPassphrase = errors.New("the passphrase needs at least 7 different words")
 	ErrKeyFile    = errors.New("the key file is not valid")
 )
 
@@ -48,7 +49,11 @@ func ParseSeed(text string) (ed25519.PrivateKey, error) {
 }
 
 func CheckPassphrase(passphrase string) error {
-	if len(strings.Fields(passphrase)) < MinPassphraseWords {
+	distinct := map[string]bool{}
+	for _, word := range strings.Fields(strings.ToLower(passphrase)) {
+		distinct[word] = true
+	}
+	if len(distinct) < MinPassphraseWords {
 		return ErrPassphrase
 	}
 	return nil
@@ -58,8 +63,8 @@ func Seal(priv ed25519.PrivateKey, passphrase string, workFactor int) ([]byte, e
 	if err := CheckPassphrase(passphrase); err != nil {
 		return nil, err
 	}
-	if workFactor < MinWorkFactor {
-		return nil, fmt.Errorf("the scrypt work factor must be at least %d", MinWorkFactor)
+	if workFactor < MinWorkFactor || workFactor > MaxWorkFactor {
+		return nil, fmt.Errorf("the scrypt work factor must be between %d and %d", MinWorkFactor, MaxWorkFactor)
 	}
 	recipient, err := age.NewScryptRecipient(passphrase)
 	if err != nil {
@@ -85,7 +90,7 @@ func Open(sealed []byte, passphrase string) (ed25519.PrivateKey, error) {
 	if err != nil {
 		return nil, fmt.Errorf("prepare the passphrase: %w", err)
 	}
-	identity.SetMaxWorkFactor(DefaultWorkFactor + 2)
+	identity.SetMaxWorkFactor(MaxWorkFactor)
 	r, err := age.Decrypt(bytes.NewReader(sealed), identity)
 	if err != nil {
 		return nil, fmt.Errorf("%w: the passphrase or the file is wrong", ErrKeyFile)

@@ -2,34 +2,112 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"fmt"
-	"path/filepath"
 
 	"github.com/Khaymah/dhow/deploy/release/feed/tufrepo"
+	"github.com/Khaymah/dhow/internal/safefile"
 	"github.com/Khaymah/dhow/internal/updatefeed"
 )
 
 func keysInit(_ context.Context, args []string, e env) error {
 	flags := newFlags("keys init")
-	out := flags.String("out", "", "an empty directory on the offline machine")
+	out := flags.String("out", "", "an empty directory on the offline machine for the targets key, the online keys and the public list")
+	rootDirs := flags.String("root-dirs", "", "one empty directory for each root key, comma separated, one for each USB stick")
+	threshold := flags.Int("root-threshold", tufrepo.MinRootThreshold, "how many root keys must sign a root change")
 	test := flags.Bool("test-root", false, "mark the root as a test root, which the release gate refuses")
-	file := flags.String("passphrase-file", "", "read the passphrase from this file instead of asking")
-	factor := flags.Int("work-factor", tufrepo.DefaultWorkFactor, "the scrypt work factor of the passphrase")
-	if err := parse(flags, args, map[string]*string{"out": out}); err != nil {
+	files := flags.String("passphrase-files", "", "one passphrase file for each root key and then one for the targets key, comma separated")
+	factor := flags.Int("work-factor", tufrepo.DefaultWorkFactor, "the scrypt work factor of the passphrases")
+	if err := parse(flags, args, map[string]*string{"out": out, "root-dirs": rootDirs}); err != nil {
 		return err
 	}
-	secret, err := passphrase(e, *file, *file == "")
+	dirs := splitList(*rootDirs)
+	labels := make([]string, 0, len(dirs)+1)
+	for i := range dirs {
+		labels = append(labels, fmt.Sprintf("Root key %d", i+1))
+	}
+	secrets, err := passphrases(e, append(labels, "Targets key"), splitList(*files), true)
 	if err != nil {
 		return err
 	}
-	result, err := tufrepo.InitKeys(tufrepo.InitOptions{Dir: *out, Passphrase: secret, WorkFactor: *factor, Test: *test, Now: e.now()})
+	result, err := tufrepo.InitKeys(tufrepo.InitOptions{
+		Dir: *out, RootDirs: dirs, RootPassphrases: secrets[:len(dirs)], TargetsPassphrase: secrets[len(dirs)],
+		Threshold: *threshold, WorkFactor: *factor, Test: *test, Now: e.now(),
+	})
 	if err != nil {
 		return err
 	}
 	for _, name := range result.Files {
-		_, _ = fmt.Fprintln(e.stdout, filepath.Join(*out, name))
+		_, _ = fmt.Fprintln(e.stdout, name)
 	}
 	return nil
+}
+
+func keysRotateRoot(_ context.Context, args []string, e env) error {
+	flags := newFlags("keys rotate-root")
+	rootPath := flags.String("root", "", "the current root file, the embedded root by default")
+	keyFiles := flags.String("key-files", "", "the sealed root keys that sign, comma separated, at least the current threshold")
+	oldFiles := flags.String("passphrase-files", "", "one passphrase file for each key in -key-files, comma separated")
+	newDirs := flags.String("new-root-dirs", "", "one empty directory for each new root key, comma separated, empty to keep the root keys")
+	newFiles := flags.String("new-passphrase-files", "", "one passphrase file for each new root key, comma separated")
+	threshold := flags.Int("root-threshold", tufrepo.MinRootThreshold, "how many new root keys must sign a root change")
+	factor := flags.Int("work-factor", tufrepo.DefaultWorkFactor, "the scrypt work factor of the new passphrases")
+	out := flags.String("out", "", "an empty directory for the new root file")
+	if err := parse(flags, args, map[string]*string{"key-files": keyFiles, "out": out}); err != nil {
+		return err
+	}
+	root, err := loadRoot(*rootPath)
+	if err != nil {
+		return err
+	}
+	signers, err := openRootKeys(e, splitList(*keyFiles), splitList(*oldFiles))
+	if err != nil {
+		return err
+	}
+	dirs := splitList(*newDirs)
+	labels := make([]string, 0, len(dirs))
+	for i := range dirs {
+		labels = append(labels, fmt.Sprintf("New root key %d", i+1))
+	}
+	secrets, err := passphrases(e, labels, splitList(*newFiles), true)
+	if err != nil {
+		return err
+	}
+	result, err := tufrepo.RotateRootKeys(tufrepo.RotateOptions{
+		CurrentRoot: root, OldKeys: signers, NewDirs: dirs, NewPassphrases: secrets,
+		Threshold: *threshold, WorkFactor: *factor, Out: *out, Now: e.now(),
+	})
+	if err != nil {
+		return err
+	}
+	for _, name := range result.Files {
+		_, _ = fmt.Fprintln(e.stdout, name)
+	}
+	return nil
+}
+
+func openRootKeys(e env, keyFiles, passFiles []string) ([]ed25519.PrivateKey, error) {
+	labels := make([]string, 0, len(keyFiles))
+	for i := range keyFiles {
+		labels = append(labels, fmt.Sprintf("Current root key %d", i+1))
+	}
+	secrets, err := passphrases(e, labels, passFiles, false)
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]ed25519.PrivateKey, 0, len(keyFiles))
+	for i, path := range keyFiles {
+		sealed, err := safefile.ReadRegular(path, maxKeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("read the key file: %w", err)
+		}
+		key, err := tufrepo.Open(sealed, secrets[i])
+		if err != nil {
+			return nil, err
+		}
+		keys = append(keys, key)
+	}
+	return keys, nil
 }
 
 func checkRoot(_ context.Context, args []string, e env) error {
@@ -42,12 +120,8 @@ func checkRoot(_ context.Context, args []string, e env) error {
 	if err != nil {
 		return err
 	}
-	test, err := updatefeed.IsTestRoot(root)
-	if err != nil {
-		return err
-	}
-	if test {
-		return fmt.Errorf("the embedded root is the test root: run the key ceremony and commit the real %s before a release", updatefeed.RootPath)
+	if err := updatefeed.CheckReleaseRoot(root); err != nil {
+		return fmt.Errorf("the root is not fit for a release, run the key ceremony and commit the real %s: %w", updatefeed.RootPath, err)
 	}
 	_, _ = fmt.Fprintln(e.stdout, "root=real")
 	return nil

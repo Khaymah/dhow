@@ -26,10 +26,15 @@ const (
 	PassphraseText = "alpha bravo charlie delta echo foxtrot golf hotel"
 )
 
+func Passphrase(n int) string {
+	return fmt.Sprintf("%s number%d", PassphraseText, n)
+}
+
 type Feed struct {
 	T         testing.TB
 	Dir       string
 	Root      []byte
+	Embedded  []byte
 	RootKeys  []ed25519.PrivateKey
 	Targets   ed25519.PrivateKey
 	Snapshot  ed25519.PrivateKey
@@ -62,6 +67,7 @@ func New(t testing.TB, now time.Time) *Feed {
 	f.RootKeys = []ed25519.PrivateKey{key(t), key(t)}
 	f.Targets, f.Snapshot, f.Timestamp = key(t), key(t), key(t)
 	f.Root = f.SignRoot(1, now.Add(tufrepo.RootLifetime), f.RootKeys...)
+	f.Embedded = f.Root
 	f.Write("1.root.json", f.Root)
 	return f
 }
@@ -161,7 +167,7 @@ func (f *Feed) Release(version string) updatefeed.Release {
 
 func (f *Feed) Online(now time.Time) {
 	f.T.Helper()
-	_, err := tufrepo.SignOnline(f.T.Context(), f.Dir, f.Root, tufrepo.OnlineKeys{Snapshot: f.Snapshot, Timestamp: f.Timestamp}, now)
+	_, err := tufrepo.SignOnline(f.T.Context(), f.Dir, f.Embedded, tufrepo.OnlineKeys{Snapshot: f.Snapshot, Timestamp: f.Timestamp}, now)
 	if err != nil {
 		f.T.Fatal(err)
 	}

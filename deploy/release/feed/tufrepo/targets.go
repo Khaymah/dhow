@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -18,7 +20,10 @@ import (
 
 const releaseFile = updatefeed.ReleaseTargetName
 
-var ErrSigned = errors.New("the targets file is already signed")
+var (
+	ErrSigned     = errors.New("the targets file is already signed")
+	ErrAppendOnly = errors.New("the targets do not extend the verified previous targets")
+)
 
 func EncodeRelease(rel updatefeed.Release) ([]byte, error) {
 	data, err := json.MarshalIndent(rel, "", "  ")
@@ -78,7 +83,14 @@ func BuildTargets(previous []byte, add map[string]*metadata.TargetFiles, now tim
 		}
 		next.Signed.Targets[path] = file
 	}
-	return encode(next)
+	data, err := encode(next)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) >= updatefeed.MaxTargetsBytes {
+		return nil, fmt.Errorf("the targets file is %d bytes and the client reads at most %d", len(data), updatefeed.MaxTargetsBytes)
+	}
+	return data, nil
 }
 
 func RenewTargets(previous []byte, now time.Time) ([]byte, error) {
@@ -88,26 +100,127 @@ func RenewTargets(previous []byte, now time.Time) ([]byte, error) {
 	return BuildTargets(previous, nil, now)
 }
 
-func Summary(unsigned []byte) (string, error) {
-	targets, err := metadata.Targets().FromBytes(unsigned)
+func parseTargets(data []byte) (*metadata.Metadata[metadata.TargetsType], error) {
+	targets, err := metadata.Targets().FromBytes(data)
 	if err != nil {
-		return "", fmt.Errorf("read the targets: %w", err)
+		return nil, fmt.Errorf("read the targets: %w", err)
+	}
+	return targets, nil
+}
+
+func sameTarget(a, b *metadata.TargetFiles) bool {
+	return a.Length == b.Length && a.Hashes.Equal(b.Hashes)
+}
+
+func CheckAppendOnly(previous, unsigned []byte) ([]string, error) {
+	next, err := parseTargets(unsigned)
+	if err != nil {
+		return nil, err
+	}
+	var old *metadata.Metadata[metadata.TargetsType]
+	if len(previous) > 0 {
+		if old, err = parseTargets(previous); err != nil {
+			return nil, err
+		}
+	}
+	wantVersion := int64(1)
+	if old != nil {
+		wantVersion = old.Signed.Version + 1
+		for path, file := range old.Signed.Targets {
+			if now, ok := next.Signed.Targets[path]; !ok || !sameTarget(file, now) {
+				return nil, fmt.Errorf("%w: %s is removed or changed against the verified previous targets", ErrAppendOnly, path)
+			}
+		}
+	}
+	if next.Signed.Version != wantVersion {
+		return nil, fmt.Errorf("%w: the version is %d and it must be %d", ErrAppendOnly, next.Signed.Version, wantVersion)
+	}
+	var added []string
+	for path := range next.Signed.Targets {
+		if old == nil || old.Signed.Targets[path] == nil {
+			added = append(added, path)
+		}
+	}
+	sort.Strings(added)
+	return added, nil
+}
+
+func Summary(unsigned, previous []byte) (string, error) {
+	targets, err := parseTargets(unsigned)
+	if err != nil {
+		return "", err
 	}
 	if len(targets.Signatures) != 0 {
 		return "", ErrSigned
 	}
-	paths := make([]string, 0, len(targets.Signed.Targets))
-	for path := range targets.Signed.Targets {
-		paths = append(paths, path)
+	added, err := CheckAppendOnly(previous, unsigned)
+	if err != nil {
+		return "", err
 	}
-	sort.Strings(paths)
 	var out strings.Builder
 	fmt.Fprintf(&out, "targets version %d, expires %s\n", targets.Signed.Version, targets.Signed.Expires.UTC().Format(time.RFC3339))
-	for _, path := range paths {
+	fmt.Fprintf(&out, "unchanged from the verified previous targets: %d entries\n", len(targets.Signed.Targets)-len(added))
+	fmt.Fprintf(&out, "added: %d entries\n", len(added))
+	for _, path := range added {
 		file := targets.Signed.Targets[path]
-		fmt.Fprintf(&out, "%x  %10d  %s\n", []byte(file.Hashes[sha256Name]), file.Length, path)
+		fmt.Fprintf(&out, "+ %x  %10d  %s\n", []byte(file.Hashes[sha256Name]), file.Length, path)
 	}
 	return out.String(), nil
+}
+
+func CheckRelease(releaseJSON, unsigned []byte) (updatefeed.Release, string, error) {
+	rel, err := updatefeed.ParseRelease(releaseJSON)
+	if err != nil {
+		return updatefeed.Release{}, "", err
+	}
+	targets, err := parseTargets(unsigned)
+	if err != nil {
+		return updatefeed.Release{}, "", err
+	}
+	want, err := ReleaseTargets(rel, releaseJSON)
+	if err != nil {
+		return updatefeed.Release{}, "", err
+	}
+	for path, file := range want {
+		got, ok := targets.Signed.Targets[path]
+		if !ok || !sameTarget(file, got) {
+			return updatefeed.Release{}, "", fmt.Errorf("%w: %s in the targets does not match the release file", ErrAppendOnly, path)
+		}
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "release %s (%s, %s), upgrade from %q, schema floor %q, contract %t\n", rel.Version, rel.Channel, rel.Kind, rel.RequiresFrom, rel.SchemaFloor, rel.Contract)
+	fmt.Fprintf(&out, "security %s %s\n", rel.Security.Severity, strings.Join(rel.Security.Advisories, ","))
+	fmt.Fprintf(&out, "image %s@%s\n", rel.Image.Repository, rel.Image.IndexDigest)
+	for _, a := range rel.Artifacts {
+		fmt.Fprintf(&out, "artifact %s %s/%s %s %d\n", a.Component, a.Os, a.Arch, a.Sha256, a.Size)
+	}
+	for _, a := range rel.Actions {
+		fmt.Fprintf(&out, "action %s %s\n", a.Key, a.Url)
+	}
+	return rel, out.String(), nil
+}
+
+func PreviousTargets(dir string, root []byte) ([]byte, error) {
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	chain, err := RootChain(root, dir)
+	if err != nil {
+		return nil, err
+	}
+	version, err := Latest(dir, "targets")
+	if err != nil || version == 0 {
+		return nil, err
+	}
+	_, data, err := latestTargets(dir, chain[len(chain)-1])
+	return data, err
+}
+
+func TargetsSizeWarning(data []byte) string {
+	if len(data) < updatefeed.MaxTargetsBytes*7/10 {
+		return ""
+	}
+	return fmt.Sprintf("the targets file is %d bytes, which is over 70%% of the client limit of %d", len(data), updatefeed.MaxTargetsBytes)
 }
 
 func SignTargets(unsigned []byte, key ed25519.PrivateKey, root []byte, now time.Time) ([]byte, int64, error) {

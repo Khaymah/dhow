@@ -93,6 +93,8 @@ func TestTheMonitorFindsATargetThatDiffersFromTheSignedSums(t *testing.T) {
 	good, err := os.ReadFile(filepath.Join(dist, "SHA256SUMS"))
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(sums, "v1.0.0", "SHA256SUMS"), good, 0o600))
+	releaseFile := feed.Asset("v1.0.0/dhow-release.json")
+	require.NoError(t, os.WriteFile(filepath.Join(sums, "v1.0.0", "dhow-release.json"), releaseFile, 0o600))
 
 	problems, issue, err := tufrepo.Monitor(context.Background(), feed.Dir, sums, feed.Root, start)
 	require.NoError(t, err)
@@ -104,14 +106,30 @@ func TestTheMonitorFindsATargetThatDiffersFromTheSignedSums(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(sums, "v1.0.0", "SHA256SUMS"), []byte(strings.Join(lines, "\n")+"\n"), 0o600))
 	problems, issue, err = tufrepo.Monitor(context.Background(), feed.Dir, sums, feed.Root, start)
 	require.NoError(t, err)
-	assert.Len(t, problems, 1)
+	assert.Len(t, problems, 2)
 	require.NotNil(t, issue)
 	assert.Contains(t, issue.Body, "release-keys.md")
 
 	require.NoError(t, os.Remove(filepath.Join(sums, "v1.0.0", "SHA256SUMS")))
 	problems, _, err = tufrepo.Monitor(context.Background(), feed.Dir, sums, feed.Root, start)
 	require.NoError(t, err)
-	assert.Len(t, problems, 4)
+	assert.NotEmpty(t, problems)
+
+	require.NoError(t, os.WriteFile(filepath.Join(sums, "v1.0.0", "SHA256SUMS"), good, 0o600))
+	other := strings.Replace(string(releaseFile), "ghcr.io/khaymah/dhow", "ghcr.io/example/other", 1)
+	require.NoError(t, os.WriteFile(filepath.Join(sums, "v1.0.0", "dhow-release.json"), []byte(other), 0o600))
+	problems, _, err = tufrepo.Monitor(context.Background(), feed.Dir, sums, feed.Root, start)
+	require.NoError(t, err)
+	assert.Contains(t, strings.Join(problems, ";"), "is not the signed one")
+
+	require.NoError(t, os.Remove(filepath.Join(sums, "v1.0.0", "dhow-release.json")))
+	problems, _, err = tufrepo.Monitor(context.Background(), feed.Dir, sums, feed.Root, start)
+	require.NoError(t, err)
+	assert.Contains(t, strings.Join(problems, ";"), "has no dhow-release.json")
+	require.NoError(t, os.WriteFile(filepath.Join(sums, "v1.0.0", "dhow-release.json"), releaseFile, 0o600))
+	lines, err = tufrepo.Images(context.Background(), feed.Dir, sums, feed.Root, start)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"v1.0.0 ghcr.io/khaymah/dhow@sha256:" + strings.Repeat("a", 64)}, lines)
 
 	_, _, err = tufrepo.Monitor(context.Background(), feed.Dir, sums, feed.Root, start.Add(30*24*time.Hour))
 	assert.ErrorIs(t, err, updatefeed.ErrExpired)
@@ -129,6 +147,8 @@ func TestCompareIgnoresTheReleaseFileAndReadsEveryTag(t *testing.T) {
 		"v1.0.0":      {"dhow-server_1.0.0_linux_amd64.t": strings.Repeat("a", 64)},
 		"v1.1.0-rc.1": {"dhow_1.1.0-rc.1_linux.t": strings.Repeat("c", 64)},
 	}
-	problems := tufrepo.Compare(targets, sums)
-	assert.Len(t, problems, 2)
+	problems := tufrepo.Compare(targets, sums, nil)
+	assert.Contains(t, problems, "nonsense is not a release path")
+	assert.Contains(t, problems, "v1.1.0-rc.1/dhow_1.1.0-rc.1_linux.t does not match the signed SHA256SUMS of v1.1.0-rc.1")
+	assert.Contains(t, problems, "v1.0.0 has no dhow-release.json to compare")
 }

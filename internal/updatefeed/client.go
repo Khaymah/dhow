@@ -6,19 +6,29 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/theupdateframework/go-tuf/v2/metadata"
 	"github.com/theupdateframework/go-tuf/v2/metadata/trustedmetadata"
 )
 
+const DefaultImageRepository = "ghcr.io/khaymah/dhow"
+
 const (
 	MaxRootBytes       = 64 << 10
 	MaxTimestampBytes  = 16 << 10
 	MaxSnapshotBytes   = 64 << 10
 	MaxTargetsBytes    = 1 << 20
-	MaxRootRotations   = 16
+	MaxRootRotations   = 256
 	MaxClockSkew       = 5 * time.Minute
+	MaxTimestampAhead  = 10 * 24 * time.Hour
+	MaxSnapshotAhead   = 10 * 24 * time.Hour
+	MaxTargetsAhead    = 210 * 24 * time.Hour
+	MaxVersion         = 1<<31 - 1
+	StateVersion       = 1
+	maxETagLength      = 256
 	ReleaseTargetName  = "dhow-release.json"
 	snapshotFile       = "snapshot.json"
 	targetsFile        = "targets.json"
@@ -28,11 +38,13 @@ const (
 )
 
 type State struct {
-	Root             []byte
+	Version          int
+	Anchor           string
 	RootVersion      int64
 	TimestampVersion int64
 	SnapshotVersion  int64
 	TargetsVersion   int64
+	RoleKeys         map[string]string
 	TimestampExpires time.Time
 	ETag             string
 	VerifiedAt       time.Time
@@ -52,17 +64,20 @@ type Result struct {
 }
 
 type Options struct {
-	Root     []byte
-	Metadata Source
-	Targets  Source
-	Now      func() time.Time
+	Root            []byte
+	Metadata        Source
+	Targets         Source
+	Now             func() time.Time
+	ImageRepository string
 }
 
 type Client struct {
-	root     []byte
-	metadata Source
-	targets  Source
-	now      func() time.Time
+	root      []byte
+	anchor    string
+	metadata  Source
+	targets   Source
+	now       func() time.Time
+	imageRepo string
 }
 
 func New(o Options) (*Client, error) {
@@ -80,7 +95,12 @@ func New(o Options) (*Client, error) {
 	if o.Metadata == nil {
 		return nil, fmt.Errorf("%w: the client needs a metadata source", ErrMalformed)
 	}
-	return &Client{root: root, metadata: o.Metadata, targets: o.Targets, now: now}, nil
+	imageRepo := o.ImageRepository
+	if imageRepo == "" {
+		imageRepo = DefaultImageRepository
+	}
+	sum := sha256.Sum256(root)
+	return &Client{root: root, anchor: hex.EncodeToString(sum[:]), metadata: o.Metadata, targets: o.Targets, now: now, imageRepo: imageRepo}, nil
 }
 
 type session struct {
@@ -88,30 +108,36 @@ type session struct {
 	state   State
 	now     time.Time
 	trusted *trustedmetadata.TrustedMetadata
-	root    []byte
+	changed bool
 }
 
 func (c *Client) Refresh(ctx context.Context, state State) (Result, error) {
-	now := c.now().UTC()
-	root := c.root
-	if len(state.Root) > 0 {
-		root = state.Root
+	if state.Version != 0 && state.Version != StateVersion {
+		return Result{}, fmt.Errorf("%w: the stored state has version %d", ErrMalformed, state.Version)
 	}
-	trusted, err := trustedmetadata.New(root)
+	now := c.now().UTC()
+	if state.VerifiedAt.After(now) {
+		now = state.VerifiedAt
+	}
+	if state.Anchor != c.anchor {
+		state = State{}
+	}
+	trusted, err := trustedmetadata.New(c.root)
 	if err != nil {
 		return Result{}, mapTUF(err)
 	}
-	if len(state.Root) > 0 && trusted.Root.Signed.Version < state.RootVersion {
-		return Result{}, fmt.Errorf("%w: the stored root is older than the one that was trusted", ErrRollback)
-	}
 	trusted.RefTime = now
-	s := &session{client: c, state: state, now: now, trusted: trusted, root: root}
+	s := &session{client: c, state: state, now: now, trusted: trusted}
 	if err := s.advanceRoot(ctx); err != nil {
 		return Result{}, err
 	}
+	s.resetForRoot()
 	doc, unchanged, err := s.timestamp(ctx)
-	if err != nil || unchanged {
-		return s.unchanged(unchanged), err
+	if err != nil {
+		return Result{}, err
+	}
+	if unchanged {
+		return Result{State: s.state, Unchanged: true}, nil
 	}
 	if err := s.snapshot(ctx); err != nil {
 		return Result{}, err
@@ -120,15 +146,44 @@ func (c *Client) Refresh(ctx context.Context, state State) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	result := s.result(targets, doc)
-	return result, nil
+	return s.result(targets, doc), nil
 }
 
-func (s *session) unchanged(unchanged bool) Result {
-	if !unchanged {
-		return Result{}
+func roleFingerprint(root *metadata.Metadata[metadata.RootType], role string) string {
+	r := root.Signed.Roles[role]
+	if r == nil {
+		return ""
 	}
-	return Result{State: s.state, Unchanged: true}
+	ids := append([]string(nil), r.KeyIDs...)
+	sort.Strings(ids)
+	return fmt.Sprintf("%d:%s", r.Threshold, strings.Join(ids, ","))
+}
+
+func (s *session) currentKeys() map[string]string {
+	keys := make(map[string]string, 3)
+	for _, role := range []string{metadata.TIMESTAMP, metadata.SNAPSHOT, metadata.TARGETS} {
+		keys[role] = roleFingerprint(s.trusted.Root, role)
+	}
+	return keys
+}
+
+func (s *session) resetForRoot() {
+	current := s.currentKeys()
+	previous := s.state.RoleKeys
+	s.changed = s.state.RootVersion != s.trusted.Root.Signed.Version
+	if previous == nil {
+		return
+	}
+	if previous[metadata.TIMESTAMP] != current[metadata.TIMESTAMP] {
+		s.state.TimestampVersion, s.state.SnapshotVersion = 0, 0
+		s.state.TimestampExpires, s.state.ETag = time.Time{}, ""
+	}
+	if previous[metadata.SNAPSHOT] != current[metadata.SNAPSHOT] {
+		s.state.SnapshotVersion, s.state.TargetsVersion = 0, 0
+	}
+	if previous[metadata.TARGETS] != current[metadata.TARGETS] {
+		s.state.TargetsVersion = 0
+	}
 }
 
 func (s *session) advanceRoot(ctx context.Context) error {
@@ -144,14 +199,13 @@ func (s *session) advanceRoot(ctx context.Context) error {
 		if _, err := s.trusted.UpdateRoot(doc.Body); err != nil {
 			return mapTUF(err)
 		}
-		s.root = doc.Body
 	}
 	return fmt.Errorf("%w: more than %d root changes in a row", ErrMalformed, MaxRootRotations)
 }
 
 func (s *session) timestamp(ctx context.Context) (Document, bool, error) {
 	etag := ""
-	if s.state.TimestampVersion > 0 && s.trusted.Root.Signed.Version == s.state.RootVersion {
+	if s.state.TimestampVersion > 0 && !s.changed && len(s.state.ETag) <= maxETagLength {
 		etag = s.state.ETag
 	}
 	doc, err := s.client.metadata.Fetch(ctx, timestampFile, MaxTimestampBytes, etag)
@@ -168,13 +222,24 @@ func (s *session) timestamp(ctx context.Context) (Document, bool, error) {
 	if err != nil {
 		return doc, false, mapTUF(err)
 	}
-	if ts.Signed.Version < s.state.TimestampVersion || ts.Signed.Expires.Before(s.state.TimestampExpires) {
-		return doc, false, fmt.Errorf("%w: the timestamp is older than the last one seen", ErrRollback)
-	}
-	if meta := ts.Signed.Meta[snapshotFile]; meta == nil || meta.Version < s.state.SnapshotVersion {
-		return doc, false, fmt.Errorf("%w: the snapshot is older than the last one seen", ErrRollback)
+	meta := ts.Signed.Meta[snapshotFile]
+	if err := s.checkTimestamp(ts, meta); err != nil {
+		return doc, false, err
 	}
 	return doc, false, nil
+}
+
+func (s *session) checkTimestamp(ts *metadata.Metadata[metadata.TimestampType], meta *metadata.MetaFiles) error {
+	if ts.Signed.Version > MaxVersion || meta == nil || meta.Version > MaxVersion {
+		return fmt.Errorf("%w: a version number is out of range", ErrMalformed)
+	}
+	if ts.Signed.Expires.After(s.now.Add(MaxTimestampAhead)) {
+		return fmt.Errorf("%w: the timestamp lives longer than %s", ErrMalformed, MaxTimestampAhead)
+	}
+	if ts.Signed.Version < s.state.TimestampVersion || meta.Version < s.state.SnapshotVersion {
+		return fmt.Errorf("%w: the timestamp or the snapshot is older than the last one seen", ErrRollback)
+	}
+	return nil
 }
 
 func (s *session) snapshot(ctx context.Context) error {
@@ -190,7 +255,14 @@ func (s *session) snapshot(ctx context.Context) error {
 	if err != nil {
 		return mapTUF(err)
 	}
-	if tm := snap.Signed.Meta[targetsFile]; tm == nil || tm.Version < s.state.TargetsVersion {
+	if snap.Signed.Expires.After(s.now.Add(MaxSnapshotAhead)) {
+		return fmt.Errorf("%w: the snapshot lives longer than %s", ErrMalformed, MaxSnapshotAhead)
+	}
+	tm := snap.Signed.Meta[targetsFile]
+	if tm == nil || tm.Version > MaxVersion {
+		return fmt.Errorf("%w: the snapshot has no usable targets entry", ErrMalformed)
+	}
+	if tm.Version < s.state.TargetsVersion {
 		return fmt.Errorf("%w: the targets are older than the last ones seen", ErrRollback)
 	}
 	return nil
@@ -209,6 +281,9 @@ func (s *session) targets(ctx context.Context) (map[string]Target, error) {
 	if err != nil {
 		return nil, mapTUF(err)
 	}
+	if targets.Signed.Expires.After(s.now.Add(MaxTargetsAhead)) {
+		return nil, fmt.Errorf("%w: the targets live longer than %s", ErrMalformed, MaxTargetsAhead)
+	}
 	out := make(map[string]Target, len(targets.Signed.Targets))
 	for path, file := range targets.Signed.Targets {
 		sum, ok := file.Hashes[sha256Algorithm]
@@ -221,15 +296,18 @@ func (s *session) targets(ctx context.Context) (map[string]Target, error) {
 }
 
 func (s *session) result(targets map[string]Target, ts Document) Result {
-	next := s.state
-	next.Root = s.root
-	next.RootVersion = s.trusted.Root.Signed.Version
-	next.TimestampVersion = s.trusted.Timestamp.Signed.Version
-	next.TimestampExpires = s.trusted.Timestamp.Signed.Expires
-	next.SnapshotVersion = s.trusted.Snapshot.Signed.Version
-	next.TargetsVersion = s.trusted.Targets[metadata.TARGETS].Signed.Version
-	next.ETag = ts.ETag
-	next.VerifiedAt = s.now
+	next := State{
+		Version: StateVersion, Anchor: s.client.anchor, RoleKeys: s.currentKeys(),
+		RootVersion:      s.trusted.Root.Signed.Version,
+		TimestampVersion: s.trusted.Timestamp.Signed.Version,
+		TimestampExpires: s.trusted.Timestamp.Signed.Expires,
+		SnapshotVersion:  s.trusted.Snapshot.Signed.Version,
+		TargetsVersion:   s.trusted.Targets[metadata.TARGETS].Signed.Version,
+		VerifiedAt:       s.now,
+	}
+	if len(ts.ETag) <= maxETagLength {
+		next.ETag = ts.ETag
+	}
 	result := Result{State: next, Targets: targets}
 	if !ts.Date.IsZero() {
 		result.ClockSkew = s.now.Sub(ts.Date)
@@ -263,6 +341,8 @@ func mapTUF(err error) error {
 		return fmt.Errorf("%w: %w", ErrExpired, err)
 	case errors.Is(err, &metadata.ErrBadVersionNumber{}):
 		return fmt.Errorf("%w: %w", ErrRollback, err)
+	case errors.Is(err, &metadata.ErrUnsignedMetadata{}), errors.Is(err, &metadata.ErrLengthOrHashMismatch{}):
+		return fmt.Errorf("%w: %w", ErrSignatureInvalid, err)
 	case errors.Is(err, &metadata.ErrRepository{}):
 		return fmt.Errorf("%w: %w", ErrSignatureInvalid, err)
 	default:
@@ -296,6 +376,9 @@ func (c *Client) Release(ctx context.Context, version string, targets map[string
 	rel, err := ParseRelease(doc.Body)
 	if err != nil {
 		return Release{}, err
+	}
+	if rel.Image.Repository != c.imageRepo {
+		return Release{}, fmt.Errorf("%w: the release names the image repository %q", ErrMalformed, rel.Image.Repository)
 	}
 	if rel.Version != version {
 		return Release{}, fmt.Errorf("%w: the release file says %s instead of %s", ErrMalformed, rel.Version, version)
