@@ -21,3 +21,6 @@ export const CHECK_ICONS: Record<TCheckName, TIconName> = {
 };
 
 export const isCheckName = (value: unknown): value is TCheckName => CHECK_NAMES.some((name) => name === value);
+
+export type TUpdateStatus = components['schemas']['UpdateStatus'];
+export type TUpdateRelease = components['schemas']['UpdateRelease'];

@@ -24,6 +24,8 @@ export const saveSettings = (
       return request(() => ApiClient.PUT('/instance/settings/rate-limits', { body }));
     case 'logs':
       return request(() => ApiClient.PUT('/instance/settings/logs', { body }));
+    case 'updates':
+      return request(() => ApiClient.PUT('/instance/settings/updates', { body }));
   }
 };
 

@@ -31,6 +31,7 @@ export type TSectionId =
   | 'audit'
   | 'system'
   | 'systemSettings'
+  | 'systemUpdates'
   | 'about'
   | 'help'
   | 'profile'
@@ -55,6 +56,7 @@ export type TSectionPath =
   | '/audit'
   | '/system'
   | '/system/settings'
+  | '/system/updates'
   | '/about'
   | '/help'
   | '/account/profile'
@@ -184,6 +186,15 @@ export const SECTIONS: readonly ISection[] = [
     icon: 'settings',
     group: 'watch',
     menu: true,
+    allow: instanceOwner,
+  },
+  {
+    id: 'systemUpdates',
+    path: '/system/updates',
+    label: 'shell.nav.systemUpdates',
+    icon: 'download',
+    group: 'watch',
+    menu: false,
     allow: instanceOwner,
   },
   { id: 'about', path: '/about', label: 'shell.nav.about', icon: 'info', group: 'watch', menu: true, allow: anyone },

@@ -84,6 +84,7 @@ const auditEventRoute = page('audit/$eventId', SHELL_PAGES.auditEvent);
 const systemRoute = page('system', SHELL_PAGES.system);
 const checkRoute = page('system/checks/$check', SHELL_PAGES.check);
 const systemSettingsRoute = page('system/settings', SHELL_PAGES.systemSettings);
+const systemUpdatesRoute = page('system/updates', SHELL_PAGES.systemUpdates);
 const aboutRoute = page('about', SHELL_PAGES.about);
 const helpRoute = page('help', SHELL_PAGES.help);
 const profileRoute = page('account/profile', SHELL_PAGES.profile);
@@ -174,6 +175,7 @@ const routeTree = rootRoute.addChildren([
     systemRoute,
     checkRoute,
     systemSettingsRoute,
+    systemUpdatesRoute,
     aboutRoute,
     helpRoute,
     profileRoute,

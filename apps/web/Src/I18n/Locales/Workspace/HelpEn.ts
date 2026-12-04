@@ -36,6 +36,7 @@ export const HelpEn = {
   'help.hint.audit': 'The audit log, which nobody can change.',
   'help.hint.system': "The server's health and checks.",
   'help.hint.systemSettings': "The server's settings, for the server owner.",
+  'help.hint.systemUpdates': 'The update status and the latest version, for the server owner.',
   'help.hint.about': 'The version, the license, and links to the docs.',
   'help.hint.profile': 'Your account details and keys.',
   'help.hint.security': 'Password, second step, and passkeys.',

@@ -37,6 +37,7 @@ export const HelpAr = {
   'help.hint.audit': 'سجل الأحداث الذي لا يمكن تغييره.',
   'help.hint.system': 'حالة السيرفر وفحوصاته.',
   'help.hint.systemSettings': 'إعدادات السيرفر لصاحب النسخة.',
+  'help.hint.systemUpdates': 'حالة التحديثات والنسخة الأحدث، لصاحب النسخة.',
   'help.hint.about': 'النسخة والترخيص وروابط الوثائق.',
   'help.hint.profile': 'بيانات حسابك ومفاتيحك.',
   'help.hint.security': 'كلمة السر والخطوة الثانية ومفاتيح المرور.',

@@ -41,7 +41,7 @@ afterEach(() => {
 describe('the server settings page', () => {
   it('shows one loading state per card while the single request runs', async () => {
     mount(settingsFixture(), { get: () => new Promise<Response>(() => undefined) as unknown as Response });
-    expect(await screen.findAllByRole('status', { name: Ar['settings.loading'] })).toHaveLength(5);
+    expect(await screen.findAllByRole('status', { name: Ar['settings.loading'] })).toHaveLength(6);
   });
 
   it('shows the error with a retry that loads the settings', async () => {
@@ -54,7 +54,7 @@ describe('the server settings page', () => {
       },
     });
     const retries = await screen.findAllByRole('button', { name: Ar['settings.retry'] });
-    expect(screen.getAllByText(Ar['settings.error'])).toHaveLength(5);
+    expect(screen.getAllByText(Ar['settings.error'])).toHaveLength(6);
     const [first] = retries;
     if (first === undefined) throw new Error('no retry button');
     await user.click(first);

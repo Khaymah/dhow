@@ -91,4 +91,45 @@ export const SETTINGS_GROUPS: readonly IGroupSpec[] = [
       { Name: 'JobLogMaxBytes', Kind: 'number', Label: 'settings.logs.maxBytes', Hint: 'settings.logs.maxBytes.hint' },
     ],
   },
+  {
+    Key: 'Updates',
+    Path: 'updates',
+    Title: 'settings.updates.title',
+    Lead: 'settings.updates.lead',
+    Icon: 'shield',
+    Confirm: 'settings.updates.confirm',
+    Fields: [
+      {
+        Name: 'Check',
+        Kind: 'choice',
+        Label: 'settings.updates.check',
+        Hint: 'settings.updates.check.hint',
+        Choices: [
+          { Value: 'on', Label: 'settings.choice.on' },
+          { Value: 'off', Label: 'settings.choice.off' },
+        ],
+      },
+      {
+        Name: 'Policy',
+        Kind: 'choice',
+        Label: 'settings.updates.policy',
+        Hint: 'settings.updates.policy.hint',
+        Choices: [
+          { Value: 'notify', Label: 'settings.updates.policy.notify' },
+          { Value: 'security', Label: 'settings.updates.policy.security' },
+          { Value: 'all', Label: 'settings.updates.policy.all' },
+        ],
+      },
+      { Name: 'Window', Kind: 'text', Label: 'settings.updates.window', Hint: 'settings.updates.window.hint', Ltr: true },
+      {
+        Name: 'Channel',
+        Kind: 'choice',
+        Label: 'settings.updates.channel',
+        Choices: [
+          { Value: 'stable', Label: 'settings.updates.channel.stable' },
+          { Value: 'rc', Label: 'settings.updates.channel.rc' },
+        ],
+      },
+    ],
+  },
 ];

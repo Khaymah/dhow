@@ -30,6 +30,13 @@ export const settingsFixture = () => ({
     InvitesPerUser: value(50, 'DHOW_RATE_LIMIT_INVITES_USER'),
     InvitesPerOrganization: value(200, 'DHOW_RATE_LIMIT_INVITES_ORG'),
   },
+  Updates: {
+    Version: 0,
+    Check: value('on', 'DHOW_UPDATE_CHECK'),
+    Policy: value('notify', 'DHOW_UPDATE_POLICY'),
+    Window: value('', 'DHOW_UPDATE_WINDOW'),
+    Channel: value('stable', 'DHOW_UPDATE_CHANNEL'),
+  },
   Logs: { Version: 0, RetentionDays: value(30, 'DHOW_LOG_RETENTION_DAYS'), JobLogMaxBytes: value(67108864, 'DHOW_JOB_LOG_MAX_BYTES') },
 });
 
