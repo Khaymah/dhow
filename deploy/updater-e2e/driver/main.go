@@ -30,6 +30,7 @@ const (
 	ownerEmail     = "owner@example.com"
 	ownerPassword  = "an updater e2e password 2026"
 	maxBody        = 1 << 20
+	rateLimited    = "RATE_LIMITED"
 )
 
 type session struct {
@@ -43,6 +44,7 @@ type api struct {
 	origin string
 	client *http.Client
 	state  session
+	pause  time.Duration
 }
 
 type envelope struct {
@@ -136,7 +138,7 @@ func (a *api) save(path string) error {
 }
 
 func load(path, base, origin string) (*api, error) {
-	a := &api{base: base, origin: origin, client: &http.Client{Timeout: requestTimeout}}
+	a := &api{base: base, origin: origin, client: &http.Client{Timeout: requestTimeout}, pause: pollEvery}
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return a, nil
@@ -177,7 +179,7 @@ func run(args []string) error {
 	case "enroll":
 		return a.enroll(*token, *stateFile)
 	case "check":
-		return a.show(a.call(http.MethodPost, "/system/updates/check", nil))
+		return a.show(a.check(*timeout))
 	case "apply":
 		return a.apply(*version)
 	case "status":
@@ -186,6 +188,17 @@ func run(args []string) error {
 		return a.wait(*want, *timeout)
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
+	}
+}
+
+func (a *api) check(timeout time.Duration) (envelope, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		env, err := a.call(http.MethodPost, "/system/updates/check", nil)
+		if err == nil || env.Error == nil || env.Error.Code != rateLimited || time.Now().After(deadline) {
+			return env, err
+		}
+		time.Sleep(a.pause)
 	}
 }
 

@@ -33,6 +33,11 @@ finish() {
   systemctl poweroff
   exit 0
 }
+backup_runs() {
+  systemctl start dhow-backup.service && return 0
+  journalctl --no-pager -n 40 -u dhow-backup 2>&1 | tail -n 40
+  return 1
+}
 die() {
   bad "$1"
   journalctl --no-pager -n 80 -u dhow -u dhow-update -u dhow-backup 2>&1 | tail -n 80
@@ -126,7 +131,7 @@ expect "doctor knows that no backup was taken yet" doctor_says 'No backup has be
 expect "doctor lists where the settings come from" doctor_says 'DHOW_SMTP_HOST comes from'
 
 printf 'Daily backup and doctor\n'
-expect "the backup service runs" systemctl start dhow-backup.service
+expect "the backup service runs" backup_runs
 expect "the helper writes its host checks again" helper_reported
 expect "doctor is green with a backup" doctor_clean
 expect "doctor reports the age of the backup" doctor_says 'The last backup is [0-9]+ hours old'
