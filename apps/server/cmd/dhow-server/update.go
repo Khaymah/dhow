@@ -36,7 +36,7 @@ func runUpdate(ctx context.Context, args []string) error {
 		return printUpdateStatus(os.Stdout, newUpdateStore(0))
 	}
 	if opts.Command == app.UpdateGate {
-		return updater.Gate(newUpdateStore(0))
+		return updater.Gate(ctx, newUpdateStore(0), updater.FileLocker{Path: updater.PathLock})
 	}
 	if os.Geteuid() != updater.RootUID {
 		return errUpdateNeedsRoot

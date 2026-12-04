@@ -7,7 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"strings"
+	"regexp"
 	"syscall"
 )
 
@@ -15,13 +15,14 @@ const (
 	keyFileMaxBytes     = 1024
 	keyForbiddenBit     = fs.FileMode(0o077)
 	rootUID             = 0
-	inheritedPrefix     = "/dev/fd/"
 	minDistinctKeyBytes = 20
 )
 
+var inheritedPath = regexp.MustCompile(`^/dev/fd/[0-9]+$`)
+
 func ReadKeyFile(path string) ([]byte, error) {
 	flags := os.O_RDONLY | syscall.O_NONBLOCK | syscall.O_CLOEXEC
-	if !strings.HasPrefix(path, inheritedPrefix) {
+	if !inheritedPath.MatchString(path) {
 		flags |= syscall.O_NOFOLLOW
 	}
 	f, err := os.OpenFile(path, flags, 0) //nolint:gosec // The operator names the key file.

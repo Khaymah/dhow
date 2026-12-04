@@ -473,7 +473,7 @@ func updatesFor(
 ) (*updates.Service, error) {
 	helper := in.UpdateHelper
 	if helper == nil {
-		helper = updates.FileHelper{Dir: config.UpdateRequestDir}
+		helper = updates.FileHelper{Dir: config.UpdateRequestDir, TrustedUID: 0}
 	}
 	feed := in.UpdateFeed
 	if feed == nil {

@@ -210,18 +210,16 @@ func (s *Service) reportHelper(ctx context.Context) error {
 	if claimed == 0 {
 		return nil
 	}
-	data := map[string]string{"From": st.From, "To": st.To, "Reason": st.Code, "RequestId": st.RequestId}
-	if st.DatabaseRestored {
-		data["DatabaseRestored"] = "true"
-	}
-	if err := s.publishStrict(ctx, name, nil, data); err != nil {
-		return err
-	}
 	if st.Result == resultRolledBack || st.Result == resultNeedsAttention || st.Result == resultFailed {
 		s.mailHelperFailure(ctx, q, st)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit the update report: %w", err)
 	}
+	data := map[string]string{"From": st.From, "To": st.To, "Reason": st.Code, "RequestId": st.RequestId}
+	if st.DatabaseRestored {
+		data["DatabaseRestored"] = "true"
+	}
+	s.publish(ctx, name, nil, data)
 	return nil
 }

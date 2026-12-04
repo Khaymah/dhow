@@ -1,6 +1,7 @@
 package updater
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -16,20 +17,37 @@ type fakeJournal struct {
 
 func (f fakeJournal) ReadJournal() (Journal, bool, error) { return f.j, f.open, f.err }
 
-func TestTheGateRefusesOnlyWhileTheJournalNeedsAttention(t *testing.T) {
+type fakeLock struct {
+	err error
+}
+
+func (f fakeLock) Lock(context.Context) (func() error, error) {
+	return func() error { return nil }, f.err
+}
+
+func TestTheGateRefusesAnyOpenJournalNobodyIsRunning(t *testing.T) {
+	free, held := fakeLock{}, fakeLock{err: ErrBusy}
 	for name, tc := range map[string]struct {
 		in      fakeJournal
+		lock    fakeLock
 		blocked bool
 		failed  bool
 	}{
-		"no journal":            {in: fakeJournal{}},
-		"missing state folder":  {in: fakeJournal{err: fs.ErrNotExist}},
-		"update in the swap":    {in: fakeJournal{j: Journal{Step: StepSwap}, open: true}},
-		"needs the operator":    {in: fakeJournal{j: Journal{Step: StepAttention}, open: true}, blocked: true},
-		"unreadable journal":    {in: fakeJournal{err: errors.New("bad schema")}, failed: true},
-		"closed attention step": {in: fakeJournal{j: Journal{Step: StepAttention}}},
+		"no journal":                       {in: fakeJournal{}, lock: free},
+		"missing state folder":             {in: fakeJournal{err: fs.ErrNotExist}, lock: free},
+		"swap with a helper running":       {in: fakeJournal{j: Journal{Step: StepSwap}, open: true}, lock: held},
+		"swap that nobody finishes":        {in: fakeJournal{j: Journal{Step: StepSwap}, open: true}, lock: free, blocked: true},
+		"rollback that nobody finishes":    {in: fakeJournal{j: Journal{Step: StepRollback}, open: true}, lock: free, blocked: true},
+		"prepared that nobody finishes":    {in: fakeJournal{j: Journal{Step: StepPrepared}, open: true}, lock: free, blocked: true},
+		"committed that nobody finishes":   {in: fakeJournal{j: Journal{Step: StepCommitted}, open: true}, lock: free, blocked: true},
+		"needs the operator":               {in: fakeJournal{j: Journal{Step: StepAttention}, open: true}, lock: free, blocked: true},
+		"needs the operator while running": {in: fakeJournal{j: Journal{Step: StepAttention}, open: true}, lock: held, blocked: true},
+		"done step":                        {in: fakeJournal{j: Journal{Step: StepDone}, open: true}, lock: free},
+		"unreadable journal":               {in: fakeJournal{err: errors.New("bad schema")}, lock: free, failed: true},
+		"lock that cannot be checked":      {in: fakeJournal{j: Journal{Step: StepSwap}, open: true}, lock: fakeLock{err: errors.New("no lock folder")}, failed: true},
+		"closed attention step":            {in: fakeJournal{j: Journal{Step: StepAttention}}, lock: free},
 	} {
-		err := Gate(tc.in)
+		err := Gate(t.Context(), tc.in, tc.lock)
 		var gate GateError
 		if got := errors.As(err, &gate); got != tc.blocked {
 			t.Errorf("%s: blocked=%v, want %v (%v)", name, got, tc.blocked, err)
@@ -51,13 +69,32 @@ func TestTheGateReadsTheJournalTheVMTestWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	var gate GateError
-	if err := Gate(s); !errors.As(err, &gate) {
+	if err := Gate(t.Context(), s, fakeLock{}); !errors.As(err, &gate) {
 		t.Fatalf("the gate did not stop on the journal of the VM test: %v", err)
 	}
 	if err := os.Remove(filepath.Join(s.StateDir, journalName)); err != nil {
 		t.Fatal(err)
 	}
-	if err := Gate(s); err != nil {
+	if err := Gate(t.Context(), s, fakeLock{}); err != nil {
 		t.Fatalf("the gate stopped with no journal: %v", err)
+	}
+}
+
+func TestTheGateSeesTheRealLockOfARunningHelper(t *testing.T) {
+	locker := FileLocker{Path: filepath.Join(t.TempDir(), "lock")}
+	swap := fakeJournal{j: Journal{Step: StepSwap}, open: true}
+	unlock, err := locker.Lock(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Gate(t.Context(), swap, locker); err != nil {
+		t.Fatalf("the gate stopped dhow while the helper restarts it: %v", err)
+	}
+	if err := unlock(); err != nil {
+		t.Fatal(err)
+	}
+	var gate GateError
+	if err := Gate(t.Context(), swap, locker); !errors.As(err, &gate) {
+		t.Fatalf("the gate let dhow start on a swap nobody finishes: %v", err)
 	}
 }

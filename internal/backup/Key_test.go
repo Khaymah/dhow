@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -70,4 +71,22 @@ func TestReadKeyFileRefusesLinksAndMissingFiles(t *testing.T) {
 	require.ErrorIs(t, err, backup.ErrKeyFile)
 	_, err = backup.ReadKeyFile(dir)
 	require.ErrorIs(t, err, backup.ErrKeyFile)
+}
+
+func TestReadKeyFileAcceptsOnlyAPlainInheritedDescriptorPath(t *testing.T) {
+	key := testKey(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "key")
+	require.NoError(t, os.WriteFile(path, []byte(hex.EncodeToString(key)), 0o600))
+	f, err := os.Open(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = f.Close() })
+	fd := strconv.Itoa(int(f.Fd()))
+	got, err := backup.ReadKeyFile("/dev/fd/" + fd)
+	require.NoError(t, err)
+	assert.Equal(t, key, got)
+	for _, bad := range []string{"/dev/fd/../etc/x", "/dev/fd/" + fd + "/x", "/dev/fd/" + fd + "/../" + fd, "/dev/fd/", "/dev/fd/x"} {
+		_, err := backup.ReadKeyFile(bad)
+		require.ErrorIs(t, err, backup.ErrKeyFile, bad)
+	}
 }
