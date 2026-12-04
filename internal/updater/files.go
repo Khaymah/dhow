@@ -188,14 +188,6 @@ func copyAtomic(src, dst string, perm os.FileMode) (err error) {
 	return syncDir(dir)
 }
 
-func writeFileAtomic(dst string, data []byte, perm os.FileMode) error {
-	root, err := openRoot(filepath.Dir(dst))
-	if err != nil {
-		return err
-	}
-	return errors.Join(writeAtomic(root, filepath.Base(dst), data, perm), root.Close())
-}
-
 func emptyDir(dir string) error {
 	info, err := os.Lstat(dir)
 	switch {
