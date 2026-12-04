@@ -107,6 +107,7 @@ type Querier interface {
 	CountSecretsInScope(ctx context.Context, arg CountSecretsInScopeParams) (int64, error)
 	CountStrandedIdentities(ctx context.Context, active []string) (CountStrandedIdentitiesRow, error)
 	CountTotpSecretsUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
+	CountUpdateFeedStatesUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
 	CountUsersOnlyOnProvider(ctx context.Context, arg CountUsersOnlyOnProviderParams) (int64, error)
 	CountUsersOutsideDomains(ctx context.Context, arg CountUsersOutsideDomainsParams) (int64, error)
 	CountVariablesInScope(ctx context.Context, arg CountVariablesInScopeParams) (int64, error)
@@ -135,6 +136,7 @@ type Querier interface {
 	EnsureLogPartitions(ctx context.Context, daysAhead int32) (int32, error)
 	EnsureRunnerThrottle(ctx context.Context, arg EnsureRunnerThrottleParams) error
 	EnsureThrottle(ctx context.Context, arg EnsureThrottleParams) error
+	EnsureUpdateFeedState(ctx context.Context) error
 	EnsureWebauthnHandle(ctx context.Context, arg EnsureWebauthnHandleParams) ([]byte, error)
 	EnsureWebhookPartitions(ctx context.Context, daysAhead int32) (int32, error)
 	EnvironmentAllowsSelfApproval(ctx context.Context, arg EnvironmentAllowsSelfApprovalParams) (bool, error)
@@ -244,6 +246,7 @@ type Querier interface {
 	GetStartEnvironment(ctx context.Context, arg GetStartEnvironmentParams) (GetStartEnvironmentRow, error)
 	GetTeam(ctx context.Context, arg GetTeamParams) (GetTeamRow, error)
 	GetTokenMembership(ctx context.Context, arg GetTokenMembershipParams) (GetTokenMembershipRow, error)
+	GetUpdateFeedState(ctx context.Context) (GetUpdateFeedStateRow, error)
 	GetUsableSetupToken(ctx context.Context, arg GetUsableSetupTokenParams) (GetUsableSetupTokenRow, error)
 	GetUserAccountFlags(ctx context.Context, id uuid.UUID) (GetUserAccountFlagsRow, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow, error)
@@ -439,6 +442,7 @@ type Querier interface {
 	ListTeams(ctx context.Context, organizationID uuid.UUID) ([]ListTeamsRow, error)
 	ListUnenforcedComposeProjects(ctx context.Context) ([]ListUnenforcedComposeProjectsRow, error)
 	ListUnsettledRuns(ctx context.Context, arg ListUnsettledRunsParams) ([]uuid.UUID, error)
+	ListUpdateRecipients(ctx context.Context) ([]ListUpdateRecipientsRow, error)
 	ListUserIdentities(ctx context.Context, userID uuid.UUID) ([]ListUserIdentitiesRow, error)
 	ListUserMemberships(ctx context.Context, userID uuid.UUID) ([]ListUserMembershipsRow, error)
 	ListUserPasskeys(ctx context.Context, userID uuid.UUID) ([]ListUserPasskeysRow, error)
@@ -531,6 +535,7 @@ type Querier interface {
 	MarkReleaseHostsUnknown(ctx context.Context, arg MarkReleaseHostsUnknownParams) (int64, error)
 	MarkSetupTokenUsed(ctx context.Context, arg MarkSetupTokenUsedParams) error
 	MarkUnusedBlobs(ctx context.Context, arg MarkUnusedBlobsParams) ([][]byte, error)
+	MarkUpdateVersionNotified(ctx context.Context, version string) error
 	NextAuditId(ctx context.Context) (uuid.UUID, error)
 	NextFencingToken(ctx context.Context) (int64, error)
 	NextRunNumber(ctx context.Context, projectID uuid.UUID) (int64, error)
@@ -592,6 +597,7 @@ type Querier interface {
 	ReleaseRetentionLock(ctx context.Context, lockKey int64) (bool, error)
 	ReleaseRunClaim(ctx context.Context, arg ReleaseRunClaimParams) error
 	ReleaseStaleEnvironments(ctx context.Context) (int64, error)
+	ReleaseUpdateCheckLock(ctx context.Context, lockKey int64) (bool, error)
 	RemoveAllTeamBindings(ctx context.Context, arg RemoveAllTeamBindingsParams) error
 	RemoveAllTeamMembers(ctx context.Context, arg RemoveAllTeamMembersParams) error
 	RemoveDeployTarget(ctx context.Context, arg RemoveDeployTargetParams) (DeployTarget, error)
@@ -636,6 +642,7 @@ type Querier interface {
 	ReplaceRepositoryWebhookSecrets(ctx context.Context, arg ReplaceRepositoryWebhookSecretsParams) (int64, error)
 	ReplaceSecretValue(ctx context.Context, arg ReplaceSecretValueParams) (int64, error)
 	ReplaceTotpSecrets(ctx context.Context, arg ReplaceTotpSecretsParams) (int64, error)
+	ReplaceUpdateFeedStates(ctx context.Context, arg ReplaceUpdateFeedStatesParams) (int64, error)
 	RequestJobCancel(ctx context.Context, arg RequestJobCancelParams) (Job, error)
 	RequestRunCancel(ctx context.Context, arg RequestRunCancelParams) error
 	RequeueJob(ctx context.Context, arg RequeueJobParams) (Job, error)
@@ -686,6 +693,9 @@ type Querier interface {
 	RunCreatorIsMember(ctx context.Context, arg RunCreatorIsMemberParams) (bool, error)
 	RunVisible(ctx context.Context, arg RunVisibleParams) (bool, error)
 	RunnerSlots(ctx context.Context, runnerID uuid.UUID) (RunnerSlotsRow, error)
+	SaveFailedUpdateFeedCheck(ctx context.Context, arg SaveFailedUpdateFeedCheckParams) error
+	SaveUnchangedUpdateFeedState(ctx context.Context, arg SaveUnchangedUpdateFeedStateParams) error
+	SaveVerifiedUpdateFeedState(ctx context.Context, arg SaveVerifiedUpdateFeedStateParams) (int64, error)
 	ScanGitHubAppClientSecrets(ctx context.Context, arg ScanGitHubAppClientSecretsParams) ([]ScanGitHubAppClientSecretsRow, error)
 	ScanGitHubAppPrivateKeys(ctx context.Context, arg ScanGitHubAppPrivateKeysParams) ([]ScanGitHubAppPrivateKeysRow, error)
 	ScanGitHubAppWebhookSecrets(ctx context.Context, arg ScanGitHubAppWebhookSecretsParams) ([]ScanGitHubAppWebhookSecretsRow, error)
@@ -700,6 +710,7 @@ type Querier interface {
 	ScanRepositoryWebhookSecrets(ctx context.Context, arg ScanRepositoryWebhookSecretsParams) ([]ScanRepositoryWebhookSecretsRow, error)
 	ScanSecretValues(ctx context.Context, arg ScanSecretValuesParams) ([]ScanSecretValuesRow, error)
 	ScanTotpSecrets(ctx context.Context, arg ScanTotpSecretsParams) ([]ScanTotpSecretsRow, error)
+	ScanUpdateFeedStates(ctx context.Context, arg ScanUpdateFeedStatesParams) ([]ScanUpdateFeedStatesRow, error)
 	ScrubOrganizationLogs(ctx context.Context, arg ScrubOrganizationLogsParams) (int64, error)
 	SecretScopeOfJob(ctx context.Context, arg SecretScopeOfJobParams) (SecretScopeOfJobRow, error)
 	SetDeployTargetHostPendingKey(ctx context.Context, arg SetDeployTargetHostPendingKeyParams) (DeployTargetHost, error)
@@ -762,6 +773,7 @@ type Querier interface {
 	TryLockWebhookPartitions(ctx context.Context) (bool, error)
 	TryOutboxLock(ctx context.Context, lockKey int64) (bool, error)
 	TryRetentionLock(ctx context.Context, lockKey int64) (bool, error)
+	TryUpdateCheckLock(ctx context.Context, lockKey int64) (bool, error)
 	UnlinkRepository(ctx context.Context, arg UnlinkRepositoryParams) (Repository, error)
 	UnlockKeyRekey(ctx context.Context) (bool, error)
 	UnreadableLogPartitions(ctx context.Context) ([]string, error)

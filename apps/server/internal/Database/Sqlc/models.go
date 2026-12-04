@@ -1223,6 +1223,24 @@ type TotpFactor struct {
 	LastUsedStep pgtype.Int8
 }
 
+type UpdateFeedState struct {
+	Id                 uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	IsDeleted          bool
+	StateSealed        []byte
+	TimestampExpiresAt *time.Time
+	VerifiedAt         *time.Time
+	CheckedAt          *time.Time
+	NextCheckAt        *time.Time
+	LastErrorCode      string
+	ClockSkewSeconds   int32
+	ClockSkewed        bool
+	LatestVersion      string
+	LatestRelease      []byte
+	NotifiedVersion    string
+}
+
 type User struct {
 	Id                uuid.UUID
 	CreatedAt         time.Time
