@@ -5,6 +5,7 @@ VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev
 COMMIT   ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null)
 CHECKOUT_IMAGE ?=
 DEPLOY_SSH_PINNED ?=
+DHOW_PINNED ?=
 LDFLAGS  := -s -w \
 	-X github.com/Khaymah/dhow/internal/buildinfo.version=$(VERSION) \
 	-X github.com/Khaymah/dhow/internal/buildinfo.commit=$(COMMIT) \
@@ -66,8 +67,8 @@ release: ## Build bin/dhow-server with the web app embedded
 	$(MAKE) build
 
 .PHONY: dist
-dist: ## Build reproducible release archives and SHA256SUMS in dist/ (run make web first; CHECKOUT_IMAGE=ghcr.io/khaymah/dhow-git@sha256:... DEPLOY_SSH_PINNED=ghcr.io/khaymah/dhow-deploy-ssh@sha256:...)
-	CHECKOUT_IMAGE='$(CHECKOUT_IMAGE)' DEPLOY_SSH_PINNED='$(DEPLOY_SSH_PINNED)' deploy/release/dist.sh $(VERSION) $(COMMIT)
+dist: ## Build reproducible release archives and SHA256SUMS in dist/ (run make web first; CHECKOUT_IMAGE=ghcr.io/khaymah/dhow-git@sha256:... DEPLOY_SSH_PINNED=ghcr.io/khaymah/dhow-deploy-ssh@sha256:...; DHOW_PINNED=ghcr.io/khaymah/dhow@sha256:... adds the Compose bundle)
+	CHECKOUT_IMAGE='$(CHECKOUT_IMAGE)' DEPLOY_SSH_PINNED='$(DEPLOY_SSH_PINNED)' DHOW_PINNED='$(DHOW_PINNED)' deploy/release/dist.sh $(VERSION) $(COMMIT)
 
 .PHONY: git-image
 git-image: ## Build the dhow-git checkout image locally (GIT_IMAGE=dhow-git:dev)

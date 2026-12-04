@@ -66,7 +66,14 @@ http() {
 }
 
 printf 'Preparing the install directory\n'
-cp -- "$root/deploy/compose/compose.yaml" "$root/deploy/compose/init.sh" "$root/deploy/compose/.env.example" "$work/"
+bundle=${DHOW_SMOKE_BUNDLE:-}
+if [[ -n "$bundle" ]]; then
+  tar -xzf "$bundle" -C "$work" --strip-components=1
+  expect "the bundle names the Dhow image by digest" grep -Eq '^    image: \$\{DHOW_IMAGE:-[a-z0-9./-]+@sha256:[0-9a-f]{64}\}$' "$work/compose.yaml"
+  expect "the bundle never mentions :latest" bash -c '! grep -q ":latest" "$1"' _ "$work/compose.yaml"
+else
+  cp -- "$root/deploy/compose/compose.yaml" "$root/deploy/compose/init.sh" "$root/deploy/compose/.env.example" "$work/"
+fi
 "$work/init.sh" "$public_url" >/dev/null
 printf 'DHOW_RATE_LIMIT_PUBLIC=20\nDHOW_RATE_LIMIT_INVITES_USER=3\n' >>"$work/.env"
 expect "the smoke stack runs with low rate limits" grep -q '^DHOW_RATE_LIMIT_PUBLIC=20$' "$work/.env"

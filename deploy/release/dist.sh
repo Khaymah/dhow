@@ -21,6 +21,7 @@ cli_oses=${DIST_CLI_OSES:-linux darwin windows}
 module=github.com/Khaymah/dhow
 checkout_image=${CHECKOUT_IMAGE:-}
 deploy_ssh_image=${DEPLOY_SSH_PINNED:-}
+dhow_image=${DHOW_PINNED:-}
 
 [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z.+-]*$ ]] || fail "VERSION must look like 1.2.3 or 1.2.3-rc.1, got: $version"
 if [[ -n "$checkout_image" && ! "$checkout_image" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]; then
@@ -29,10 +30,17 @@ fi
 if [[ -n "$deploy_ssh_image" && ! "$deploy_ssh_image" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]; then
   fail "DEPLOY_SSH_PINNED must be registry/name@sha256:<64 hex>, got: $deploy_ssh_image"
 fi
+if [[ -n "$dhow_image" && ! "$dhow_image" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]; then
+  fail "DHOW_PINNED must be registry/name@sha256:<64 hex>, got: $dhow_image"
+fi
+if [[ -z ${DIST_COMPONENTS:-} && -n "$dhow_image" ]]; then
+  components="$components compose"
+fi
 for component in $components; do
   case $component in
     server | runner | cli) ;;
-    *) fail "DIST_COMPONENTS lists server, runner and cli only, got: $component" ;;
+    compose) [[ -n "$dhow_image" ]] || fail "the compose bundle needs DHOW_PINNED=registry/name@sha256:<64 hex>" ;;
+    *) fail "DIST_COMPONENTS lists server, runner, cli and compose only, got: $component" ;;
   esac
 done
 for os in $cli_oses; do
@@ -98,9 +106,37 @@ cli_archive() {
   rm -rf -- "$stage"
 }
 
+compose_archive() {
+  local name="dhow-compose_${version}"
+  local stage="$out/$name"
+  local source="$root/deploy/compose/compose.yaml"
+  local floating="ghcr.io/khaymah/dhow:latest"
+  local text
+  text=$(<"$source")
+  [[ "$text" == *"$floating"* ]] || fail "$source no longer names $floating, so the image cannot be pinned"
+  text=${text//"$floating"/"$dhow_image"}
+  if [[ "$text" == *":latest"* ]]; then
+    fail "the Compose bundle must not mention :latest after pinning"
+  fi
+  mkdir -p -- "$stage"
+  printf '%s\n' "$text" >"$stage/compose.yaml"
+  cp -- "$root/deploy/compose/init.sh" "$root/deploy/compose/.env.example" "$root/LICENSE" "$stage/"
+  chmod 0755 "$stage/init.sh"
+  chmod 0644 "$stage/compose.yaml" "$stage/.env.example" "$stage/LICENSE"
+  chmod 0755 "$stage"
+  tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner --format=posix \
+    --pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime \
+    -C "$out" -cf - "$name" | gzip -9n >"$out/$name.tar.gz"
+  rm -rf -- "$stage"
+}
+
 rm -rf -- "$out"
 mkdir -p -- "$out"
 for component in $components; do
+  if [[ $component == compose ]]; then
+    compose_archive
+    continue
+  fi
   for arch in $arches; do
     if [[ $component == cli ]]; then
       for os in $cli_oses; do
