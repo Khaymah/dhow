@@ -144,6 +144,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/updates/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update this server to the newest release the signed feed announced
+         * @description Needs `instance.settings.manage`, a browser session (an API token answers `403 SESSION_REQUIRED`), a second factor on the caller's account and a fresh `CurrentFactor`. `Version` must be the newest release in the feed state this server verified itself and newer than the running version, otherwise `409 UPDATE_NOT_AVAILABLE`. The server only writes a small request file for the update helper, which runs as root, checks the version against the signed feed again, takes a backup and swaps the binary. Nothing else is asked of the server. A Compose install, or a host without the update units, answers `409 UPDATE_APPLY_UNAVAILABLE`, and a request still waiting or a running update answers `409 UPDATE_IN_PROGRESS`. When the check is off the answer is `409 UPDATE_CHECK_OFF`. Three requests per user in ten minutes (`429 RATE_LIMITED` after that). The request is audited as `system.updates.apply_requested`. The update itself is followed in `Apply` of `GET /system/updates`. A rollback is never a request: it is the root command in `Apply.RollbackCommand`.
+         */
+        post: operations["applyUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/setup": {
         parameters: {
             query?: never;
@@ -4356,7 +4376,7 @@ export interface components {
         };
         ErrorDetail: {
             /**
-             * @description Stable machine-readable UPPER_SNAKE code: `INTERNAL`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `BAD_REQUEST`, `VALIDATION_FAILED`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `UNAUTHENTICATED`, `FORBIDDEN`, `CSRF_FAILED`, `INVALID_CREDENTIALS`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_BREACHED`, `SETUP_COMPLETED`, `SETUP_TOKEN_INVALID`, `CONFLICT`, `MFA_CHALLENGE_EXPIRED`, `INVALID_MFA_CODE`, `INVALID_CURRENT_FACTOR`, `ENROLLMENT_EXPIRED`, `PASSKEY_REJECTED`, `LAST_OWNER`, `ORGANIZATION_LIMIT`, `ROLE_NOT_ALLOWED`, `ALREADY_MEMBER`, `INVITATION_PENDING`, `INVITATION_INVALID`, `INVITATION_EMAIL_MISMATCH`, `INVITATION_ACCOUNT_EXISTS`, `SECOND_FACTOR_REQUIRED`, `SETTING_LOCKED_BY_ENV`, `SETTING_CHANGED`, `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `UPDATE_CHECK_OFF`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`, `OIDC_PROVIDER_LINKED`, `OIDC_PROVIDER_ONLY_SIGN_IN`, `PROJECT_ARCHIVED`, `FORK_POLICY_NOT_ALLOWED`, `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`, `COMPOSE_PROJECT_TAKEN`, `TARGET_VERSION_CONFLICT`, `TARGET_HOST_BLOCKED`, `TARGET_HOST_UNREACHABLE`, `TARGET_KEY_NOT_FOUND`, `DEPLOY_PATH_INVALID`, `TARGET_KEY_NAME_TAKEN`, `TARGET_KEY_NEEDS_FACTOR`, `HOST_KEY_NOT_PENDING` or `HOST_KEY_FINGERPRINT_MISMATCH`.
+             * @description Stable machine-readable UPPER_SNAKE code: `INTERNAL`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `BAD_REQUEST`, `VALIDATION_FAILED`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `UNAUTHENTICATED`, `FORBIDDEN`, `CSRF_FAILED`, `INVALID_CREDENTIALS`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_BREACHED`, `SETUP_COMPLETED`, `SETUP_TOKEN_INVALID`, `CONFLICT`, `MFA_CHALLENGE_EXPIRED`, `INVALID_MFA_CODE`, `INVALID_CURRENT_FACTOR`, `ENROLLMENT_EXPIRED`, `PASSKEY_REJECTED`, `LAST_OWNER`, `ORGANIZATION_LIMIT`, `ROLE_NOT_ALLOWED`, `ALREADY_MEMBER`, `INVITATION_PENDING`, `INVITATION_INVALID`, `INVITATION_EMAIL_MISMATCH`, `INVITATION_ACCOUNT_EXISTS`, `SECOND_FACTOR_REQUIRED`, `SETTING_LOCKED_BY_ENV`, `SETTING_CHANGED`, `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `UPDATE_CHECK_OFF`, `UPDATE_NOT_AVAILABLE`, `UPDATE_APPLY_UNAVAILABLE`, `UPDATE_IN_PROGRESS`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`, `OIDC_PROVIDER_LINKED`, `OIDC_PROVIDER_ONLY_SIGN_IN`, `PROJECT_ARCHIVED`, `FORK_POLICY_NOT_ALLOWED`, `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`, `COMPOSE_PROJECT_TAKEN`, `TARGET_VERSION_CONFLICT`, `TARGET_HOST_BLOCKED`, `TARGET_HOST_UNREACHABLE`, `TARGET_KEY_NOT_FOUND`, `DEPLOY_PATH_INVALID`, `TARGET_KEY_NAME_TAKEN`, `TARGET_KEY_NEEDS_FACTOR`, `HOST_KEY_NOT_PENDING` or `HOST_KEY_FINGERPRINT_MISMATCH`.
              * @example INTERNAL
              */
             Code: string;
@@ -4499,7 +4519,52 @@ export interface components {
             Contract: boolean;
             Notes: components["schemas"]["UpdateNotes"];
             NotesPath?: string;
+            Image?: components["schemas"]["UpdateImage"];
             Actions: components["schemas"]["UpdateAction"][];
+        };
+        ApplyUpdateRequest: {
+            /** @example 1.4.2 */
+            Version: string;
+            CurrentFactor: components["schemas"]["CurrentFactor"];
+        };
+        UpdateImage: {
+            /** @example ghcr.io/khaymah/dhow */
+            Repository: string;
+            /** @description The signed digest of the multi-architecture image index, `sha256:` and 64 hex digits. */
+            IndexDigest: string;
+        };
+        UpdateApply: {
+            /**
+             * @description `native` when the update units are installed and the server can write a request. `manual` is a Compose install, or a host without the units: nothing is installed from the browser and the page shows the upgrade commands.
+             * @enum {string}
+             */
+            Mode: "native" | "manual";
+            /**
+             * @description `pending` is a request the helper has not picked up. `running` is an update in progress. The other states are the result of the last update the helper finished.
+             * @enum {string}
+             */
+            State: "idle" | "pending" | "running" | "succeeded" | "failed" | "rolled_back" | "needs_attention";
+            /** @description The step the helper reports, for example `verify`, `stage`, `backup`, `swap` or `health`. Empty when idle. */
+            Step: string;
+            From?: string;
+            To?: string;
+            /** @description An UPPER_SNAKE code of the helper, such as `HEALTH_FAILED`. Empty on success. */
+            Code: string;
+            /** @description True when a rollback put the database back to the backup taken before the update. */
+            DatabaseRestored: boolean;
+            /** Format: date-time */
+            StartedAt?: string;
+            /** Format: date-time */
+            FinishedAt?: string;
+            /**
+             * Format: date-time
+             * @description Present after a successful update. The previous binary is kept until then, seven days after the update.
+             */
+            RollbackUntil?: string;
+            /** @description Commands the helper asks the operator to run when `State` is `needs_attention`. */
+            Commands: string[];
+            /** @description The root command that goes back to the previous version. It is never a button. */
+            RollbackCommand: string;
         };
         UpdateStatus: {
             /** @description False when the check is off. The server makes no connection then. */
@@ -4542,6 +4607,7 @@ export interface components {
             ClockSkewed: boolean;
             /** Format: int32 */
             ClockSkewSeconds: number;
+            Apply: components["schemas"]["UpdateApply"];
         };
         UpdateStatusResponse: components["schemas"]["Envelope"] & {
             Data?: components["schemas"]["UpdateStatus"];
@@ -7178,6 +7244,31 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The state after the check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatusResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    applyUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The request was written. `Apply.State` is `pending` until the helper picks it up. */
             200: {
                 headers: {
                     [name: string]: unknown;

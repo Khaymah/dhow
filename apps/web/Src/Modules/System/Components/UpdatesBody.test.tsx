@@ -7,36 +7,7 @@ import { renderWithProviders } from '@/Core/Testing/Render';
 import { Ar } from '@/I18n/Locales/Ar';
 import { UpdatesBody } from '@/Modules/System/Components/UpdatesBody';
 
-const release = (severity: string) => ({
-  Version: '0.2.1',
-  Date: '2026-12-01T00:00:00Z',
-  Channel: 'stable',
-  Kind: 'patch',
-  Security: { Severity: severity, Advisories: ['GHSA-2222-3333-4444'] },
-  Contract: false,
-  Notes: { Ar: 'ملاحظات النسخة', En: 'release notes' },
-  Actions: [],
-});
-
-const status = (overrides: Record<string, unknown> = {}) => ({
-  Enabled: true,
-  Policy: 'all',
-  EffectivePolicy: 'notify',
-  Window: '',
-  Channel: 'stable',
-  Mirror: false,
-  Proxy: false,
-  CurrentVersion: '0.2.0',
-  Available: true,
-  Stale: false,
-  Expired: false,
-  ClockSkewed: false,
-  ClockSkewSeconds: 0,
-  CheckedAt: '2026-12-02T10:00:00Z',
-  NextCheckAt: '2026-12-02T16:00:00Z',
-  Latest: release('high'),
-  ...overrides,
-});
+import { release, status } from '@/Modules/System/Components/UpdatesFixtures';
 
 const open = () => renderWithProviders(<UpdatesBody onOpenSettings={vi.fn()} />);
 

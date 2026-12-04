@@ -3,8 +3,11 @@ import { Button } from '@/Core/Ui/Button';
 import { CardStates, cardStateOf } from '@/Core/Ui/CardStates';
 import { InlineAlert } from '@/Core/Ui/InlineAlert';
 import { useT } from '@/I18n/useT';
+import { UpdateApplyCard } from '@/Modules/System/Components/UpdateApplyCard';
+import { UpdateManualCard } from '@/Modules/System/Components/UpdateManualCard';
 import { UpdateNotices } from '@/Modules/System/Components/UpdateNotices';
 import { UpdatePolicyCard } from '@/Modules/System/Components/UpdatePolicyCard';
+import { UpdateRollbackCard } from '@/Modules/System/Components/UpdateRollbackCard';
 import { UpdateVersionCard } from '@/Modules/System/Components/UpdateVersionCard';
 import { useCheckUpdates, useUpdates } from '@/Modules/System/Hooks/useUpdates';
 
@@ -50,6 +53,8 @@ export const UpdatesBody = ({ onOpenSettings }: { onOpenSettings: () => void }) 
               ) : null}
             </div>
             <UpdateVersionCard status={status} />
+            {status.Apply.Mode === 'native' ? <UpdateApplyCard status={status} /> : <UpdateManualCard status={status} />}
+            {status.Apply.Mode === 'native' ? <UpdateRollbackCard apply={status.Apply} /> : null}
             <UpdatePolicyCard status={status} onOpenSettings={onOpenSettings} />
           </div>
         )}

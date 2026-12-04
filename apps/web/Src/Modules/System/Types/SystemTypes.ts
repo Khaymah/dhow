@@ -24,3 +24,6 @@ export const isCheckName = (value: unknown): value is TCheckName => CHECK_NAMES.
 
 export type TUpdateStatus = components['schemas']['UpdateStatus'];
 export type TUpdateRelease = components['schemas']['UpdateRelease'];
+export type TUpdateApply = components['schemas']['UpdateApply'];
+export type TUpdateImage = components['schemas']['UpdateImage'];
+export type TApplyState = TUpdateApply['State'];
