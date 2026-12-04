@@ -24,15 +24,15 @@ curl -fsSLO "$base/SHA256SUMS"
 curl -fsSLO "$base/SHA256SUMS.sigstore.json"
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github\.com/Khaymah/dhow/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-identity "https://github.com/Khaymah/dhow/.github/workflows/release.yml@refs/tags/v$version" \
   SHA256SUMS
-sha256sum --check --ignore-missing SHA256SUMS
+sha256sum --check --strict --ignore-missing SHA256SUMS
 tar -xzf "dhow-compose_$version.tar.gz" --strip-components=1
 ./init.sh https://dhow.example.com
 docker compose up -d
 ```
 
-يفشل `cosign verify-blob` إذا لم يوقّع `SHA256SUMS` الـ workflow الرسمي للإصدار. ويفشل `sha256sum` إذا تغيّر ملف الحزمة. لا تشغّل `init.sh` قبل أن ينجح الأمران. وإذا لم يكن cosign عندك، فالـ checksum وحده يكشف التلف، لكنه لا يثبت من أين جاء الملف.
+يفشل `cosign verify-blob` إذا لم يوقّع `SHA256SUMS` الـ workflow الرسمي لهذا الإصدار بعينه، فلا ينجح مع `SHA256SUMS` من إصدار آخر. ويفشل `sha256sum` إذا تغيّر ملف الحزمة. لا تشغّل `init.sh` قبل أن ينجح الأمران. وإذا لم يكن cosign عندك، فالـ checksum وحده يكشف التلف، لكنه لا يثبت من أين جاء الملف.
 
 يكتب `init.sh` الملف `.env` بجوار ملف Compose، وفيه:
 

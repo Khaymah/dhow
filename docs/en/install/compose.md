@@ -24,15 +24,15 @@ curl -fsSLO "$base/SHA256SUMS"
 curl -fsSLO "$base/SHA256SUMS.sigstore.json"
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github\.com/Khaymah/dhow/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-identity "https://github.com/Khaymah/dhow/.github/workflows/release.yml@refs/tags/v$version" \
   SHA256SUMS
-sha256sum --check --ignore-missing SHA256SUMS
+sha256sum --check --strict --ignore-missing SHA256SUMS
 tar -xzf "dhow-compose_$version.tar.gz" --strip-components=1
 ./init.sh https://dhow.example.com
 docker compose up -d
 ```
 
-`cosign verify-blob` fails unless the official release workflow signed `SHA256SUMS`, and `sha256sum` fails when the bundle file changed. Do not run `init.sh` before both commands succeed. Without cosign, the checksum alone detects corruption, but it does not prove where the file came from.
+`cosign verify-blob` fails unless the official release workflow signed the `SHA256SUMS` of this exact release, so a file from another release does not pass, and `sha256sum` fails when the bundle file changed. Do not run `init.sh` before both commands succeed. Without cosign, the checksum alone detects corruption, but it does not prove where the file came from.
 
 `init.sh` writes `.env` next to the Compose file with:
 
