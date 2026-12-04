@@ -99,13 +99,14 @@ func runInstaller(ctx context.Context, args []string) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return installer.Main(ctx, args, installer.App{
-		Sys:     installer.NewHost(),
-		DB:      installer.PostgresChecker{},
-		In:      os.Stdin,
-		InFD:    installer.StdinFD(os.Stdin),
-		Out:     os.Stdout,
-		Locale:  config.LocaleFromEnv(),
-		Version: buildinfo.Get().Version,
+		Sys:         installer.NewHost(),
+		DB:          installer.PostgresChecker{},
+		In:          os.Stdin,
+		InFD:        installer.StdinFD(os.Stdin),
+		Out:         os.Stdout,
+		Locale:      config.LocaleFromEnv(),
+		UpdateCheck: config.UpdateCheckFromEnv(),
+		Version:     buildinfo.Get().Version,
 	}, os.Stderr)
 }
 

@@ -26,8 +26,9 @@ func TestDoctorReportsTheUpdateFeedFromTheEnvironmentAndTheDatabase(t *testing.T
 		{"not verified for days", "", fakeDB{feed: StoredFeed{CheckedAt: &recent, VerifiedAt: &old}}, "more than 3 days", false},
 		{"expired", "", fakeDB{feed: StoredFeed{CheckedAt: &recent, VerifiedAt: &recent, ExpiresAt: &expired}}, "has run out", false},
 		{"a refused signature", "", fakeDB{feed: StoredFeed{CheckedAt: &recent, ErrorCode: "FEED_SIGNATURE_INVALID"}}, "FEED_SIGNATURE_INVALID", false},
-		{"clock skew", "", fakeDB{feed: StoredFeed{CheckedAt: &recent, VerifiedAt: &recent, ClockSkewed: true}}, "Server clock against the update feed clock", false},
-		{"the database is unreachable", "", fakeDB{err: errors.New("connection refused")}, "", true},
+		{"clock skew", "", fakeDB{feed: StoredFeed{CheckedAt: &recent, VerifiedAt: &recent, ClockSkewed: true}}, "the update feed server reported", false},
+		{"the database is unreachable", "", fakeDB{err: errors.New("connection refused")}, "could not be read from the database", false},
+		{"a state that could not be opened", "", fakeDB{feed: StoredFeed{CheckedAt: &recent, VerifiedAt: &recent, StateReset: true}}, "could not be opened", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -24,6 +24,7 @@ type StoredFeed struct {
 	ExpiresAt   *time.Time
 	ErrorCode   string
 	ClockSkewed bool
+	StateReset  bool
 }
 
 type FeedReader interface {
@@ -62,12 +63,13 @@ func (PostgresChecker) StoredFeed(ctx context.Context, url string) (StoredFeed, 
 		return StoredFeed{}, fmt.Errorf("read the update feed state: %w", err)
 	}
 	out.CheckedAt, out.VerifiedAt, out.ExpiresAt = row.CheckedAt, row.VerifiedAt, row.TimestampExpiresAt
-	out.ErrorCode, out.ClockSkewed = row.LastErrorCode, row.ClockSkewed
+	out.ErrorCode, out.ClockSkewed, out.StateReset = row.LastErrorCode, row.ClockSkewed, row.StateResetAt != nil
 	return out, nil
 }
 
 func (d Doctor) feedFindings(ctx context.Context) []Finding {
-	if strings.TrimSpace(EnvValue(d.envEntries(), settingspec.EnvUpdateCheck)) == settingspec.UpdateCheckOff {
+	fileValue := strings.TrimSpace(EnvValue(d.envEntries(), settingspec.EnvUpdateCheck))
+	if fileValue == settingspec.UpdateCheckOff || d.UpdateCheck == settingspec.UpdateCheckOff {
 		return []Finding{FeedFinding(d.M, FeedFacts{})}
 	}
 	reader, ok := d.Settings.(FeedReader)
@@ -77,7 +79,7 @@ func (d Doctor) feedFindings(ctx context.Context) []Finding {
 	}
 	stored, err := reader.StoredFeed(ctx, url)
 	if err != nil {
-		return nil
+		return []Finding{{Severity: SeverityInfo, Title: d.M.T(KeyCheckUpdateUnknown)}}
 	}
 	facts := feedFactsOf(stored, time.Now())
 	out := []Finding{FeedFinding(d.M, facts)}
@@ -89,7 +91,7 @@ func (d Doctor) feedFindings(ctx context.Context) []Finding {
 
 func feedFactsOf(s StoredFeed, now time.Time) FeedFacts {
 	facts := FeedFacts{
-		Enabled: !s.CheckOff, Checked: s.CheckedAt != nil, ErrorCode: s.ErrorCode, ClockSkewed: s.ClockSkewed,
+		Enabled: !s.CheckOff, Checked: s.CheckedAt != nil, ErrorCode: s.ErrorCode, ClockSkewed: s.ClockSkewed, StateReset: s.StateReset,
 		Expired: s.ErrorCode == feedCodeExpired || (s.ExpiresAt != nil && now.After(*s.ExpiresAt)),
 	}
 	facts.Stale = facts.Enabled && ((s.VerifiedAt == nil && s.CheckedAt != nil) || (s.VerifiedAt != nil && now.Sub(*s.VerifiedAt) > config.UpdateStaleAfter))

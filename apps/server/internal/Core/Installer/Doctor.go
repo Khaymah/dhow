@@ -30,13 +30,14 @@ type DoctorOptions struct {
 }
 
 type Doctor struct {
-	Sys      System
-	Det      Detection
-	A        Answers
-	M        Messages
-	Probe    ProbeIDs
-	Settings SettingsReader
-	b        *Builder
+	Sys         System
+	Det         Detection
+	A           Answers
+	M           Messages
+	Probe       ProbeIDs
+	Settings    SettingsReader
+	UpdateCheck string
+	b           *Builder
 }
 
 type ProbeIDs func() (string, error)
@@ -64,7 +65,7 @@ func (app App) Doctor(ctx context.Context, opts DoctorOptions) error {
 		return ErrUnhealthy
 	}
 	det := Detect(ctx, app.Sys)
-	d := Doctor{Sys: app.Sys, Det: det, A: a, M: m, Probe: func() (string, error) { return RandomHex(8) }}
+	d := Doctor{Sys: app.Sys, Det: det, A: a, M: m, UpdateCheck: app.UpdateCheck, Probe: func() (string, error) { return RandomHex(8) }}
 	if reader, ok := app.DB.(SettingsReader); ok {
 		d.Settings = reader
 	}
