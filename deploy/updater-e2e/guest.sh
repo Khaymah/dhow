@@ -49,19 +49,24 @@ die() {
   finish FAIL
 }
 restore_probe() {
-  local work=/var/lib/dhow-dryrun/work dump cwd args=() p
+  local work=/var/lib/dhow-dryrun/work backup args=() p
   for p in "$@"; do args+=(-p "$p"); done
-  install -d -o dhow -g dhow -m 0700 "$work"
-  dump=$work/e2e-probe.dump
-  runuser -u postgres -- pg_dump --format=custom dhow >"$dump" || return
-  chown dhow:dhow "$dump"
-  for cwd in /var/lib/dhow-update "$work"; do
-    printf 'probe: pg_restore --list as dhow from %s\n' "$cwd"
-    systemd-run --quiet --wait --pipe --collect -p User=root -p WorkingDirectory="$cwd" -p Environment=HOME="$work" "${args[@]}" -- \
-      /usr/bin/setpriv --reuid=dhow --regid=dhow --clear-groups -- pg_restore --list "$dump" 2>&1 >/dev/null | tail -n 5
-    printf 'probe: exit %s\n' "${PIPESTATUS[0]}"
-  done
-  rm -f "$dump"
+  backup=$(find /var/lib/dhow-update/backups -name '*.dhowbak' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)
+  [[ -n $backup ]] || { printf 'probe: no backup to try\n'; return; }
+  install -d -o dhow -g dhow -m 0700 "$work" "$work/w"
+  install -o dhow -g dhow -m 0600 "$backup" "$work/probe.dhowbak"
+  install -o dhow -g dhow -m 0400 "$cred/dhow-backup-key" "$work/key"
+  install -o dhow -g dhow -m 0400 "$cred/dhow-update-database-url" "$work/db"
+  install -o dhow -g dhow -m 0400 "$cred/dhow-update-admin-url" "$work/admin"
+  printf '#!/bin/sh\npg_restore "$@" 2>>%s/pgr.err\n' "$work" | install -o dhow -g dhow -m 0700 /dev/stdin "$work/pgr"
+  printf 'probe: migrate dry-run as dhow on %s\n' "$backup"
+  systemd-run --quiet --wait --pipe --collect -p User=root -p WorkingDirectory="$work" -p Environment=HOME="$work" \
+    -p EnvironmentFile="$env_file" -p Environment=DHOW_DATABASE_URL_FILE="$work/db" "${args[@]}" -- \
+    /usr/bin/setpriv --reuid=dhow --regid=dhow --clear-groups -- "$bin" migrate dry-run --against-backup "$work/probe.dhowbak" \
+    --key-file "$work/key" --work-dir "$work/w" --pg-restore "$work/pgr" --admin-url-file "$work/admin" 2>&1 | tail -n 8
+  printf 'probe: pg_restore said:\n'
+  head -c 2000 "$work/pgr.err" 2>&1
+  rm -rf "$work"
 }
 probe_exec() {
   local target=$1 args=() p
