@@ -108,6 +108,8 @@ func TestDoctorLeaksNoSecretAndNoPath(t *testing.T) {
 func TestDoctorFullJsonCarriesNoCanarySettingValue(t *testing.T) {
 	const canary = "canary-Zq81-never-in-a-response"
 	env := apptest.NewConfigured(t, nil, apptest.TestParams(), func(cfg *config.Config) {
+		cfg.SetEnvSetting(settingspec.EnvSMTPHost, "smtp.example.test")
+		cfg.SetEnvSetting(settingspec.EnvSMTPFrom, "Dhow <dhow@example.test>")
 		cfg.SetEnvSetting(settingspec.EnvSMTPPassword, canary)
 		cfg.SetEnvSetting(settingspec.EnvSMTPUsername, canary+"-user")
 	})
