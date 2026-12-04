@@ -5,8 +5,6 @@ Documentation=https://github.com/Khaymah/dhow/blob/main/docs/install/upgrades.md
 [Path]
 PathChanged=/var/lib/dhow/update/request.json
 Unit=dhow-update.service
-TriggerLimitIntervalSec=1min
-TriggerLimitBurst=5
 
 [Install]
 WantedBy=multi-user.target

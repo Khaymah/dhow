@@ -90,6 +90,7 @@ type Infra struct {
 	PinBudget          time.Duration
 	Keys               *keys.Manager
 	UpdateFeed         *updatefeed.Client
+	UpdateHelper       updates.Helper
 }
 
 type Wired struct {
@@ -182,7 +183,7 @@ func Build(ctx context.Context, in Infra) (*Wired, error) {
 	if err != nil {
 		return nil, err
 	}
-	updatesService, err := updatesFor(in, values, store, bus, mail)
+	updatesService, err := updatesFor(in, values, store, bus, mail, sessionService, limiter)
 	if err != nil {
 		return nil, err
 	}
@@ -467,7 +468,13 @@ func accessFor(
 	return runnersService, tokensService, gate
 }
 
-func updatesFor(in Infra, values *keys.Values, store *instancesettings.Store, bus *eventbus.Bus, mail mailer.Sender) (*updates.Service, error) {
+func updatesFor(
+	in Infra, values *keys.Values, store *instancesettings.Store, bus *eventbus.Bus, mail mailer.Sender, factors auth.FactorConfirmer, limiter ratelimit.Limiter,
+) (*updates.Service, error) {
+	helper := in.UpdateHelper
+	if helper == nil {
+		helper = updates.FileHelper{Dir: config.UpdateRequestDir}
+	}
 	feed := in.UpdateFeed
 	if feed == nil {
 		built, err := updates.NewFeed(updates.FeedOptions{Network: in.Config.Updates, Dev: in.Config.Dev})
@@ -483,6 +490,6 @@ func updatesFor(in Infra, values *keys.Values, store *instancesettings.Store, bu
 	return updates.NewService(updates.Options{
 		DB: in.Pool, Feed: feed, StateKey: stateKey, Values: values, Settings: func() config.UpdateSettings { return store.Current().Values.Updates },
 		Network: in.Config.Updates, Version: in.Build.Version, Mailer: mail, Bus: bus, PublicURL: in.Config.PublicURL.String(),
-		Log: in.Log, Now: in.Now,
+		Log: in.Log, Now: in.Now, Helper: helper, Factors: factors, Limiter: limiter,
 	})
 }

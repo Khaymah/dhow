@@ -34,6 +34,9 @@ const (
 	UpdateStaleAfter        = 3 * 24 * time.Hour
 	UpdateMailRecipients    = 10
 	UpdateURLMax            = 512
+	UpdateApplyPerWindow    = 5
+	UpdateApplyWindow       = 10 * time.Minute
+	UpdateRunningFor        = 3 * time.Hour
 )
 
 type UpdateSettings = settingspec.Updates

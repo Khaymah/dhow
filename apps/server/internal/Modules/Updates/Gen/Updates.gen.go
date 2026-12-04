@@ -12,7 +12,84 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for FactorMethod.
+const (
+	Passkey      FactorMethod = "passkey"
+	Password     FactorMethod = "password"
+	RecoveryCode FactorMethod = "recovery_code"
+	Totp         FactorMethod = "totp"
+)
+
+// Valid indicates whether the value is a known member of the FactorMethod enum.
+func (e FactorMethod) Valid() bool {
+	switch e {
+	case Passkey:
+		return true
+	case Password:
+		return true
+	case RecoveryCode:
+		return true
+	case Totp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateApplyMode.
+const (
+	Manual UpdateApplyMode = "manual"
+	Native UpdateApplyMode = "native"
+)
+
+// Valid indicates whether the value is a known member of the UpdateApplyMode enum.
+func (e UpdateApplyMode) Valid() bool {
+	switch e {
+	case Manual:
+		return true
+	case Native:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateApplyState.
+const (
+	Failed         UpdateApplyState = "failed"
+	Idle           UpdateApplyState = "idle"
+	NeedsAttention UpdateApplyState = "needs_attention"
+	Pending        UpdateApplyState = "pending"
+	RolledBack     UpdateApplyState = "rolled_back"
+	Running        UpdateApplyState = "running"
+	Succeeded      UpdateApplyState = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the UpdateApplyState enum.
+func (e UpdateApplyState) Valid() bool {
+	switch e {
+	case Failed:
+		return true
+	case Idle:
+		return true
+	case NeedsAttention:
+		return true
+	case Pending:
+		return true
+	case RolledBack:
+		return true
+	case Running:
+		return true
+	case Succeeded:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for UpdateReleaseChannel.
 const (
@@ -167,6 +244,27 @@ func (e UpdateStatusPolicy) Valid() bool {
 	}
 }
 
+// ApplyUpdateRequest defines model for ApplyUpdateRequest.
+type ApplyUpdateRequest struct {
+	// CurrentFactor Proof of a factor the user already has. `password` is accepted only while the account has no second factor; afterwards one of `totp`, `recovery_code` or `passkey` is required. A wrong factor answers `INVALID_CURRENT_FACTOR` and is throttled like a sign-in attempt.
+	CurrentFactor CurrentFactor `json:"CurrentFactor"`
+
+	// Version Example: 1.4.2
+	Version string `json:"Version"`
+}
+
+// CurrentFactor Proof of a factor the user already has. `password` is accepted only while the account has no second factor; afterwards one of `totp`, `recovery_code` or `passkey` is required. A wrong factor answers `INVALID_CURRENT_FACTOR` and is throttled like a sign-in attempt.
+type CurrentFactor struct {
+	// ChallengeId From `POST /me/mfa/passkey-options`, for method `passkey`.
+	ChallengeId *openapi_types.UUID `json:"ChallengeId,omitempty"`
+	Code        *string             `json:"Code,omitempty"`
+
+	// Credential A W3C WebAuthn JSON structure (`PublicKeyCredentialCreationOptionsJSON`, `PublicKeyCredentialRequestOptionsJSON` or the `toJSON()` form of a `PublicKeyCredential`). It keeps the camelCase names of the WebAuthn specification, the only place where the API does not use PascalCase.
+	Credential *WebAuthnJson `json:"Credential,omitempty"`
+	Method     FactorMethod  `json:"Method"`
+	Password   *string       `json:"Password,omitempty"`
+}
+
 // Envelope defines model for Envelope.
 type Envelope struct {
 	Error *ErrorDetail `json:"Error,omitempty"`
@@ -181,7 +279,7 @@ type Envelope struct {
 
 // ErrorDetail defines model for ErrorDetail.
 type ErrorDetail struct {
-	// Code Stable machine-readable UPPER_SNAKE code: `INTERNAL`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `BAD_REQUEST`, `VALIDATION_FAILED`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `UNAUTHENTICATED`, `FORBIDDEN`, `CSRF_FAILED`, `INVALID_CREDENTIALS`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_BREACHED`, `SETUP_COMPLETED`, `SETUP_TOKEN_INVALID`, `CONFLICT`, `MFA_CHALLENGE_EXPIRED`, `INVALID_MFA_CODE`, `INVALID_CURRENT_FACTOR`, `ENROLLMENT_EXPIRED`, `PASSKEY_REJECTED`, `LAST_OWNER`, `ORGANIZATION_LIMIT`, `ROLE_NOT_ALLOWED`, `ALREADY_MEMBER`, `INVITATION_PENDING`, `INVITATION_INVALID`, `INVITATION_EMAIL_MISMATCH`, `INVITATION_ACCOUNT_EXISTS`, `SECOND_FACTOR_REQUIRED`, `SETTING_LOCKED_BY_ENV`, `SETTING_CHANGED`, `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `UPDATE_CHECK_OFF`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`, `OIDC_PROVIDER_LINKED`, `OIDC_PROVIDER_ONLY_SIGN_IN`, `PROJECT_ARCHIVED`, `FORK_POLICY_NOT_ALLOWED`, `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`, `COMPOSE_PROJECT_TAKEN`, `TARGET_VERSION_CONFLICT`, `TARGET_HOST_BLOCKED`, `TARGET_HOST_UNREACHABLE`, `TARGET_KEY_NOT_FOUND`, `DEPLOY_PATH_INVALID`, `TARGET_KEY_NAME_TAKEN`, `TARGET_KEY_NEEDS_FACTOR`, `HOST_KEY_NOT_PENDING` or `HOST_KEY_FINGERPRINT_MISMATCH`.
+	// Code Stable machine-readable UPPER_SNAKE code: `INTERNAL`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `BAD_REQUEST`, `VALIDATION_FAILED`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `UNAUTHENTICATED`, `FORBIDDEN`, `CSRF_FAILED`, `INVALID_CREDENTIALS`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_BREACHED`, `SETUP_COMPLETED`, `SETUP_TOKEN_INVALID`, `CONFLICT`, `MFA_CHALLENGE_EXPIRED`, `INVALID_MFA_CODE`, `INVALID_CURRENT_FACTOR`, `ENROLLMENT_EXPIRED`, `PASSKEY_REJECTED`, `LAST_OWNER`, `ORGANIZATION_LIMIT`, `ROLE_NOT_ALLOWED`, `ALREADY_MEMBER`, `INVITATION_PENDING`, `INVITATION_INVALID`, `INVITATION_EMAIL_MISMATCH`, `INVITATION_ACCOUNT_EXISTS`, `SECOND_FACTOR_REQUIRED`, `SETTING_LOCKED_BY_ENV`, `SETTING_CHANGED`, `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `UPDATE_CHECK_OFF`, `UPDATE_NOT_AVAILABLE`, `UPDATE_APPLY_UNAVAILABLE`, `UPDATE_IN_PROGRESS`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`, `OIDC_PROVIDER_LINKED`, `OIDC_PROVIDER_ONLY_SIGN_IN`, `PROJECT_ARCHIVED`, `FORK_POLICY_NOT_ALLOWED`, `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`, `COMPOSE_PROJECT_TAKEN`, `TARGET_VERSION_CONFLICT`, `TARGET_HOST_BLOCKED`, `TARGET_HOST_UNREACHABLE`, `TARGET_KEY_NOT_FOUND`, `DEPLOY_PATH_INVALID`, `TARGET_KEY_NAME_TAKEN`, `TARGET_KEY_NEEDS_FACTOR`, `HOST_KEY_NOT_PENDING` or `HOST_KEY_FINGERPRINT_MISMATCH`.
 	//
 	// Example: INTERNAL
 	Code    string              `json:"Code"`
@@ -221,6 +319,9 @@ type ErrorResponse struct {
 	Success bool      `json:"Success"`
 }
 
+// FactorMethod defines model for FactorMethod.
+type FactorMethod string
+
 // PageMeta defines model for PageMeta.
 type PageMeta struct {
 	Limit int `json:"Limit"`
@@ -232,6 +333,52 @@ type PageMeta struct {
 type UpdateAction struct {
 	Key string `json:"Key"`
 	Url string `json:"Url"`
+}
+
+// UpdateApply defines model for UpdateApply.
+type UpdateApply struct {
+	// Code An UPPER_SNAKE code of the helper, such as `HEALTH_FAILED`. Empty on success.
+	Code string `json:"Code"`
+
+	// Commands Commands the helper asks the operator to run when `State` is `needs_attention`.
+	Commands []string `json:"Commands"`
+
+	// DatabaseRestored True when a rollback put the database back to the backup taken before the update.
+	DatabaseRestored bool       `json:"DatabaseRestored"`
+	FinishedAt       *time.Time `json:"FinishedAt,omitempty"`
+	From             *string    `json:"From,omitempty"`
+
+	// Mode `native` when the update units are installed and the server can write a request. `manual` is a Compose install, or a host without the units: nothing is installed from the browser and the page shows the upgrade commands.
+	Mode UpdateApplyMode `json:"Mode"`
+
+	// RollbackCommand The root command that goes back to the previous version. It is never a button.
+	RollbackCommand string `json:"RollbackCommand"`
+
+	// RollbackUntil Present after a successful update. The previous binary is kept until then, seven days after the update.
+	RollbackUntil *time.Time `json:"RollbackUntil,omitempty"`
+	StartedAt     *time.Time `json:"StartedAt,omitempty"`
+
+	// State `pending` is a request the helper has not picked up. `running` is an update in progress. The other states are the result of the last update the helper finished.
+	State UpdateApplyState `json:"State"`
+
+	// Step The step the helper reports, for example `verify`, `stage`, `backup`, `swap` or `health`. Empty when idle.
+	Step string  `json:"Step"`
+	To   *string `json:"To,omitempty"`
+}
+
+// UpdateApplyMode `native` when the update units are installed and the server can write a request. `manual` is a Compose install, or a host without the units: nothing is installed from the browser and the page shows the upgrade commands.
+type UpdateApplyMode string
+
+// UpdateApplyState `pending` is a request the helper has not picked up. `running` is an update in progress. The other states are the result of the last update the helper finished.
+type UpdateApplyState string
+
+// UpdateImage defines model for UpdateImage.
+type UpdateImage struct {
+	// IndexDigest The signed digest of the multi-architecture image index, `sha256:` and 64 hex digits.
+	IndexDigest string `json:"IndexDigest"`
+
+	// Repository Example: ghcr.io/khaymah/dhow
+	Repository string `json:"Repository"`
 }
 
 // UpdateNotes defines model for UpdateNotes.
@@ -246,6 +393,7 @@ type UpdateRelease struct {
 	Channel      UpdateReleaseChannel `json:"Channel"`
 	Contract     bool                 `json:"Contract"`
 	Date         time.Time            `json:"Date"`
+	Image        *UpdateImage         `json:"Image,omitempty"`
 	Kind         UpdateReleaseKind    `json:"Kind"`
 	Notes        UpdateNotes          `json:"Notes"`
 	NotesPath    *string              `json:"NotesPath,omitempty"`
@@ -273,6 +421,8 @@ type UpdateSecuritySeverity string
 
 // UpdateStatus defines model for UpdateStatus.
 type UpdateStatus struct {
+	Apply UpdateApply `json:"Apply"`
+
 	// Available True when `Latest` is newer than `CurrentVersion`.
 	Available        bool                `json:"Available"`
 	Channel          UpdateStatusChannel `json:"Channel"`
@@ -334,14 +484,23 @@ type UpdateStatusResponse struct {
 	Success bool      `json:"Success"`
 }
 
+// WebAuthnJson A W3C WebAuthn JSON structure (`PublicKeyCredentialCreationOptionsJSON`, `PublicKeyCredentialRequestOptionsJSON` or the `toJSON()` form of a `PublicKeyCredential`). It keeps the camelCase names of the WebAuthn specification, the only place where the API does not use PascalCase.
+type WebAuthnJson = json.RawMessage
+
 // Error defines model for Error.
 type Error = ErrorResponse
+
+// ApplyUpdateJSONRequestBody defines body for ApplyUpdate for application/json ContentType.
+type ApplyUpdateJSONRequestBody = ApplyUpdateRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetUpdates The newest release the signed feed announced, and the state of the update check
 	// (GET /system/updates)
 	GetUpdates(w http.ResponseWriter, r *http.Request)
+	// ApplyUpdate Update this server to the newest release the signed feed announced
+	// (POST /system/updates/apply)
+	ApplyUpdate(w http.ResponseWriter, r *http.Request)
 	// CheckForUpdates Ask the signed feed now
 	// (POST /system/updates/check)
 	CheckForUpdates(w http.ResponseWriter, r *http.Request)
@@ -354,6 +513,12 @@ type Unimplemented struct{}
 // GetUpdates The newest release the signed feed announced, and the state of the update check
 // (GET /system/updates)
 func (_ Unimplemented) GetUpdates(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ApplyUpdate Update this server to the newest release the signed feed announced
+// (POST /system/updates/apply)
+func (_ Unimplemented) ApplyUpdate(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -377,6 +542,20 @@ func (siw *ServerInterfaceWrapper) GetUpdates(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetUpdates(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApplyUpdate operation middleware
+func (siw *ServerInterfaceWrapper) ApplyUpdate(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApplyUpdate(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -519,6 +698,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/system/updates/check", wrapper.CheckForUpdates)
 	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/system/updates/apply", wrapper.ApplyUpdate)
+	})
 
 	return r
 }
@@ -552,6 +734,45 @@ type GetUpdatesdefaultJSONResponse struct {
 }
 
 func (response GetUpdatesdefaultJSONResponse) VisitGetUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyUpdateRequestObject struct {
+	Body *ApplyUpdateJSONRequestBody
+}
+
+type ApplyUpdateResponseObject interface {
+	VisitApplyUpdateResponse(w http.ResponseWriter) error
+}
+
+type ApplyUpdate200JSONResponse UpdateStatusResponse
+
+func (response ApplyUpdate200JSONResponse) VisitApplyUpdateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyUpdatedefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response ApplyUpdatedefaultJSONResponse) VisitApplyUpdateResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -606,6 +827,9 @@ type StrictServerInterface interface {
 	// GetUpdates The newest release the signed feed announced, and the state of the update check
 	// (GET /system/updates)
 	GetUpdates(ctx context.Context, request GetUpdatesRequestObject) (GetUpdatesResponseObject, error)
+	// ApplyUpdate Update this server to the newest release the signed feed announced
+	// (POST /system/updates/apply)
+	ApplyUpdate(ctx context.Context, request ApplyUpdateRequestObject) (ApplyUpdateResponseObject, error)
 	// CheckForUpdates Ask the signed feed now
 	// (POST /system/updates/check)
 	CheckForUpdates(ctx context.Context, request CheckForUpdatesRequestObject) (CheckForUpdatesResponseObject, error)
@@ -667,6 +891,37 @@ func (sh *strictHandler) GetUpdates(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetUpdatesResponseObject); ok {
 		if err := validResponse.VisitGetUpdatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApplyUpdate operation middleware
+func (sh *strictHandler) ApplyUpdate(w http.ResponseWriter, r *http.Request) {
+	var request ApplyUpdateRequestObject
+
+	var body ApplyUpdateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ApplyUpdate(ctx, request.(ApplyUpdateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApplyUpdate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApplyUpdateResponseObject); ok {
+		if err := validResponse.VisitApplyUpdateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

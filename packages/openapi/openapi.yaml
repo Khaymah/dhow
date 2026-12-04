@@ -276,6 +276,40 @@ paths:
                 $ref: "#/components/schemas/UpdateStatusResponse"
         default:
           $ref: "#/components/responses/Error"
+  /system/updates/apply:
+    post:
+      operationId: applyUpdate
+      tags: [updates]
+      summary: Update this server to the newest release the signed feed announced
+      description: >-
+        Needs `instance.settings.manage`, a browser session (an API token answers `403 SESSION_REQUIRED`), a second factor
+        on the caller's account and a fresh `CurrentFactor`. `Version` must be the newest release in the feed state this
+        server verified itself and newer than the running version, otherwise `409 UPDATE_NOT_AVAILABLE`. The server only
+        writes a small request file for the update helper, which runs as root, checks the version against the signed feed
+        again, takes a backup and swaps the binary. Nothing else is asked of the server. A Compose install, or a host
+        without the update units, answers `409 UPDATE_APPLY_UNAVAILABLE`, and a request still waiting or a running update
+        answers `409 UPDATE_IN_PROGRESS`. When the check is off the answer is `409 UPDATE_CHECK_OFF`. Three requests per
+        user in ten minutes (`429 RATE_LIMITED` after that). The request is audited as `system.updates.apply_requested`.
+        The update itself is followed in `Apply` of `GET /system/updates`. A rollback is never a request: it is the root
+        command in `Apply.RollbackCommand`.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplyUpdateRequest"
+      responses:
+        "200":
+          description: The request was written. `Apply.State` is `pending` until the helper picks it up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateStatusResponse"
+        default:
+          $ref: "#/components/responses/Error"
   /setup:
     post:
       operationId: setupInstance
@@ -7298,7 +7332,7 @@ components:
             `INVALID_CURRENT_FACTOR`, `ENROLLMENT_EXPIRED`, `PASSKEY_REJECTED`, `LAST_OWNER`, `ORGANIZATION_LIMIT`, `ROLE_NOT_ALLOWED`,
             `ALREADY_MEMBER`, `INVITATION_PENDING`, `INVITATION_INVALID`, `INVITATION_EMAIL_MISMATCH`,
             `INVITATION_ACCOUNT_EXISTS`, `SECOND_FACTOR_REQUIRED`, `SETTING_LOCKED_BY_ENV`, `SETTING_CHANGED`,
-            `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `UPDATE_CHECK_OFF`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`,
+            `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `UPDATE_CHECK_OFF`, `UPDATE_NOT_AVAILABLE`, `UPDATE_APPLY_UNAVAILABLE`, `UPDATE_IN_PROGRESS`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`,
             `OIDC_PROVIDER_LINKED`, `OIDC_PROVIDER_ONLY_SIGN_IN`, `PROJECT_ARCHIVED`, `FORK_POLICY_NOT_ALLOWED`,
             `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`, `COMPOSE_PROJECT_TAKEN`,
             `TARGET_VERSION_CONFLICT`, `TARGET_HOST_BLOCKED`, `TARGET_HOST_UNREACHABLE`, `TARGET_KEY_NOT_FOUND`,
@@ -7543,15 +7577,89 @@ components:
           $ref: "#/components/schemas/UpdateNotes"
         NotesPath:
           type: string
+        Image:
+          $ref: "#/components/schemas/UpdateImage"
         Actions:
           type: array
           maxItems: 16
           items:
             $ref: "#/components/schemas/UpdateAction"
+    ApplyUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [Version, CurrentFactor]
+      properties:
+        Version:
+          type: string
+          minLength: 5
+          maxLength: 64
+          example: 1.4.2
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
+    UpdateImage:
+      type: object
+      additionalProperties: false
+      required: [Repository, IndexDigest]
+      properties:
+        Repository:
+          type: string
+          example: ghcr.io/khaymah/dhow
+        IndexDigest:
+          type: string
+          description: The signed digest of the multi-architecture image index, `sha256:` and 64 hex digits.
+    UpdateApply:
+      type: object
+      additionalProperties: false
+      required: [Mode, State, Step, Code, DatabaseRestored, Commands, RollbackCommand]
+      properties:
+        Mode:
+          type: string
+          enum: [native, manual]
+          description: >-
+            `native` when the update units are installed and the server can write a request. `manual` is a Compose install,
+            or a host without the units: nothing is installed from the browser and the page shows the upgrade commands.
+        State:
+          type: string
+          enum: [idle, pending, running, succeeded, failed, rolled_back, needs_attention]
+          description: >-
+            `pending` is a request the helper has not picked up. `running` is an update in progress. The other states are
+            the result of the last update the helper finished.
+        Step:
+          type: string
+          description: The step the helper reports, for example `verify`, `stage`, `backup`, `swap` or `health`. Empty when idle.
+        From:
+          type: string
+        To:
+          type: string
+        Code:
+          type: string
+          description: An UPPER_SNAKE code of the helper, such as `HEALTH_FAILED`. Empty on success.
+        DatabaseRestored:
+          type: boolean
+          description: True when a rollback put the database back to the backup taken before the update.
+        StartedAt:
+          type: string
+          format: date-time
+        FinishedAt:
+          type: string
+          format: date-time
+        RollbackUntil:
+          type: string
+          format: date-time
+          description: Present after a successful update. The previous binary is kept until then, seven days after the update.
+        Commands:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+          description: Commands the helper asks the operator to run when `State` is `needs_attention`.
+        RollbackCommand:
+          type: string
+          description: The root command that goes back to the previous version. It is never a button.
     UpdateStatus:
       type: object
       additionalProperties: false
-      required: [Enabled, Policy, EffectivePolicy, Window, Channel, Mirror, Proxy, CurrentVersion, Available, Stale, Expired, ClockSkewed, ClockSkewSeconds]
+      required: [Enabled, Policy, EffectivePolicy, Window, Channel, Mirror, Proxy, CurrentVersion, Available, Stale, Expired, ClockSkewed, ClockSkewSeconds, Apply]
       properties:
         Enabled:
           type: boolean
@@ -7608,6 +7716,8 @@ components:
         ClockSkewSeconds:
           type: integer
           format: int32
+        Apply:
+          $ref: "#/components/schemas/UpdateApply"
     UpdateStatusResponse:
       allOf:
         - $ref: "#/components/schemas/Envelope"

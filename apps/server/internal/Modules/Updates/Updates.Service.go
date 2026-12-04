@@ -23,6 +23,7 @@ import (
 	installer "github.com/Khaymah/dhow/apps/server/internal/Core/Installer"
 	keys "github.com/Khaymah/dhow/apps/server/internal/Core/Keys"
 	mailer "github.com/Khaymah/dhow/apps/server/internal/Core/Mail"
+	ratelimit "github.com/Khaymah/dhow/apps/server/internal/Core/RateLimit"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 	models "github.com/Khaymah/dhow/apps/server/internal/Modules/Updates/Models"
 	"github.com/Khaymah/dhow/internal/updatefeed"
@@ -48,6 +49,9 @@ type Options struct {
 	Log       *slog.Logger
 	Now       func() time.Time
 	Jitter    func() time.Duration
+	Helper    Helper
+	Factors   auth.FactorConfirmer
+	Limiter   ratelimit.Limiter
 }
 
 type Service struct {
@@ -64,6 +68,9 @@ type Service struct {
 	log       *slog.Logger
 	now       func() time.Time
 	jitter    func() time.Duration
+	helper    Helper
+	factors   auth.FactorConfirmer
+	limiter   ratelimit.Limiter
 }
 
 func NewService(o Options) (*Service, error) {
@@ -86,7 +93,12 @@ func NewService(o Options) (*Service, error) {
 	if mail == nil {
 		mail = mailer.Disabled{}
 	}
+	limiter := o.Limiter
+	if limiter == nil {
+		limiter = ratelimit.NewMemory(config.RateLimitTrackedKeys, now)
+	}
 	return &Service{
+		helper: o.Helper, factors: o.Factors, limiter: limiter,
 		db: o.DB, feed: o.Feed, stateKey: o.StateKey, state: column, settings: o.Settings, network: o.Network, version: o.Version, mailer: mail, bus: o.Bus,
 		publicURL: o.PublicURL, log: o.Log, now: now, jitter: jitter,
 	}, nil
@@ -115,6 +127,9 @@ const (
 )
 
 func (s *Service) Tick(ctx context.Context) error {
+	if err := s.reportHelper(ctx); err != nil && ctx.Err() == nil {
+		s.log.WarnContext(ctx, "the update helper result was not recorded", "error", err)
+	}
 	if !s.settings().Check {
 		return nil
 	}
@@ -354,7 +369,7 @@ func (s *Service) status(ctx context.Context) (models.Status, error) {
 	cfg := s.settings()
 	out := models.Status{
 		Enabled: cfg.Check, Policy: cfg.Policy, EffectivePolicy: cfg.EffectivePolicy(), Window: cfg.Window, Channel: cfg.Channel,
-		Mirror: s.network.Mirror(), Proxy: s.network.Proxy != nil, CurrentVersion: s.version,
+		Mirror: s.network.Mirror(), Proxy: s.network.Proxy != nil, CurrentVersion: s.version, Apply: s.applyView(),
 	}
 	row, err := sqlc.New(s.db).GetUpdateFeedState(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {

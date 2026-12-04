@@ -24,6 +24,7 @@ func Policies() []policy.Rule {
 	return []policy.Rule{
 		policy.Instance(http.MethodGet, updatesPathBase, policy.InstanceSettingsManage),
 		policy.Instance(http.MethodPost, updatesPathBase+"/check", policy.InstanceSettingsManage),
+		policy.Instance(http.MethodPost, updatesPathBase+"/apply", policy.InstanceSettingsManage),
 	}
 }
 

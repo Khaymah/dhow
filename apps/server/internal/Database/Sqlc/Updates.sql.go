@@ -12,6 +12,20 @@ import (
 	"github.com/google/uuid"
 )
 
+const claimUpdateHelperReport = `-- name: ClaimUpdateHelperReport :execrows
+UPDATE "UpdateFeedState"
+SET "ReportedRequestId" = $1, "UpdatedAt" = now()
+WHERE NOT "IsDeleted" AND "ReportedRequestId" <> $1
+`
+
+func (q *Queries) ClaimUpdateHelperReport(ctx context.Context, requestID string) (int64, error) {
+	result, err := q.db.Exec(ctx, claimUpdateHelperReport, requestID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countUpdateFeedStatesUnder = `-- name: CountUpdateFeedStatesUnder :one
 SELECT count(*)::bigint FROM "UpdateFeedState"
 WHERE "StateSealed" IS NOT NULL AND get_byte("StateSealed", 0) = 3 AND substring("StateSealed" FROM 2 FOR 16) = ANY($1::bytea[])

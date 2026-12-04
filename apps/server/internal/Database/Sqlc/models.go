@@ -1241,6 +1241,7 @@ type UpdateFeedState struct {
 	LatestRelease      []byte
 	NotifiedVersion    string
 	StateResetAt       *time.Time
+	ReportedRequestId  string
 }
 
 type User struct {

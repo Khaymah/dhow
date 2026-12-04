@@ -25,6 +25,7 @@ func releaseToGen(r updatefeed.Release) gen.UpdateRelease {
 		Security: gen.UpdateSecurity{Severity: gen.UpdateSecuritySeverity(r.Security.Severity), Advisories: advisories},
 		Contract: r.Contract, Notes: gen.UpdateNotes{Ar: r.Notes.Ar, En: r.Notes.En}, Actions: actions,
 	}
+	out.Image = &gen.UpdateImage{Repository: r.Image.Repository, IndexDigest: r.Image.IndexDigest}
 	if r.RequiresFrom != "" {
 		out.RequiresFrom = ptr(r.RequiresFrom)
 	}
@@ -40,13 +41,28 @@ func statusToGen(s models.Status) gen.UpdateStatus {
 		Window: s.Window, Channel: gen.UpdateStatusChannel(s.Channel), Mirror: s.Mirror, Proxy: s.Proxy, CurrentVersion: s.CurrentVersion,
 		Available: s.Available, CheckedAt: s.CheckedAt, VerifiedAt: s.VerifiedAt, NextCheckAt: s.NextCheckAt,
 		TimestampExpiresAt: s.TimestampExpiresAt, Stale: s.Stale, Expired: s.Expired, ClockSkewed: s.ClockSkewed,
-		ClockSkewSeconds: s.ClockSkewSeconds,
+		ClockSkewSeconds: s.ClockSkewSeconds, Apply: applyToGen(s.Apply),
 	}
 	if s.LastErrorCode != "" {
 		out.LastErrorCode = ptr(gen.UpdateStatusLastErrorCode(s.LastErrorCode))
 	}
 	if s.Latest != nil {
 		out.Latest = ptr(releaseToGen(*s.Latest))
+	}
+	return out
+}
+
+func applyToGen(a models.Apply) gen.UpdateApply {
+	out := gen.UpdateApply{
+		Mode: gen.UpdateApplyMode(a.Mode), State: gen.UpdateApplyState(a.State), Step: a.Step, Code: a.Code,
+		DatabaseRestored: a.DatabaseRestored, Commands: append([]string{}, a.Commands...), RollbackCommand: a.RollbackCommand,
+		StartedAt: a.StartedAt, FinishedAt: a.FinishedAt, RollbackUntil: a.RollbackUntil,
+	}
+	if a.From != "" {
+		out.From = ptr(a.From)
+	}
+	if a.To != "" {
+		out.To = ptr(a.To)
 	}
 	return out
 }

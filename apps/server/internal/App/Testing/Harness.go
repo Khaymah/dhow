@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -31,6 +32,7 @@ import (
 	migrations "github.com/Khaymah/dhow/apps/server/internal/Database/Migrations"
 	dbtest "github.com/Khaymah/dhow/apps/server/internal/Database/Testing"
 	pipelines "github.com/Khaymah/dhow/apps/server/internal/Modules/Pipelines"
+	updates "github.com/Khaymah/dhow/apps/server/internal/Modules/Updates"
 	"github.com/Khaymah/dhow/internal/buildinfo"
 	"github.com/Khaymah/dhow/internal/logging"
 	"github.com/Khaymah/dhow/internal/netguard"
@@ -143,6 +145,7 @@ func NewWithPool(t *testing.T, pool *pgxpool.Pool) *Env {
 type Options struct {
 	Pool           *pgxpool.Pool
 	UpdateFeed     *updatefeed.Client
+	UpdateHelper   updates.Helper
 	Version        string
 	Params         *auth.Params
 	Mailer         mailer.Sender
@@ -226,6 +229,7 @@ func NewWithOptions(t *testing.T, o Options) *Env {
 		NotifyLookup: o.NotifyLookup, NotifyDial: o.NotifyDial, NotifyTLS: o.NotifyTLS,
 		Definitions: o.Definitions, Images: o.Images, CheckoutImage: o.CheckoutImage, DeploySSHImage: cmp.Or(o.DeploySSHImage, TestDeploySSHImage), RegistryTLS: o.RegistryTLS, GitHubTLS: o.GitHubTLS, GitLabTLS: o.GitLabTLS, ManualJobs: !o.NoManualJobs,
 		PinBudget: o.PinBudget, UpdateFeed: o.UpdateFeed,
+		UpdateHelper: cmp.Or[updates.Helper](o.UpdateHelper, updates.FileHelper{Dir: filepath.Join(t.TempDir(), "no-update-helper")}),
 	}
 	if infra.UpdateFeed == nil {
 		infra.UpdateFeed = unreachableFeed(t)

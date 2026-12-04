@@ -1,4 +1,5 @@
 [Unit]
+StartLimitIntervalSec=0
 Description=Dhow update helper
 Documentation=https://github.com/Khaymah/dhow/blob/main/docs/install/upgrades.md
 Wants=network-online.target

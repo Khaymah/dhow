@@ -32,6 +32,11 @@ UPDATE "UpdateFeedState"
 SET "CheckedAt" = @checked_at, "NextCheckAt" = @next_check_at, "LastErrorCode" = @error_code, "UpdatedAt" = now()
 WHERE NOT "IsDeleted";
 
+-- name: ClaimUpdateHelperReport :execrows
+UPDATE "UpdateFeedState"
+SET "ReportedRequestId" = @request_id, "UpdatedAt" = now()
+WHERE NOT "IsDeleted" AND "ReportedRequestId" <> @request_id;
+
 -- name: MarkUpdateVersionNotified :exec
 UPDATE "UpdateFeedState"
 SET "NotifiedVersion" = @version, "UpdatedAt" = now()
