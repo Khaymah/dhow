@@ -17,6 +17,7 @@ quiet_seconds=240
 
 mkdir -p "$work"
 exec > >(tee -a "$log" "$console") 2>&1
+tee_pid=$!
 
 ok() { printf '  ok    %s\n' "$1"; }
 bad() {
@@ -33,6 +34,8 @@ finish() {
   [[ -s $work/failed ]] && verdict=FAIL
   [[ ${1:-} == FAIL ]] && verdict=FAIL
   printf '\nDHOW-VM-TEST: %s\n' "$verdict"
+  exec >/dev/null 2>&1
+  wait "$tee_pid"
   sync
   systemctl poweroff
   exit 0
@@ -126,6 +129,13 @@ requests() { curl -fsS --cacert "$work/ca.pem" "$feed/__requests"; }
 driver() { "$work/driver" "$@"; }
 audit_count() {
   runuser -u postgres -- psql -X -At -d dhow -c "SELECT count(*) FROM \"AuditEvents\" WHERE \"Action\" = '$1'"
+}
+audited() {
+  local deadline=$((SECONDS + 150))
+  until (($(audit_count "$1") >= 1)); do
+    ((SECONDS < deadline)) || return 1
+    sleep 5
+  done
 }
 audit_reason() {
   runuser -u postgres -- psql -X -At -d dhow -c "SELECT \"Data\"->>'Reason' FROM \"AuditEvents\" WHERE \"Action\" = '$1' ORDER BY \"Seq\" DESC LIMIT 1"
@@ -248,7 +258,7 @@ case_button() {
   driver wait -want succeeded -timeout 15m >/dev/null || die "the button update did not finish"
   expect "the button update installs 1.0.1" consistent 1.0.1
   expect "the update was audited as requested" test "$(audit_count system.updates.apply_requested)" -ge 1
-  expect "the update was audited as applied" test "$(audit_count system.updates.applied)" -ge 1
+  expect "the update was audited as applied" audited system.updates.applied
 }
 
 case_health_rollback() {
@@ -262,7 +272,7 @@ EOF
   offer 1.0.2
   driver wait -want rolled_back -timeout 20m >/dev/null || die "the failing release was not rolled back"
   expect "a release failing its health check is rolled back to 1.0.1" consistent 1.0.1
-  expect "the rollback was audited" test "$(audit_count system.updates.rolled_back)" -ge 1
+  expect "the rollback was audited" audited system.updates.rolled_back
   expect "the rollback audit carries a reason" test -n "$(audit_reason system.updates.rolled_back)"
   rm -f /etc/systemd/system/dhow.service.d/e2e-gate.conf /usr/local/lib/dhow-e2e-gate
   systemctl daemon-reload

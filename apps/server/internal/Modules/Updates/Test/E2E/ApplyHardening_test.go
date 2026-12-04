@@ -118,6 +118,17 @@ func TestAHelperReportOfAnUnknownRequestIsIgnored(t *testing.T) {
 	assert.Zero(t, a.env.AuditCount("system.updates.failed"))
 }
 
+func TestANewApplyReportsTheLastHelperResultBeforeTheNextRequestReplacesIt(t *testing.T) {
+	a := newApplyRig(t)
+	a.record(rolledBackID)
+	a.writeStatus(rolledBackStatus)
+	require.Equal(t, http.StatusOK, a.apply("0.2.0", a.fresh()).Status)
+	assert.Equal(t, 1, a.env.AuditCount("system.updates.rolled_back"))
+	assert.Equal(t, 1, a.env.AuditCount("system.updates.apply_requested"))
+	require.NoError(t, a.env.Wired.Updates.Tick(t.Context()))
+	assert.Equal(t, 1, a.env.AuditCount("system.updates.rolled_back"))
+}
+
 func TestAFlippingStatusFileReportsEachRequestOnceAndAnOlderIdAfterANewerOne(t *testing.T) {
 	a := newApplyRig(t)
 	a.record(rolledBackID)

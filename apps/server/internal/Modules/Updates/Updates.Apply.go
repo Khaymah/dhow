@@ -60,6 +60,9 @@ func (s *Service) Apply(ctx context.Context, version string, factor auth.Factor)
 	if err := s.ensureIdle(); err != nil {
 		return models.Status{}, err
 	}
+	if err := s.reportHelper(ctx); err != nil {
+		return models.Status{}, err
+	}
 	id, err := uuid.NewV7()
 	if err != nil {
 		return models.Status{}, fmt.Errorf("make a request id: %w", err)
