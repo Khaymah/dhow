@@ -72,4 +72,5 @@ Go through this list before other people use the instance.
 - [Configuration](configuration.md): every `DHOW_*` variable, its default and its validation.
 - [Sign in with OIDC](../guides/oidc.md): sign-in with Google, Keycloak, GitHub or any OIDC provider.
 - [Upgrades and rolling back](upgrades.md): when going back to the previous binary is enough, when you need to restore the backup, and how to try the migrations before an upgrade.
+- [The update check](updates.md): exactly what reaches the update feed, and how to turn the check off or send it through a proxy or a mirror.
 - [Troubleshooting](troubleshooting.md): `CSRF_FAILED`, cookies that are not stored, the public URL and `sslmode` errors, the wrong client address, locked-out sign-ins, and the setup link.

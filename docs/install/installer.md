@@ -123,6 +123,7 @@ bash get.sh
 | `firewall` | `true`، `false` | `false` | افتح المنفذين 80 و443 في ufw أو firewalld. مع `caddy` أو `nginx` فقط |
 | `install_packages` | `true`، `false` | `false` | الموافقة على تثبيت الحزم الناقصة التي تذكرها الخطة |
 | `breached_password_check` | `true`، `false` | `true` | `DHOW_BREACHED_PASSWORD_CHECK` |
+| `update_check` | `true`، `false` | `true` | `DHOW_UPDATE_CHECK`: القيمة `false` تكتب `DHOW_UPDATE_CHECK=off` |
 
 مثال لجهاز Debian جديد مع Caddy:
 

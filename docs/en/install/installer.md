@@ -123,6 +123,7 @@ The Compose install writes `/etc/dhow/compose/compose.yaml`, `/etc/dhow/compose/
 | `firewall` | `true`, `false` | `false` | Open ports 80 and 443 in ufw or firewalld. Only with `caddy` or `nginx` |
 | `install_packages` | `true`, `false` | `false` | Consent to install the missing packages the plan lists |
 | `breached_password_check` | `true`, `false` | `true` | `DHOW_BREACHED_PASSWORD_CHECK` |
+| `update_check` | `true`, `false` | `true` | `DHOW_UPDATE_CHECK`: the value `false` writes `DHOW_UPDATE_CHECK=off` |
 
 An example for a fresh Debian host with Caddy:
 

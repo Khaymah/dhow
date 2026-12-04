@@ -15,7 +15,7 @@ var navGroups = []navGroup{
 	}},
 	{Ar: "التشغيل والصيانة", En: "Operate", Pages: []string{
 		"install/configuration.md", "install/reverse-proxy.md", "install/keys.md", "install/backup.md",
-		"install/upgrades.md", "install/troubleshooting.md",
+		"install/upgrades.md", "install/updates.md", "install/troubleshooting.md",
 	}},
 	{Ar: "أدلة الاستخدام", En: "Guides", Pages: []string{
 		"guides/home.md", "guides/projects.md", "guides/jobs.md", "guides/environments.md", "guides/secrets.md",
