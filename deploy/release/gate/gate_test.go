@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -169,6 +171,20 @@ func TestPrereleaseUsesTheNotesOfItsCoreVersion(t *testing.T) {
 	assert.Equal(t, relgit.KindMinor, kind)
 	assert.Equal(t, "v0.1.0", previous)
 	assert.Empty(t, failures)
+}
+
+func TestShippedNotesFollowTheTemplate(t *testing.T) {
+	for _, locale := range notesLocales {
+		dir := filepath.Join("..", "..", "..", filepath.FromSlash(locale.Dir))
+		files, err := filepath.Glob(filepath.Join(dir, "*.md"))
+		require.NoError(t, err)
+		require.NotEmpty(t, files, locale.Dir)
+		for _, file := range files {
+			text, readErr := os.ReadFile(file)
+			require.NoError(t, readErr)
+			assert.Empty(t, checkNotesText(file, string(text), locale.Headings), file)
+		}
+	}
 }
 
 func TestEvaluateRejectsAMissingTag(t *testing.T) {
