@@ -14,7 +14,12 @@ work=$(mktemp -d)
 failures=0
 
 export COMPOSE_PROJECT_NAME=dhow-smoke
-export DHOW_IMAGE=$image
+bundle=${DHOW_SMOKE_BUNDLE:-}
+if [[ -n "$bundle" ]]; then
+  unset DHOW_IMAGE
+else
+  export DHOW_IMAGE=$image
+fi
 export DHOW_PUBLISH=127.0.0.1:$port
 
 compose() { docker compose --project-directory "$work" -f "$work/compose.yaml" "$@"; }
@@ -66,7 +71,6 @@ http() {
 }
 
 printf 'Preparing the install directory\n'
-bundle=${DHOW_SMOKE_BUNDLE:-}
 if [[ -n "$bundle" ]]; then
   tar -xzf "$bundle" -C "$work" --strip-components=1
   expect "the bundle names the Dhow image by digest" grep -Eq '^    image: \$\{DHOW_IMAGE:-[a-z0-9./-]+@sha256:[0-9a-f]{64}\}$' "$work/compose.yaml"
@@ -75,6 +79,9 @@ else
   cp -- "$root/deploy/compose/compose.yaml" "$root/deploy/compose/init.sh" "$root/deploy/compose/.env.example" "$work/"
 fi
 "$work/init.sh" "$public_url" >/dev/null
+if [[ -n "$bundle" ]]; then
+  expect "compose resolves the Dhow image to exactly the digest the bundle pins" grep -Fxq -- "$image" <(compose config --images)
+fi
 printf 'DHOW_RATE_LIMIT_PUBLIC=20\nDHOW_RATE_LIMIT_INVITES_USER=3\n' >>"$work/.env"
 expect "the smoke stack runs with low rate limits" grep -q '^DHOW_RATE_LIMIT_PUBLIC=20$' "$work/.env"
 expect ".env is mode 600" test "$(stat -c %a "$work/.env")" = 600

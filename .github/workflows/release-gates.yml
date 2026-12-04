@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   gates:
     name: Check the tag and build the release notes
@@ -37,34 +41,54 @@ jobs:
             echo "::error::the release gates run on a tag such as v1.2.3 or v1.2.3-rc.1, not on $REF"
             exit 1
           fi
-      - name: Require a green upgrade test on this commit
+      - name: Require the tagged commit to be on main
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          git rev-parse --verify --quiet refs/remotes/origin/main > /dev/null || {
+            echo "::error::the checkout has no origin/main, so the tagged commit cannot be checked"
+            exit 1
+          }
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::$SHA is not an ancestor of main. Release tags are cut from main only."
+            exit 1
+          fi
+      - name: Require a green upgrade test on this commit, on main, in this repository
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
-          run_id=$(gh api "repos/${GH_REPO}/actions/workflows/ci.yml/runs?head_sha=${SHA}&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
-          if [[ ! "$run_id" =~ ^[0-9]+$ ]]; then
-            echo "::error::there is no successful run of ci.yml on $SHA. Run CI on this commit first (Actions, CI, Run workflow)."
-            exit 1
-          fi
-          passed=$(gh api "repos/${GH_REPO}/actions/runs/${run_id}/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("Upgrade (")) | select(.conclusion == "success")] | length')
-          if [[ ! "$passed" =~ ^[0-9]+$ || "$passed" -lt 1 ]]; then
-            echo "::error::the CI run $run_id on $SHA has no successful Upgrade job, so the upgrade test did not pass on this commit (ADR-0125)."
-            exit 1
-          fi
+          runs=$(gh api "repos/${GH_REPO}/actions/workflows/ci.yml/runs?head_sha=${SHA}&status=success&per_page=100" \
+            --jq '.workflow_runs[] | [.id, .head_repository.full_name, .head_branch, .event] | @tsv')
+          while IFS=$'\t' read -r run_id repo branch event; do
+            [[ "$run_id" =~ ^[0-9]+$ && "$repo" == "$GH_REPO" && "$branch" == main ]] || continue
+            [[ "$event" == push || "$event" == workflow_dispatch ]] || continue
+            passed=$(gh api "repos/${GH_REPO}/actions/runs/${run_id}/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name | startswith("Upgrade (")) | select(.conclusion == "success")] | length')
+            if [[ "$passed" =~ ^[0-9]+$ && "$passed" -ge 1 ]]; then
+              echo "The Upgrade job passed in CI run $run_id on main at $SHA."
+              exit 0
+            fi
+          done <<< "$runs"
+          echo "::error::no successful ci.yml run on main in $GH_REPO has a passing Upgrade job at $SHA. Run CI on main at this commit first (Actions, CI, Run workflow, branch main), see ADR-0125."
+          exit 1
       - name: Run the release gates
         id: gate
         env:
           TAG: ${{ github.ref_name }}
-        run: go run ./deploy/release/gate -tag "$TAG" | tee -a "$GITHUB_OUTPUT"
+          SHA: ${{ github.sha }}
+        run: |
+          go run ./deploy/release/gate -tag "$TAG" -sha "$SHA" > "$RUNNER_TEMP/gate.out"
+          cat "$RUNNER_TEMP/gate.out" >> "$GITHUB_OUTPUT"
       - name: Build the release notes from the commits
         env:
           TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
           REPOSITORY: ${{ github.repository }}
         run: |
           mkdir release-notes
-          go run ./deploy/release/changelog -tag "$TAG" -repo "$REPOSITORY" > release-notes/body.md
+          go run ./deploy/release/changelog -tag "$TAG" -sha "$SHA" -repo "$REPOSITORY" > release-notes/body.md
           cat release-notes/body.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
