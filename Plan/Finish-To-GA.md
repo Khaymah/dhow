@@ -34,18 +34,19 @@
 - [ ] M9.8: دخل منها الـ runner driver ([ADR-0130](ADR/0130-runner-image-store-limits.md))، والـ throttle ([ADR-0132](ADR/0132-runner-auth-throttle-per-runner.md))، وM91-10، والـ masking (M97E-1 وE-2 بعد تلات مراجعات)، والـ fencing بعد الاسترجاع ([ADR-0133](ADR/0133-fencing-after-restore.md))، وإصلاحات السيرفر الصغيرة (M97A-3 وA-5 وM98B)، وCompose (M97F و M98F، [ADR-0131](ADR/0131-compose-project-name-is-unique-per-host.md)). والـ step-up ([ADR-0129](ADR/0129-step-up-for-registration-tokens-and-admin-grants.md)، M97A-1 وA-2 وM98A، بعد مراجعتين). لسه: `make check` كامل على الكل
 - [ ] M9.3: سيناريوهات الفوضى التلاتة الجديدة خضرا في workflow `chaos` (وطلّعت M93-1 واتقفلت بـ [ADR-0134](ADR/0134-migration-run-lock.md))، وتمرين الاسترجاع `m9` أخضر في `demo` على `932a86e` (55 فحص). وبعده M9.9
 - [ ] M4.5 ([ADR-0135](ADR/0135-github-app-integration.md)): على الـ branch بعد مراجعتين مستقلتين وإصلاح الـ 3 Low من الجولة التانية. فاضل أول تشغيل على GitHub حقيقي (workflow `providers`)
-- [ ] M4.6 ([ADR-0136](ADR/0136-gitlab-connection-oauth-for-setup.md)): على الـ branch بعد مراجعتين (الـ 2 Medium اتقفلوا، و5 Low من الجولة التانية بيتصلّحوا). فاضل أول تشغيل على GitLab حقيقي (workflow `providers`)
+- [ ] M4.6 ([ADR-0136](ADR/0136-gitlab-connection-oauth-for-setup.md)): على الـ branch بعد مراجعتين (الـ 2 Medium اتقفلوا، و5 Low من الجولة التانية اتصلّحوا). فاضل أول تشغيل على GitLab حقيقي (workflow `providers`)
 - [ ] M10.6: مولّد موقع الوثائق و`pages.yml` على الـ branch ([ADR-0137](ADR/0137-docs-site-generator.md)). فاضل تفعيل GitHub Pages من Sabry وأول نشر
 - [x] M10.8: عقود التوافق على الـ branch ([ADR-0139](ADR/0139-compat-contracts.md)، migration `00092`)
 - [x] M9.9: وثائق إقفال M9 على الـ branch (§16.5 في نموذج الأمان بالنسختين). فاضل لإقفال M9: التلات ليالي الخضرا على `main`
 - [ ] M10.2: هندسة الـ releases وحزمة Compose على الـ branch ([ADR-0140](ADR/0140-release-engineering-and-compose-bundle.md))، وإصلاحات مراجعتها الأمنية (High واحد وMedium واحد) دخلت. فاضل tag تجريبي على fork (Sabry أو من GitHub)
-- [ ] M10.3 ([ADR-0141](ADR/0141-signed-update-feed.md)): على الـ branch بـ root اختبار، وإصلاحات المراجعة الأولى (3 High و5 Medium) دخلت، والمراجعة التانية شغّالة. فاضل الـ ceremony بتاع المفاتيح وبيئة `release-feed` (Sabry)
+- [ ] M10.3 ([ADR-0141](ADR/0141-signed-update-feed.md)): على الـ branch بـ root اختبار، وإصلاحات جولتين مراجعة دخلت (4 High و7 Medium). فاضل الـ ceremony بتاع المفاتيح وبيئة `release-feed` (Sabry)
 - [x] ملفات المجتمع من M10.10: نماذج الـ issues وCode of Conduct وصفحة المجتمع على الـ branch
-- [ ] M10.4 (فحص التحديث في السيرفر) وM10.5أ (محرك التحديث): شغّالين في worktrees. M10.5أ مستني إصلاح 4 Medium من المراجعة
+- [x] M10.4 ([ADR-0142](ADR/0142-update-check-policy-and-proxy.md)) وM10.5أ ([ADR-0143](ADR/0143-updater-engine.md)): على الـ branch بعد مراجعة مستقلة لكل واحد وإصلاح كل اللي طلع
+- [ ] M10.5ب: شغّال في worktree (بدأ 2026-12-04)
 
 ## الموجة 3: M10 ثم M11
 
-- [ ] M10: M10.6 وM10.8 وM10.2 دخلوا (M10.7 اتشالت من النطاق، [ADR-0138](ADR/0138-deploy-center-importer-out-of-scope.md))، وM10.3 دخل، وM10.4 وM10.5أ شغّالين، ثم M10.5ب ثم M10.9 ثم M10.10 وأول tag
+- [ ] M10: M10.6 وM10.8 وM10.2 دخلوا (M10.7 اتشالت من النطاق، [ADR-0138](ADR/0138-deploy-center-importer-out-of-scope.md))، وM10.3 وM10.4 وM10.5أ دخلوا، وM10.5ب شغّال ثم M10.9 ثم M10.10 وأول tag
 - [ ] M11: M11.3 وM11.4 وM11.5 بالتوازي بعد M10، ثم M11.6ب ثم M11.7 ثم M11.8 و`v1.0.0`
 
 ## واقف على Sabry أو طرف خارجي
