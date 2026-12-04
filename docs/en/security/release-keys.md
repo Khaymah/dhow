@@ -30,7 +30,7 @@ When a check fails, Dhow keeps the last trusted state as it was and accepts noth
 | `FEED_UNREACHABLE` | the connection failed, the server answered with a status other than 200, or it tried to redirect the request | the request is repeated later with a doubling delay, and `Retry-After` is respected up to 24 hours |
 | `FEED_SIGNATURE_INVALID` | a wrong signature, a key that is not in the `root` chain, or a hash or length that does not match what was signed | the file is refused and the owner is warned |
 | `FEED_EXPIRED` | `timestamp`, `snapshot`, `targets` or `root` has expired | the file is refused, and automatic installs stop |
-| `FEED_ROLLBACK` | a version number lower than one Dhow already saw, or a `timestamp` older than the last one seen | the file is refused and the owner is warned |
+| `FEED_ROLLBACK` | a version number lower than one Dhow already saw, or a feed that does not serve a `root` file Dhow saw before | the file is refused and the owner is warned |
 | `FEED_TOO_LARGE` | a file larger than its limit | the read is cut and the file is refused |
 | `FEED_MALFORMED` | a file that does not have the expected shape, or a release file with an extra or a missing field | the file is refused |
 
@@ -38,7 +38,7 @@ The limits: a `timestamp` file up to 16 KiB, a `snapshot` file up to 64 KiB, a `
 
 Dhow always starts from the root embedded in its binary, and follows the chain of `N.root.json` files for up to 256 changes. The stored state carries no root, only the hash of the embedded root. If a release ships a new embedded root, the old state is discarded and Dhow starts again with the new root. The updater seals the state with a MAC whose key is a secret from the server, so a state that someone changed is not accepted.
 
-Dhow refuses a `timestamp` or `snapshot` that lives more than 10 days from now, a `targets` file that lives more than 210 days, and any version number above 2147483646. Dhow takes the time as the larger of the machine clock and the last verification time, so setting the clock back does not keep an expired file alive. Dhow accepts a release only if its image repository is `ghcr.io/khaymah/dhow`.
+Dhow refuses a `timestamp` or `snapshot` that lives more than 10 days from now, a `targets` file that lives more than 210 days, and any version number above 2147483647. Dhow takes the time as the larger of the machine clock and the last verification time, so setting the clock back does not keep an expired file alive. Dhow accepts a release only if its image repository is `ghcr.io/khaymah/dhow`.
 
 If the `timestamp` key changes in a new `root`, Dhow starts counting `timestamp` and `snapshot` again. If the `snapshot` key changes, it starts counting `snapshot` and `targets` again. This way Dhow recovers when an attacker who holds a leaked key planted a file with a very large number, once the key is changed in `root`.
 
@@ -56,7 +56,7 @@ It happens once, on the maintainer machine, before the first public release.
 
 1. Boot the machine from a USB stick with Debian Live, and disconnect the network completely.
 2. Run the `dhow-feed` tool from a build you built and reviewed on another machine.
-3. Prepare 4 different passphrases, each of 7 different random words (diceware) or more: one for each of the three `root` keys, and one for the `targets` key. The command refuses a passphrase whose words repeat, or one used for two keys. Memorize each passphrase, and keep a paper copy of it in a place other than the one that holds the USB stick of its key. Never write it on any disk.
+3. Prepare 4 different passphrases, each of 7 different words or more from the word list built into the tool (2048 words), which the `dhow-feed keys passphrase` command makes at random: one for each of the three `root` keys, and one for the `targets` key. The command refuses a passphrase with a word that is not in the list, a passphrase whose words repeat, or one used for two keys. It also refuses two folders that point to the same place, even if one of them is a symbolic link. Memorize each passphrase, and keep a paper copy of it in a place other than the one that holds the USB stick of its key. Never write it on any disk.
 4. Plug in 4 USB sticks: one for each `root` key, and one for the maintainer that holds the `targets` key and the other keys. Then create the keys, and the command asks for the passphrase of each key in order:
 
 ```bash
@@ -78,23 +78,23 @@ dhow-feed keys init \
 3. Boot from Debian Live without a network, and sign:
 
 ```bash
-dhow-feed sign-targets -in targets.unsigned.json -release dhow-release.json -previous tuf-metadata -key /media/usb/feed-keys/targets.key.age -root /media/usb/feed-keys/1.root.json -out /media/usb/signed
+dhow-feed sign-targets -in targets.unsigned.json -release dhow-release.json -previous tuf-metadata -expect-version 1 -key /media/usb/feed-keys/targets.key.age -root /media/usb/feed-keys/1.root.json -out /media/usb/signed
 ```
 
-4. The tool first checks that the earlier targets in `tuf-metadata` are signed by the `targets` key of the root, and that the new targets keep every earlier file as it was. Then it shows the version and the added files with their hashes, and the decoded content of `dhow-release.json`: the image repository and digest, every archive with its platform and hash, the kind of release, the version required before the upgrade, the schema floor, and the security information. It also checks that the hash of `dhow-release.json` is the one in the targets. Compare the list with the `release.yml` log from another device, such as a phone, then type `yes` and the passphrase.
+4. On another device, read the targets version published now at `https://khaymah.github.io/dhow/updates/`, and pass it in `-expect-version` (0 for the first release). The tool refuses to work if the targets in `tuf-metadata` have a different version, so no one can sign on a stale, truncated or empty base. The tool checks that the earlier targets in `tuf-metadata` are signed by the `targets` key of the root, and that the new targets keep every earlier file as it was. Then it shows the version and the added files with their hashes, and the decoded content of `dhow-release.json`: the image repository and digest, every archive with its platform and hash, the kind of release, the version required before the upgrade, the schema floor, and the security information. It also checks that the hash of `dhow-release.json` is the one in the targets. Compare the list with the `release.yml` log from another device, such as a phone, then type `yes` and the passphrase.
 5. Upload the signed `N.targets.json` file to the `tuf-metadata` branch, then run the workflow named Update feed. The workflow signs the snapshot and the timestamp and publishes the site.
 
 `targets` must be renewed at least every 180 days, even when no new release is made. Renew it 30 days before the end of the period. The command adds and changes no file, and it refuses to work if the tool cannot verify the earlier targets:
 
 ```bash
-dhow-feed sign-targets -renew-from tuf-metadata -key /media/usb/feed-keys/targets.key.age -root /media/usb/feed-keys/1.root.json -out tuf-metadata
+dhow-feed sign-targets -renew-from tuf-metadata -expect-version 1 -key /media/usb/feed-keys/targets.key.age -root /media/usb/feed-keys/1.root.json -out tuf-metadata
 ```
 
 ## Renewal and monitoring
 
-- Every week the workflow named Update feed signs `snapshot` and `timestamp` again, adds their files to the `tuf-metadata` branch, and publishes the site. If it fails, it opens an issue with the label `feed-expiry`.
+- Every 3 days the workflow named Update feed signs `snapshot` and `timestamp` again, adds their files to the `tuf-metadata` branch, and publishes the site. If it fails, it opens an issue with the label `feed-expiry`.
 - Every day the workflow named Feed watch checks how much lifetime each role has left. If less than 48 hours are left for `timestamp` or `snapshot`, it signs again at once and opens an issue. If less than 30 days are left for `targets` or `root`, it opens an issue, because their keys are not online.
-- Every day the workflow compares the hash of every archive in `targets` with the `SHA256SUMS` file signed by cosign in the same release. If a hash differs, it opens an issue with the label `feed-mismatch`, which means the signing machine may have been compromised.
+- Every day the workflow compares the hash of every archive in `targets` with the `SHA256SUMS` file signed by cosign in the same release, and any name in `SHA256SUMS` that is not in `targets`. If a hash differs, it opens an issue with the label `feed-mismatch`, which means the signing machine may have been compromised.
 - The workflow named Update feed builds the signing tool in a job that holds no secret, and verifies the modules. Then the job that holds the `snapshot` and `timestamp` keys runs the resulting file after checking its hash, and runs no code from the repository checkout. It writes the two keys to files with 0600 permissions and deletes them after signing. The job refuses to work on any branch other than `main`.
 - Every day the workflow named Feed watch fetches the feed from the published site `https://khaymah.github.io/dhow/updates/` and compares it with the `tuf-metadata` branch. If they differ, or the live copy does not verify, it opens an issue with the label `feed-live`. It opens an issue with the label `feed-watch` if any step of the daily check fails.
 - Every day the workflow checks the cosign signature of every image in the signed release files, using the image repository and digest as `targets` signed them, and compares the archives of `dhow-release.json` with the signed `SHA256SUMS` in both directions.
@@ -106,9 +106,9 @@ dhow-feed sign-targets -renew-from tuf-metadata -key /media/usb/feed-keys/target
 | What happened | What to do |
 |---|---|
 | a USB stick was lost or broke and nobody took it | copy a new USB stick from the other one, and no key change is needed |
-| a USB stick of the three was stolen or may have been copied | one key is not enough to change `root`, but replace the three keys as a precaution with the `keys rotate-root` command, signed by two of the old ones, replace the `targets` key if it was with it, and make a normal patch release in the same week |
+| a USB stick of the three was stolen or may have been copied | one key is not enough to change `root`, but replace the three keys as a precaution with the `keys rotate-root` command, signed by two of the old ones, replace the `targets` key with the `-new-targets-key` option if it was with it, and make a normal patch release in the same week |
 | the signing machine may have been compromised at signing time | the same replacement, review every `targets.json` since the time of the doubt against the signed `SHA256SUMS`, and announce it if there is a difference |
-| the `snapshot` or `timestamp` key leaked | a new `root` that names a new key is needed, signed by two `root` keys, with new secrets in the environment. Dhow recovers by itself from any file with a large number planted by the owner of the leaked key. The `keys rotate-root` command changes the `root` keys only for now, and changing the key of another role is added when needed |
+| the `snapshot` or `timestamp` key leaked | a new `root` that names a new key is needed, signed by two `root` keys, with new secrets in the environment. Dhow recovers by itself from any file with a large number planted by the owner of the leaked key. The `keys rotate-root` command replaces the key with the `-new-timestamp-key` or `-new-snapshot-key` option, and then you upload `N+1.root.json` as in the next section |
 | the passphrases of two keys were forgotten, or two `root` keys were lost | a new root cannot be signed. A release is made with a new embedded root, and the manual upgrade with `get.sh` is announced |
 
 ## Changing the root keys
@@ -122,6 +122,18 @@ dhow-feed keys rotate-root \
   -new-root-dirs /media/new-a/root,/media/new-b/root,/media/new-c/root \
   -out /media/usb-main/signed
 ```
+
+To replace one of the online keys, keep the root keys and name the new key file:
+
+```bash
+dhow-feed keys rotate-root \
+  -root /media/usb-a/root/1.root.json \
+  -key-files /media/usb-a/root/root-1.key.age,/media/usb-c/root/root-3.key.age \
+  -new-timestamp-key /media/usb-main/signed/online/timestamp.key \
+  -out /media/usb-main/signed
+```
+
+The available options are `-new-timestamp-key` and `-new-snapshot-key` (the key is written to the file you name, to be put in the environment secret and then deleted), and `-new-targets-key` (written encrypted with a new passphrase). After you replace the `targets` key, renew the targets with the new key before you sign the `snapshot`.
 
 Upload `N+1.root.json` to the `tuf-metadata` branch and run Update feed, then add it to `internal/updatefeed/root/` in a later release so it becomes the embedded root.
 
