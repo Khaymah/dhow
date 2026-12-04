@@ -249,7 +249,7 @@ The review of 2026-11-03 covers what M3 and M4 added. Each row is one STRIDE thr
 - **The update targets key alone can ship an update (ADR-0077).** Sabry accepted it: one key that never leaves two encrypted USB drives and is unlocked only on an offline system. The updater is not built yet, so nothing tests it.
 - **The dev stack runner (ADR-0079)** runs in a `privileged` container without the unit's hardening. One local privilege escalation separates a job that escapes to `dhow-runner` from root on the Docker machine. It is for development only.
 - **The secret store arrived in M5.** Before that, a spec that referenced secrets failed with `SECRETS_UNAVAILABLE`. The review of the store and the environments is in section 13.
-- **GitHub and GitLab (M4.5, M4.6) are not built.** The `providers` CI job is a skeleton, skipped until its environment is set up.
+- **GitHub and GitLab (M4.5, M4.6) are built, and neither has run against the real GitHub or GitLab yet.** Each had an independent internal review (16.5). The `providers` CI job is the first real run, and it is skipped until its environment is set up.
 - **The sandbox:** no I/O limit, 32-bit `socketcall` still allowed, cgroup v1 and SELinux enforcing not supported (ADR-0067).
 - **Masking:** a secret shorter than 4 characters cannot be masked, and the job log says so.
 - **Read access of a runner:** a runner that runs a checkout job gets the repository's read-only deploy key for that job. A compromised runner host can keep it until the key is rotated.
@@ -551,7 +551,7 @@ This table gathers the accepted risks of 12.2, 13.2, 14.2 and 15.2, and four ite
 |---|---|---|---|---|
 | R12-1 | The targets key alone is enough to publish an update (12.2, ADR-0077) | Accept | The key is on two encrypted drives and opens only on a machine with no network. The updater is not built, so it is reviewed in M10 and M11 before any PR in it merges | Decided (ADR-0077) |
 | R12-2 | The `privileged` runner in the development stack (12.2, ADR-0079) | Accept | For development only, and the docs say production never runs this way | Decided (ADR-0079) |
-| R12-3 | GitHub and GitLab (M4.5 and M4.6) are not built (12.2) | Defer | Outside the review for now, and each feature is reviewed when it is built | Decided (the M9 plan) |
+| R12-3 | GitHub and GitLab (M4.5 and M4.6) are built and each had an independent internal review, and neither has run against the real GitHub or GitLab yet (12.2) | Defer | The findings of the two reviews are in 16.5. What remains is the first run against the real providers with the `providers` job, and its result is reviewed when it happens | Decided (the M9 plan) |
 | R12-4 | The sandbox has no I/O limit, `socketcall` on 32-bit is allowed, and cgroup v1 and SELinux in enforcing mode are not supported (12.2) | Defer | SELinux is deferred by decision (ADR-0067, ADR-0068). The I/O limit and `socketcall` are an open item in `Plan/Status.md` with no written decision yet | Waits for Sabry (SELinux decided) |
 | R12-5 | A secret shorter than 4 characters cannot be masked (12.2) | Accept | The run log says so | Waits for Sabry |
 | R12-6 | A compromised runner keeps the repository read key (12.2) | Accept | The key is read-only, and the remedy is to change the key | Waits for Sabry |
@@ -618,23 +618,23 @@ What this review did not cover is reviewed in M9.7: a run on a real PostgreSQL, 
 
 Instead of the external penetration test and the external review of the authentication flows, M9 ran independent internal reviews ([ADR-0120](../../Plan/ADR/0120-internal-security-review-only.md)). Every review was done by a reviewer with a clean context who did not write the code. The full list of findings, with their severity, status, PR and test, is in `Plan/M9-Findings.md`.
 
-**How they were run.** 17 reviews on 2026-12-03, some with more than one round: M7 (a read without running), the runner protocol window (M11.2), the backup in M9.1 (three rounds), six reviews of the M9.7 areas (sign-in and permissions, isolation between organizations, the sandbox and the runner channel, SSRF, webhooks and pipelines, secrets and keys, and the SSH and Compose deploy), the backup operations in M9.2, and seven reviews of the M9.8 fixes (the throttle in two rounds, the image store, the step-up in two rounds, secret masking in three adversarial rounds, the small server fixes, and Compose in two reviews). Eight of them ran code: PostgreSQL 18 with timing, Podman 4.9.3, Docker 29.9.3 with Compose 5.7.1, and the masking on a side copy. The other nine recorded no run. There are three more sources of findings that are not reviews: the load tests (M9.4), the fuzz inventory (M9.5), and the first run of the chaos and drill workflows in CI (M9.3).
+**How they were run.** 19 reviews on 2026-12-03, some with more than one round: M7 (a read without running), the runner protocol window (M11.2), the backup in M9.1 (three rounds), six reviews of the M9.7 areas (sign-in and permissions, isolation between organizations, the sandbox and the runner channel, SSRF, webhooks and pipelines, secrets and keys, and the SSH and Compose deploy), the backup operations in M9.2, and seven reviews of the M9.8 fixes (the throttle in two rounds, the image store, the step-up in two rounds, secret masking in three adversarial rounds, the small server fixes, and Compose in two reviews), and two reviews of the GitHub App and GitLab integrations (M4.5 and M4.6, a read without running). Eight of them ran code: PostgreSQL 18 with timing, Podman 4.9.3, Docker 29.9.3 with Compose 5.7.1, and the masking on a side copy. The other eleven recorded no run. There are four more sources of findings that are not reviews: the load tests (M9.4), the fuzz inventory (M9.5), the 60-minute fuzz campaign (2026-12-03 to 2026-12-04), and the first run of the chaos and drill workflows in CI (M9.3).
 
 **No Critical or High finding was found.**
 
-**Findings by severity and status (115 findings).** The counts are computed from the table in `Plan/M9-Findings.md`. Two findings whose severity is written as "Low, and Medium in another case" (M112-1 and M91-7) are counted as Low.
+**Findings by severity and status (137 findings).** The counts are computed from the table in `Plan/M9-Findings.md`. Two findings whose severity is written as "Low, and Medium in another case" (M112-1 and M91-7) are counted as Low.
 
 | Status | Critical | High | Medium | Low | Info | Total |
 |---|---|---|---|---|---|---|
-| Closed | 0 | 0 | 21 | 44 | 11 | 76 |
-| Closed in part (the rest is recorded in the findings) | 0 | 0 | 0 | 2 | 0 | 2 |
-| Accepted with an ADR | 0 | 0 | 0 | 4 | 1 | 5 |
+| Closed | 0 | 0 | 26 | 53 | 14 | 93 |
+| Closed in part (the rest is recorded in the findings) | 0 | 0 | 0 | 3 | 0 | 3 |
+| Accepted with an ADR | 0 | 0 | 0 | 5 | 1 | 6 |
 | Accepted, with the reason written in the findings or in this model, with no ADR | 0 | 0 | 0 | 3 | 1 | 4 |
-| A note or a documented behavior, no action | 0 | 0 | 0 | 2 | 12 | 14 |
-| In the backlog or open | 0 | 0 | 0 | 7 | 7 | 14 |
-| Total | 0 | 0 | 21 | 62 | 32 | 115 |
+| A note or a documented behavior, no action | 0 | 0 | 0 | 2 | 14 | 16 |
+| In the backlog or open | 0 | 0 | 0 | 6 | 9 | 15 |
+| Total | 0 | 0 | 26 | 72 | 39 | 137 |
 
-All 21 Medium findings are closed, and none is accepted. Here they are, each with what closed it and the test that proves it:
+All 26 Medium findings are closed, and none is accepted. Here they are, each with what closed it and the test that proves it:
 
 | ID | What was found | What closed it | Test |
 |---|---|---|---|
@@ -644,6 +644,7 @@ All 21 Medium findings are closed, and none is accepted. Here they are, each wit
 | M92-1 | `migrate dry-run --against-backup` runs the SQL of the backup with the rights of the admin role | The admin role only creates and drops the temporary database | `TestDryRunRestoresAndMigratesAsTheLiveRoleAndNeverAsTheAdmin` in `apps/server/cmd/dhow-server/backup_dryrun_role_test.go` |
 | M93-1 | Killing the server in the middle of a migration leaves an orphan process, and the next start runs the same migration over it ([ADR-0134](../../Plan/ADR/0134-migration-run-lock.md)) | A run lock on the same connection as the migration, and the next start waits for the orphan | `TestUpWaitsWhileAnotherSessionStillRunsAMigration` in `apps/server/internal/Database/Migrations/Migrator_test.go` |
 | M95-1 | The Compose check after resolution is shorter than the source policy, so it misses dangerous keys | It runs the same rules as the source on every service | `TestWhateverTheParserMissedFailsClosedAfterInterpolation` in `apps/plugins/deploy-compose/internal/resolved/resolved_test.go` |
+| M95-6 | The proxy email in the server installer accepts `"`, `{`, `;` and `$`, and the value is written into the Caddy file, the nginx file and the argv of certbot (only from the operator answers file or the install question, and both are root anyway) | The email is strict ASCII: letters, digits and `. _ % + -` before the `@`, and domain labels after it. The same rule applies in the interactive question | The seed `930e6c1c0d5faa33` in `apps/server/internal/Core/Installer/testdata/fuzz/FuzzParseAnswers/` |
 | M97A-1 | A runner registration token is created without the current second factor, and a PAT is allowed ([ADR-0129](../../Plan/ADR/0129-step-up-for-registration-tokens-and-admin-grants.md)) | Only a browser session with the current second factor, and a PAT is refused with `SESSION_REQUIRED` | `TestAnAPITokenCannotCreateARegistrationToken` in `apps/server/internal/Modules/Runners/Test/E2E/TokenFactor_test.go` |
 | M97A-2 | The admin role is granted without the current second factor, and a PAT is allowed (ADR-0129) | The same rule for any grant of admin or higher | `TestAnAPITokenCannotGrantAdmin` in `apps/server/internal/Modules/Identity/Test/E2E/AdminGrant_test.go` |
 | M98A-1 | Resending an admin invitation gives a new link to a PAT without the second factor (a path M97A-2 missed) | The same rule | `TestResendingAnAdminInvitationNeedsTheFactorAndASession` in `apps/server/internal/Modules/Identity/Test/E2E/AdminGrantFollowUp_test.go` |
@@ -659,13 +660,19 @@ All 21 Medium findings are closed, and none is accepted. Here they are, each wit
 | M98E-1 | The first fix of M97E-1 holds a run of line breaks without a limit and in quadratic time | The held part has a fixed limit and the time is linear | `TestRunsOfLineBreaksCostLinearTime` in the same file |
 | M98E-2 | For a secret larger than 4 KiB, the raw form covers only its pieces, so part of it passes | Coverage of the prefix and the suffix, and folding at 64, 76 and 80 | `TestALongSecretPrintedInPartIsMaskedExceptItsEdges` in `apps/runner/internal/Masking/Long_test.go` |
 | M98E-7 | The 16-byte limit for separators counts the leading spaces, so base64 split with an indent of 16 or more leaks | 16 bytes for line ends and 256 spaces or tabs, and a ceiling of 256 KiB for the held part | `TestAMatchEndsAfterSeventeenLineBreakBytesOrTooManyBlanks` in the same file |
+| M45-1 | In the GitHub App, proof of ownership of an installation was only "visible in `/user/installations`", so a collaborator on a repository could link an installation that is not theirs | A personal account must have an `account.id` equal to the user id from `GET /user`, and an organization needs an `active` membership with the `admin` role. The manifest now asks for `members: read`, and the error is `GITHUB_INSTALLATION_NOT_YOURS` | `GitHubAdmin_test.go` in `apps/server/internal/Modules/Sources/Test/E2E/` (a collaborator only, a member who is not admin, a suspended admin, and a personal account of someone else: all refused) |
+| M45-2 | Linking a public repository outside the installation (the check was only `GET /repositories/{id}`) | The repository must be in `GET /installation/repositories` (the first 500 repositories), and the minted token must carry exactly the same id | `GitHubHardening_test.go` in `apps/server/internal/Modules/Sources/Test/E2E/` |
+| M46-1 | Renewing the GitLab project token from two instances at the same time revokes the whole token family, because GitLab revokes the old one at once | Every row is reserved with `"ApiTokenRenewingUntil"` (10 minutes) under `FOR UPDATE SKIP LOCKED`, the renewal runs only under the advisory lock, and the new token is stored as soon as the reply arrives. If the token is lost: the state `gitlab_token_lost` and the audit event `project.repository_token_lost` | `GitLabHardening_test.go` in `apps/server/internal/Modules/Sources/Test/E2E/` |
+| M46-2 | Any error in the GitLab head check (401, 403, 5xx or a timeout) returns 503 for every webhook, and GitLab disables the hook after repeated failures | 401 and 403 mark the token as lost and accept the delivery with the note `head_check_skipped` in `"WebhookDeliveries"."Note"`, while 5xx, 429 and a dropped connection stay 503. The check now runs after the dedupe | `GitLabHardening_test.go` and `GitLabHook_test.go` |
 
 **Accepted risks.** All are Low or Info, and none is Medium:
 
-- **With an ADR:** M112-4 (the accepted protocol numbers are visible before sign-in, ADR-0126), M98C-2 and M98C-4 (the cost of a wrong proof for a known runner, and the address ceiling that broken requests fill, both measured in ADR-0132 where no valid proof failed), M98A-3 (admin invitations made before the upgrade stay valid for up to 7 days, ADR-0129), and M98F-3 (a rolling upgrade in Compose can give a 409 with no explanation until the target is edited, ADR-0131 decision 14).
+- **With an ADR:** M112-4 (the accepted protocol numbers are visible before sign-in, ADR-0126), M98C-2 and M98C-4 (the cost of a wrong proof for a known runner, and the address ceiling that broken requests fill, both measured in ADR-0132 where no valid proof failed), M98A-3 (admin invitations made before the upgrade stay valid for up to 7 days, ADR-0129), M98F-3 (a rolling upgrade in Compose can give a 409 with no explanation until the target is edited, ADR-0131 decision 14), and M45-4 (whoever linked the installation approved its repositories for the organization, so `project.manage` is enough to list and link them, [ADR-0135](../../Plan/ADR/0135-github-app-integration.md)).
 - **Without a separate ADR:** M7R-3 (a running log download continues for up to 30 minutes after the member is removed, 15.2 and R15-13), M97A-4 and M98B-6 (the time of a sign-in shows that the account is in many organizations; it was measured at 6.3 ms for one organization and 60.8 ms for thirty, and the email limit keeps an attacker to about 5 samples an hour), and M97D-3 (image pinning contacts any public registry at the request of the pipeline, at a limited rate).
 
-**What stays in the backlog.** 14 findings, 7 Low and 7 Info, together with what remains of two findings that were closed in part: M94-2, M97B-2, M97D-1, M97D-2, M97E-3, M97E-5, M97E-6, M98A-9, M98E-13, M98F-8, M98F-9, M98F-10, M92-13 and M98B-8. The two findings closed in part are M91-7 and M91-9. The details of each are in `Plan/M9-Findings.md`.
+**What stays in the backlog.** 15 findings, 6 Low and 9 Info, together with what remains of three findings that were closed in part: M94-2, M97B-2, M97E-3, M97E-5, M97E-6, M98A-9, M98E-13, M98F-8, M98F-9, M98F-10, M92-13, M98B-8, M46-6, M46-7 and M46-9. The findings closed in part are M91-7, M91-9 and M45-3. M97D-1 and M97D-2 were on this list and are now closed. The details of each are in `Plan/M9-Findings.md`.
+
+**The GitHub App and GitLab reviews (M4.5 and M4.6).** A reviewer with a clean context made one round on each integration, a read without running. No Critical or High finding was found. The GitHub App review found two Medium findings (M45-1 and M45-2), 3 Low and 4 Info, and the GitLab review found two Medium findings (M46-1 and M46-2), 4 Low and 3 Info. All four Medium findings are closed. Neither integration has run against the real GitHub or GitLab yet.
 
 **The fuzz inventory (M9.5).** The inventory counted 106 inputs that accept outside data: the server, the runner, the command line, the plugins and the shared packages. It compared them with the `Fuzz*` targets that cover them (the decision is in [ADR-0123](../../Plan/ADR/0123-fuzz-inventory-and-campaign.md)).
 
@@ -690,6 +697,8 @@ After that, the M9.7 review examined the four inputs. A target was added for thr
 | `internal/backup` files | They have `FuzzBackupReader` |
 
 The fuzzing found six problems. Four were fixed with tests (M95-1 to M95-4), and two were accepted for a written reason: an extra blank line in a mail body at `\r\n` (all the content arrives), and an out-of-range port in the ingest address, which fails at connect time.
+
+**The 60-minute fuzz campaign.** After the inventory, a manual campaign ran 101 targets for 60 minutes each, on 2026-12-03 and 2026-12-04. It found 4 crashers: one Medium (M95-6) and three Low (M95-5, M95-7 and M95-8). All were closed with a seed in `testdata/fuzz/`, and 120 seconds of fuzzing after the fix found no new crasher.
 
 ### 16.6 What waits before this section closes
 
