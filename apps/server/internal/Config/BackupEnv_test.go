@@ -62,3 +62,34 @@ func TestOnlyAContainerToolGetsItsContainerVariables(t *testing.T) {
 		assert.NotContains(t, got, "HTTPS_PROXY")
 	}
 }
+
+func TestAContainerToolKeepsTheOperatorEnvironmentButNoSecretDatabaseOrProxyVariable(t *testing.T) {
+	t.Setenv("COMPOSE_PROJECT_NAME", "dhow-m9")
+	t.Setenv("DHOW_DEMO_PORT", "8790")
+	t.Setenv("DOCKER_HOST", "unix:///run/docker.sock")
+	withheld := map[string]string{
+		"DHOW_SECRET_KEY":       "canary-secret-key-canary-secret-key",
+		"DHOW_DATABASE_URL":     "postgres://db/x?marker=canary",
+		"DHOW_BACKUP_KEY_FILE":  "/canary",
+		"DHOW_SMTP_PASSWORD":    "canary",
+		"GITHUB_TOKEN":          "canary",
+		"AWS_SECRET_ACCESS_KEY": "canary",
+		"PGHOST":                "canary",
+		"https_proxy":           "https://canary.example:3128",
+		"NO_PROXY":              "canary.example",
+	}
+	for name, value := range withheld {
+		t.Setenv(name, value)
+	}
+	env := config.BackupChildEnv("pw", "/usr/bin/docker")
+	got := names(env)
+	for _, name := range []string{"COMPOSE_PROJECT_NAME", "DHOW_DEMO_PORT", "DOCKER_HOST", "PGPASSWORD", "PGCONNECT_TIMEOUT"} {
+		assert.Contains(t, got, name)
+	}
+	for name := range withheld {
+		assert.NotContains(t, got, name)
+	}
+	for _, kv := range env {
+		assert.NotContains(t, kv, "canary")
+	}
+}

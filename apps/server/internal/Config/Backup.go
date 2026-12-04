@@ -30,21 +30,21 @@ func BackupKeyCredential(getenv func(string) string) string {
 
 var backupChildVariables = []string{"PATH", "HOME", "TMPDIR", "TZ", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES"}
 
-var backupContainerVariables = []string{
-	"DOCKER_HOST", "DOCKER_CONFIG", "DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH", "XDG_RUNTIME_DIR", "CONTAINER_HOST",
-}
-
 var containerTools = []string{"docker", "podman"}
 
+var proxyVariables = []string{"HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"}
+
+var secretWords = []string{"SECRET", "PASSWORD", "TOKEN", "PASSPHRASE", "CREDENTIAL"}
+
 func BackupChildEnv(password, tool string) []string {
-	allowed := backupChildVariables
-	if slices.Contains(containerTools, filepath.Base(tool)) {
-		allowed = append(slices.Clone(allowed), backupContainerVariables...)
-	}
 	var env []string
-	for _, name := range allowed {
-		if v, ok := os.LookupEnv(name); ok {
-			env = append(env, name+"="+v)
+	if slices.Contains(containerTools, filepath.Base(tool)) {
+		env = containerToolEnv()
+	} else {
+		for _, name := range backupChildVariables {
+			if v, ok := os.LookupEnv(name); ok {
+				env = append(env, name+"="+v)
+			}
 		}
 	}
 	env = append(env, backupPgConnectTimeout)
@@ -52,6 +52,27 @@ func BackupChildEnv(password, tool string) []string {
 		env = append(env, pgPasswordVariable+password)
 	}
 	return env
+}
+
+func containerToolEnv() []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if !withheldFromContainerTool(strings.ToUpper(name)) {
+			env = append(env, kv)
+		}
+	}
+	return env
+}
+
+func withheldFromContainerTool(name string) bool {
+	if strings.HasPrefix(name, "PG") || slices.Contains(proxyVariables, name) {
+		return true
+	}
+	if name == EnvSecretKey || name == EnvDatabaseURL || (strings.HasPrefix(name, "DHOW_") && strings.Contains(name, "KEY")) {
+		return true
+	}
+	return slices.ContainsFunc(secretWords, func(w string) bool { return strings.Contains(name, w) })
 }
 
 type BackupLimits struct {
