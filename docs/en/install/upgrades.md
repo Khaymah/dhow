@@ -116,6 +116,12 @@ What happens when you press the button:
 
 The page shows progress and the result and refreshes itself. It reads them from `status.json` in the request folder. The server reads this file read-only, with a size cap and a strict schema, so it does not trust a file that has an unknown field. The server mails the owners when an update fails or rolls back, and records the event once per request.
 
+What the helper enforces on the request: the request carries `NotAfter` one hour after it was written, so an old request does not run. The helper leaves at least 30 seconds between two requests, so the `dhow` account cannot run root in a loop. The helper writes the file `helper-ready` on every run, and the server shows the button only when this file is owned by root and fresh (within 3 hours). The server accepts `status.json` only when root owns it. The commands the page shows at `NEEDS_ATTENTION` are fixed in the server and are not read from this file.
+
+If the rollback itself fails, the service stops and the state stays `NEEDS_ATTENTION`. In this state `dhow.service` does not start, even after the machine reboots: before every start systemd runs `dhow-server update gate` as root, which exits with code 78 and blocks the start. Fix the state with `sudo dhow-server update recover --manual`, then start the service.
+
+The backup key and the database credentials are not copied to a folder that `dhow` can read. The helper passes them to the migration try as descriptors of unlinked files. The helper connects as the role `dhow_updater` to `127.0.0.1` with `sslmode=require`, so `ssl` must be on in PostgreSQL and `pg_hba.conf` must allow a `hostssl` line for this role. The installer tries this connection and stops with a clear message if it is refused, and `dhow-server doctor` repeats the same check.
+
 On a Compose install there is no button. The page shows the upgrade commands pinned by digest for you to copy and run yourself, as in [Install with Compose](compose.md).
 
 To follow an update from the terminal:
