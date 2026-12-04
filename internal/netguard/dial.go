@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strings"
 	"syscall"
 	"time"
@@ -117,8 +118,10 @@ func (d Dialer) DialContext(ctx context.Context, network, address string) (net.C
 }
 
 type ClientOptions struct {
-	AllowHTTP bool
-	TLS       *tls.Config
+	AllowHTTP          bool
+	TLS                *tls.Config
+	Proxy              *url.URL
+	DisableCompression bool
 }
 
 type schemeGuard struct {
@@ -138,8 +141,13 @@ func (d Dialer) HTTPClient(o ClientOptions) *http.Client {
 	if o.TLS != nil {
 		tlsConfig = o.TLS.Clone()
 	}
+	var proxy func(*http.Request) (*url.URL, error)
+	if o.Proxy != nil {
+		proxy = http.ProxyURL(o.Proxy)
+	}
 	transport := &http.Transport{
-		Proxy:                 nil,
+		Proxy:                 proxy,
+		DisableCompression:    o.DisableCompression,
 		DialContext:           d.DialContext,
 		TLSClientConfig:       tlsConfig,
 		TLSHandshakeTimeout:   d.timeout(),

@@ -315,12 +315,13 @@ func TestRequestsCarryNothingBeyondTheAllowedHeaders(t *testing.T) {
 	require.NoError(t, err)
 	headers, paths := r.feed.Requests()
 	require.NotEmpty(t, headers)
-	allowed := map[string]bool{"User-Agent": true, "Accept-Encoding": true, "If-None-Match": true}
+	allowed := map[string]bool{"User-Agent": true, "Accept": true, "If-None-Match": true}
 	for i, header := range headers {
 		for name := range header {
 			assert.True(t, allowed[name], "header %s was sent to %s", name, paths[i])
 		}
 		assert.Equal(t, "Dhow", header.Get("User-Agent"))
+		assert.Equal(t, "application/json", header.Get("Accept"))
 		assert.NotContains(t, paths[i], "?")
 	}
 }

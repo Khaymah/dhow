@@ -20,6 +20,7 @@ const (
 	DefaultMetadataURL = "https://khaymah.github.io/dhow/updates/"
 	DefaultTargetsURL  = "https://github.com/Khaymah/dhow/releases/download/"
 	UserAgent          = "Dhow"
+	AcceptType         = "application/json"
 	RequestTimeout     = 30 * time.Second
 	maxRedirects       = 3
 )
@@ -47,18 +48,22 @@ type NetworkOptions struct {
 	Allowed   []netip.Prefix
 	AllowHTTP bool
 	Lookup    netguard.Lookup
+	Dial      netguard.DialFunc
+	Proxy     *url.URL
 }
 
 func (n NetworkOptions) dialer() netguard.Dialer {
-	return netguard.Dialer{Policy: netguard.Policy{Allowed: n.Allowed}, Lookup: n.Lookup, Timeout: RequestTimeout}
+	return netguard.Dialer{Policy: netguard.Policy{Allowed: n.Allowed}, Lookup: n.Lookup, Dial: n.Dial, Timeout: RequestTimeout}
 }
 
-func MetadataClient(n NetworkOptions) *http.Client {
-	return n.dialer().HTTPClient(netguard.ClientOptions{AllowHTTP: n.AllowHTTP})
+func (n NetworkOptions) client() *http.Client {
+	return n.dialer().HTTPClient(netguard.ClientOptions{AllowHTTP: n.AllowHTTP, Proxy: n.Proxy, DisableCompression: true})
 }
+
+func MetadataClient(n NetworkOptions) *http.Client { return n.client() }
 
 func TargetsClient(n NetworkOptions) *http.Client {
-	client := n.dialer().HTTPClient(netguard.ClientOptions{AllowHTTP: n.AllowHTTP})
+	client := n.client()
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) > maxRedirects {
 			return netguard.ErrRedirect
@@ -110,6 +115,7 @@ func (s HTTPSource) Fetch(ctx context.Context, name string, limit int64, etag st
 		return Document{}, fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
 	req.Header.Set("User-Agent", UserAgent)
+	req.Header.Set("Accept", AcceptType)
 	if etag != "" {
 		req.Header.Set("If-None-Match", etag)
 	}
