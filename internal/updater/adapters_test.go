@@ -6,7 +6,9 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"io"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,13 +19,23 @@ import (
 )
 
 type recordedRunner struct {
-	commands []Command
-	output   string
-	err      error
+	commands  []Command
+	inherited [][]string
+	output    string
+	err       error
 }
 
 func (r *recordedRunner) Run(_ context.Context, c Command) ([]byte, error) {
 	r.commands = append(r.commands, c)
+	var seen []string
+	for _, f := range c.Inherit {
+		body, err := io.ReadAll(io.NewSectionReader(f, 0, 1<<16))
+		if err != nil {
+			return nil, err
+		}
+		seen = append(seen, string(body))
+	}
+	r.inherited = append(r.inherited, seen)
 	return []byte(r.output), r.err
 }
 
@@ -279,7 +291,7 @@ func TestFileLockerAllowsOneHolder(t *testing.T) {
 func TestCommandToolsBuildArgvAndCheckTheBackupPath(t *testing.T) {
 	dir := "/var/lib/dhow-update/backups/pre-update"
 	runner := &recordedRunner{output: "Backup written: " + dir + "/dhow-backup-1.0.0-20261103T030000Z.dhowbak\nSize: 1 bytes\n"}
-	tools := CommandTools{Runner: runner, KeyFile: "/etc/dhow/backup.key", DatabaseName: "dhow", BackupDir: dir, DumpCommand: "pg_dump", ServiceUser: "dhow", AdminURL: true}
+	tools := CommandTools{Runner: runner, KeyFile: "/etc/dhow/backup.key", DatabaseName: "dhow", BackupDir: dir, DumpCommand: "pg_dump", ServiceUser: "dhow"}
 	path, err := tools.BackupCreate(t.Context(), installedPath, 3)
 	if err != nil || !strings.HasPrefix(path, dir) {
 		t.Fatalf("got %q %v", path, err)
@@ -298,14 +310,6 @@ func TestCommandToolsBuildArgvAndCheckTheBackupPath(t *testing.T) {
 		if _, err := tools.BackupCreate(t.Context(), installedPath, 3); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
-	}
-	if err := tools.DryRun(t.Context(), stagePath, "/b/file.dhowbak", "/dryrun"); err != nil {
-		t.Fatal(err)
-	}
-	dry := runner.commands[len(runner.commands)-1]
-	if dry.User != "dhow" || dry.Name != stagePath || strings.Join(dry.Args, " ") != "migrate dry-run --against-backup /b/file.dhowbak --key-file /dryrun/backup-key --work-dir /dryrun --admin-url-file /dryrun/admin-url" ||
-		!slices.Equal(dry.Env, []string{"DHOW_DATABASE_URL_FILE=/dryrun/database-url", "CREDENTIALS_DIRECTORY="}) {
-		t.Fatalf("dry run %+v", dry)
 	}
 	if err := tools.BackupRestore(t.Context(), "/previous/dhow-server-1.0.0", "/b/file.dhowbak"); err != nil {
 		t.Fatal(err)
@@ -368,5 +372,42 @@ func TestExecRunnerNeverInterpretsArguments(t *testing.T) {
 	env, err := ExecRunner{}.Run(t.Context(), Command{Name: "env", Env: []string{"DHOW_UPDATER_TEST=1"}})
 	if err != nil || !strings.Contains(string(env), "DHOW_UPDATER_TEST=1") {
 		t.Fatalf("env %v", err)
+	}
+}
+
+func TestDryRunHandsTheSecretsOverAsDescriptorsAndLeavesNothingOnDisk(t *testing.T) {
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	keyFile, adminFile := filepath.Join(dir, "key"), filepath.Join(dir, "admin")
+	if err := errors.Join(os.WriteFile(keyFile, []byte("key bytes\n"), 0o600), os.WriteFile(adminFile, []byte("postgres://admin\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	secrets := t.TempDir()
+	runner := &recordedRunner{}
+	tools := CommandTools{
+		Runner: runner, KeyFile: keyFile, AdminURLFile: adminFile, DatabaseURL: "postgres://dhow@db/dhow", ServiceUser: me.Username, SecretDir: secrets,
+	}
+	if err := tools.DryRun(t.Context(), stagePath, "/b/file.dhowbak", "/dryrun"); err != nil {
+		t.Fatal(err)
+	}
+	dry := runner.commands[0]
+	if dry.User != me.Username || dry.Name != stagePath ||
+		strings.Join(dry.Args, " ") != "migrate dry-run --against-backup /b/file.dhowbak --key-file /dev/fd/3 --work-dir /dryrun --admin-url-file /dev/fd/5" ||
+		!slices.Equal(dry.Env, []string{"DHOW_DATABASE_URL_FILE=/dev/fd/4", "CREDENTIALS_DIRECTORY="}) {
+		t.Fatalf("dry run %+v", dry)
+	}
+	if !slices.Equal(runner.inherited[0], []string{"key bytes\n", "postgres://dhow@db/dhow\n", "postgres://admin\n"}) {
+		t.Fatalf("descriptors %q", runner.inherited[0])
+	}
+	if entries, err := os.ReadDir(secrets); err != nil || len(entries) != 0 {
+		t.Fatalf("a secret stayed in the state folder: %d entries %v", len(entries), err)
+	}
+	for _, f := range dry.Inherit {
+		if _, err := f.Stat(); err == nil {
+			t.Fatal("a secret descriptor stayed open")
+		}
 	}
 }

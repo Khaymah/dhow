@@ -8,6 +8,7 @@ After=network-online.target postgresql.service postgresql-18.service
 Type=exec
 User=dhow
 Group=dhow
+ExecStartPre=+/usr/local/bin/dhow-server update gate
 ExecStart=/usr/local/bin/dhow-server
 EnvironmentFile=/etc/dhow/dhow.env
 LoadCredential=dhow-secret-key:/etc/dhow/credentials/dhow-secret-key

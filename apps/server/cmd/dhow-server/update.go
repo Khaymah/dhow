@@ -35,6 +35,9 @@ func runUpdate(ctx context.Context, args []string) error {
 	if opts.Command == app.UpdateStatus {
 		return printUpdateStatus(os.Stdout, newUpdateStore(0))
 	}
+	if opts.Command == app.UpdateGate {
+		return updater.Gate(newUpdateStore(0))
+	}
 	if os.Geteuid() != updater.RootUID {
 		return errUpdateNeedsRoot
 	}
@@ -137,11 +140,10 @@ func newUpdateEngine() (*updater.Engine, error) {
 		Files: updater.DiskFiles{
 			StateDir: updater.PathStateDir, StageDir: updater.PathStage, PreviousDir: updater.PathPrevious, DryRunDir: updater.PathDryRun,
 			BinaryPath: updater.PathInstalledBinary, OwnUID: updater.RootUID, DryRunUID: uint32(uid), DryRunGID: uint32(gid),
-			KeyFile: keyFile, AdminURLFile: adminFile, DatabaseURL: migrate.DatabaseURL,
 		},
 		Tools: updater.CommandTools{
 			Runner: runner, KeyFile: keyFile, DatabaseURL: migrate.DatabaseURL, DatabaseName: dbConfig.Database,
-			BackupDir: updater.PathBackups, DumpCommand: updatePgDump, ServiceUser: updater.ServiceUser, AdminURL: adminFile != "",
+			BackupDir: updater.PathBackups, DumpCommand: updatePgDump, ServiceUser: updater.ServiceUser, AdminURLFile: adminFile, SecretDir: updater.PathStateDir,
 		},
 		Service:  systemd,
 		Probe:    updater.SystemdProbe{Systemd: systemd, HTTPReady: updater.HTTPReady{URL: readyURL}},

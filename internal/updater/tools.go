@@ -6,13 +6,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Khaymah/dhow/internal/safefile"
 )
 
 const (
@@ -24,6 +29,7 @@ const (
 	databaseTimeout     = 15 * time.Second
 	databaseQuery       = "SELECT current_setting('server_version_num')::int, pg_database_size(current_database())"
 	versionNumberDivide = 10000
+	maxSecretBytes      = 64 << 10
 )
 
 var (
@@ -39,7 +45,8 @@ type CommandTools struct {
 	BackupDir    string
 	DumpCommand  string
 	ServiceUser  string
-	AdminURL     bool
+	AdminURLFile string
+	SecretDir    string
 }
 
 func (t CommandTools) Database(ctx context.Context) (DatabaseInfo, error) {
@@ -93,16 +100,78 @@ func (t CommandTools) BackupCreate(ctx context.Context, binary string, keep int)
 	return "", errors.New("the backup command did not say where it wrote the backup")
 }
 
-func (t CommandTools) DryRun(ctx context.Context, binary, backup, workDir string) error {
-	args := []string{"migrate", "dry-run", "--against-backup", backup, "--key-file", filepath.Join(workDir, DryRunKeyName), "--work-dir", workDir}
-	if t.AdminURL {
-		args = append(args, "--admin-url-file", filepath.Join(workDir, DryRunAdminName))
+const (
+	firstInheritedFD = 3
+	secretFileMode   = 0o400
+	inheritedPath    = "/dev/fd/"
+)
+
+func (t CommandTools) secretFD(data []byte, cred *syscall.Credential) (*os.File, error) {
+	f, err := os.CreateTemp(t.SecretDir, ".secret-*")
+	if err != nil {
+		return nil, fmt.Errorf("create a secret descriptor: %w", err)
 	}
-	_, err := t.Runner.Run(ctx, Command{
-		Name: binary,
-		Args: args,
-		Env:  []string{databaseURLFileEnv + filepath.Join(workDir, DryRunURLName), credentialsDirEnv},
-		User: t.ServiceUser,
+	if err := os.Remove(f.Name()); err != nil {
+		return nil, errors.Join(err, f.Close())
+	}
+	steps := []error{f.Chmod(secretFileMode)}
+	if cred != nil {
+		steps = append(steps, f.Chown(int(cred.Uid), int(cred.Gid)))
+	}
+	_, werr := f.Write(data)
+	_, serr := f.Seek(0, io.SeekStart)
+	if err := errors.Join(append(steps, werr, serr)...); err != nil {
+		return nil, errors.Join(err, f.Close())
+	}
+	return f, nil
+}
+
+func (t CommandTools) readSecret(path string) ([]byte, error) {
+	data, err := safefile.ReadRegular(path, maxSecretBytes)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	return data, nil
+}
+
+func (t CommandTools) DryRun(ctx context.Context, binary, backup, workDir string) (err error) {
+	cred, err := credentialFor(t.ServiceUser)
+	if err != nil {
+		return err
+	}
+	key, err := t.readSecret(t.KeyFile)
+	if err != nil {
+		return err
+	}
+	secrets := [][]byte{key, append([]byte(t.DatabaseURL), '\n')}
+	if t.AdminURLFile != "" {
+		admin, err := t.readSecret(t.AdminURLFile)
+		if err != nil {
+			return err
+		}
+		secrets = append(secrets, admin)
+	}
+	var inherit []*os.File
+	defer func() {
+		for _, f := range inherit {
+			err = errors.Join(err, f.Close())
+		}
+	}()
+	for _, data := range secrets {
+		f, err := t.secretFD(data, cred)
+		if err != nil {
+			return err
+		}
+		inherit = append(inherit, f)
+	}
+	path := func(i int) string { return inheritedPath + strconv.Itoa(firstInheritedFD+i) }
+	args := []string{"migrate", "dry-run", "--against-backup", backup, "--key-file", path(0), "--work-dir", workDir}
+	if t.AdminURLFile != "" {
+		args = append(args, "--admin-url-file", path(2))
+	}
+	_, err = t.Runner.Run(ctx, Command{
+		Name: binary, Args: args, Inherit: inherit, User: t.ServiceUser,
+		Env: []string{databaseURLFileEnv + path(1), credentialsDirEnv},
 	})
 	return err
 }

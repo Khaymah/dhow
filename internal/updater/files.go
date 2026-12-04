@@ -19,9 +19,6 @@ const (
 	PreviousPrefix   = "dhow-server-"
 	keptBackupPrefix = "dhow-backup-"
 	DryRunBinary     = "dhow-server"
-	DryRunKeyName    = "backup-key"
-	DryRunURLName    = "database-url"
-	DryRunAdminName  = "admin-url"
 	binaryMode       = 0o755
 	dryRunBinaryMode = 0o700
 	backupMode       = 0o600
@@ -37,10 +34,6 @@ type DiskFiles struct {
 	DryRunUID   uint32
 	DryRunGID   uint32
 	TrustFrom   string
-
-	KeyFile      string
-	AdminURLFile string
-	DatabaseURL  string
 }
 
 func (d DiskFiles) Verify() error {
@@ -99,18 +92,6 @@ func (d DiskFiles) PrepareDryRun(binary, backup string) (workDir, binaryOut, bac
 	backupOut = filepath.Join(d.DryRunDir, filepath.Base(backup))
 	copied := []string{binaryOut, backupOut}
 	jobs := []error{copyAtomic(binary, binaryOut, dryRunBinaryMode), copyAtomic(backup, backupOut, backupMode)}
-	if d.KeyFile != "" {
-		keyOut := filepath.Join(d.DryRunDir, DryRunKeyName)
-		copied, jobs = append(copied, keyOut), append(jobs, copyAtomic(d.KeyFile, keyOut, backupMode))
-	}
-	if d.AdminURLFile != "" {
-		adminOut := filepath.Join(d.DryRunDir, DryRunAdminName)
-		copied, jobs = append(copied, adminOut), append(jobs, copyAtomic(d.AdminURLFile, adminOut, backupMode))
-	}
-	if d.DatabaseURL != "" {
-		urlOut := filepath.Join(d.DryRunDir, DryRunURLName)
-		copied, jobs = append(copied, urlOut), append(jobs, writeFileAtomic(urlOut, []byte(d.DatabaseURL+"\n"), backupMode))
-	}
 	if err := errors.Join(jobs...); err != nil {
 		return "", "", "", err
 	}

@@ -12,7 +12,8 @@ const (
 	UpdateStatus   = "status"
 	UpdateRollback = "rollback"
 	UpdateRecover  = "recover"
-	updateUsage    = "usage: dhow-server update apply | status | rollback [--confirm VERSION] | recover [--no-start] [--manual]; " +
+	UpdateGate     = "gate"
+	updateUsage    = "usage: dhow-server update apply | status | gate | rollback [--confirm VERSION] | recover [--no-start] [--manual]; " +
 		"apply, rollback and recover run as root, and apply reads the request that the server wrote"
 )
 
@@ -33,7 +34,7 @@ func ParseUpdateArgs(args []string) (UpdateOptions, error) {
 	flags := flag.NewFlagSet(CommandUpdate+" "+opts.Command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	switch opts.Command {
-	case UpdateApply, UpdateStatus:
+	case UpdateApply, UpdateStatus, UpdateGate:
 	case UpdateRollback:
 		flags.StringVar(&opts.Confirm, "confirm", "", "")
 	case UpdateRecover:

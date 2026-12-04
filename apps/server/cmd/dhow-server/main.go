@@ -15,6 +15,7 @@ import (
 	keys "github.com/Khaymah/dhow/apps/server/internal/Core/Keys"
 	migrations "github.com/Khaymah/dhow/apps/server/internal/Database/Migrations"
 	"github.com/Khaymah/dhow/internal/buildinfo"
+	"github.com/Khaymah/dhow/internal/updater"
 )
 
 const (
@@ -42,6 +43,10 @@ func exitCode(err error) int {
 	var keyring *keys.Error
 	if errors.As(err, &keyring) {
 		return keyring.ExitCode()
+	}
+	var gate updater.GateError
+	if errors.As(err, &gate) {
+		return gate.ExitCode()
 	}
 	return 1
 }

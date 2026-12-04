@@ -51,6 +51,14 @@ func TestTheServerUnitCannotWriteTheBinaryOrTheUnitDirectory(t *testing.T) {
 	assert.NotContains(t, unit, "dhow-update", "the server unit knows nothing of the helper")
 }
 
+func TestTheServerUnitStaysStoppedWhileAnUpdateNeedsTheOperator(t *testing.T) {
+	unit := string(UnitFile)
+	assert.Equal(t, "+/usr/local/bin/dhow-server update gate", unitSection(unit, "ExecStartPre"), "the gate runs as root, outside the sandbox")
+	assert.Contains(t, strings.Fields(unitSection(unit, "RestartPreventExitStatus")), "78", "systemd must not restart the server after the gate refuses")
+	assert.NotContains(t, unitSection(unit, "ReadWritePaths"), "/usr/local/bin")
+	assert.NotContains(t, unitSection(unit, "ReadWritePaths"), "/etc/systemd")
+}
+
 func TestTheUpdateHelperUnitIsHardenedAndOpensOnlyWhatTheSwapNeeds(t *testing.T) {
 	for name, unit := range map[string]string{"dhow-update.service": string(UpdateServiceFile), "dhow-update-recover.service": string(UpdateRecoverFile)} {
 		t.Run(name, func(t *testing.T) {

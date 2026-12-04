@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"os/user"
 	"strconv"
@@ -15,10 +16,11 @@ import (
 const maxOutputBytes = 64 << 10
 
 type Command struct {
-	Name string
-	Args []string
-	Env  []string
-	User string
+	Name    string
+	Args    []string
+	Env     []string
+	User    string
+	Inherit []*os.File
 }
 
 type Runner interface {
@@ -45,6 +47,7 @@ func (r ExecRunner) Run(ctx context.Context, c Command) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, c.Name, c.Args...) //nolint:gosec // The name and arguments are built by the updater; no shell is involved.
 	cmd.Env = append(cmd.Environ(), c.Env...)
 	cmd.Stderr = r.Stderr
+	cmd.ExtraFiles = c.Inherit
 	out := &capWriter{limit: maxOutputBytes}
 	cmd.Stdout = out
 	if c.User != "" {
