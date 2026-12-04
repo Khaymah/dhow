@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	engine "github.com/Khaymah/dhow/internal/installer"
 )
 
 const (
@@ -29,14 +31,17 @@ const (
 	HostFactsSchema = 1
 	HostFactsFile   = "host.json"
 
-	BackupAgeWarn     = 48 * time.Hour
-	HostFactsMaxAge   = 3 * time.Hour
-	maxHostFactsBytes = 16 << 10
-	maxUnitsOff       = 8
-	backupStampLayout = "20060102T150405Z"
-	hoursPerDay       = 24
-	statusFileName    = "status.json"
-	resultAttention   = "NEEDS_ATTENTION"
+	BackupAgeWarn      = 48 * time.Hour
+	HostFactsMaxAge    = 3 * time.Hour
+	maxHostFactsBytes  = 16 << 10
+	maxUnitsOff        = 8
+	backupStampLayout  = "20060102T150405Z"
+	hoursPerDay        = 24
+	backupFutureSlack  = 5 * time.Minute
+	maxStatusFileBytes = 64 << 10
+	rootUID            = 0
+	statusFileName     = "status.json"
+	resultAttention    = "NEEDS_ATTENTION"
 )
 
 var (
@@ -87,7 +92,7 @@ type CodedFinding struct {
 
 func CollectHostFacts(ctx context.Context, sys System, now time.Time) HostFacts {
 	f := HostFacts{Schema: HostFactsSchema, CheckedAt: now.UTC().Truncate(time.Second), UnitsOff: []string{}}
-	f.BackupNewestAt = newestBackup(sys)
+	f.BackupNewestAt = newestBackup(sys, now)
 	for _, u := range hostUnits {
 		if u.Optional && !exists(sys, u.Path) {
 			continue
@@ -99,11 +104,11 @@ func CollectHostFacts(ctx context.Context, sys System, now time.Time) HostFacts 
 	current, err := sys.ReadFile(UnitPath)
 	f.UnitDrift = err != nil || !bytes.Equal(current, UnitFile)
 	f.WrongPermissions = len(wrongPermissions(sys, nativePermChecks))
-	f.UpdateAttention = updateNeedsAttention(sys)
+	f.UpdateAttention = updateNeedsAttention(sys, UpdateRequestDir+"/"+statusFileName, rootUID)
 	return f
 }
 
-func newestBackup(sys System) time.Time {
+func newestBackup(sys System, now time.Time) time.Time {
 	var newest time.Time
 	for _, dir := range []string{BackupDir, BackupDir + "/pre-update"} {
 		paths, err := sys.Glob(dir + "/dhow-backup-*.dhowbak")
@@ -115,7 +120,7 @@ func newestBackup(sys System) time.Time {
 			if m == nil {
 				continue
 			}
-			if at, err := time.Parse(backupStampLayout, m[1]); err == nil && at.After(newest) {
+			if at, err := time.Parse(backupStampLayout, m[1]); err == nil && at.After(newest) && !at.After(now.Add(backupFutureSlack)) {
 				newest = at
 			}
 		}
@@ -123,9 +128,13 @@ func newestBackup(sys System) time.Time {
 	return newest
 }
 
-func updateNeedsAttention(sys System) bool {
-	data, err := sys.ReadFile(UpdateRequestDir + "/" + statusFileName)
-	if err != nil {
+func updateNeedsAttention(sys System, path string, owner int) bool {
+	safe, ok := sys.(engine.LinkSafe)
+	if !ok {
+		return false
+	}
+	data, info, err := safe.ReadFileNoFollow(path, maxStatusFileBytes)
+	if err != nil || info.UID != owner {
 		return false
 	}
 	var st struct{ Result string }

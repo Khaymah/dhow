@@ -3,6 +3,9 @@ package installer
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -36,7 +39,7 @@ func TestBackupAgeFindingThresholds(t *testing.T) {
 		{"a missed run is not yet one whole day late", hostNow.Add(-47 * time.Hour), SeverityOK, "The last backup is 47 hours old"},
 		{"one daily run missed", hostNow.Add(-48 * time.Hour), SeverityWarn, "The last backup is 48 hours old"},
 		{"a week", hostNow.Add(-170 * time.Hour), SeverityWarn, "The last backup is 170 hours old"},
-		{"a stamp from the future counts as new", hostNow.Add(2 * time.Hour), SeverityOK, "The last backup is 0 hours old"},
+		{"a stamp within the slack counts as new", hostNow.Add(2 * time.Minute), SeverityOK, "The last backup is 0 hours old"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -67,6 +70,20 @@ func TestCollectHostFactsReadsTheNewestBackupOfBothFolders(t *testing.T) {
 	assert.False(t, facts.UpdateAttention)
 }
 
+func TestABackupNameFromTheFutureIsIgnored(t *testing.T) {
+	f := newFake()
+	healthyHost(f)
+	f.put(BackupDir+"/dhow-backup-1.4.0-20261203T101500Z.dhowbak", "x", 0o600)
+	f.put(BackupDir+"/dhow-backup-1.4.0-20261204T121000Z.dhowbak", "x", 0o600)
+	f.put(BackupDir+"/dhow-backup-1.4.0-20301231T030000Z.dhowbak", "x", 0o600)
+	facts := CollectHostFacts(context.Background(), f, hostNow)
+	assert.Equal(t, time.Date(2026, 12, 3, 10, 15, 0, 0, time.UTC), facts.BackupNewestAt)
+	only := newFake()
+	healthyHost(only)
+	only.put(BackupDir+"/dhow-backup-1.4.0-20301231T030000Z.dhowbak", "x", 0o600)
+	assert.True(t, CollectHostFacts(context.Background(), only, hostNow).BackupNewestAt.IsZero())
+}
+
 func TestCollectHostFactsFindsTheProblems(t *testing.T) {
 	f := newFake()
 	f.put(UnitPath, "changed", 0o644)
@@ -78,7 +95,7 @@ func TestCollectHostFactsFindsTheProblems(t *testing.T) {
 	assert.Equal(t, []string{"dhow-update.path", "dhow-update-recover.service", "dhow-backup.timer"}, facts.UnitsOff)
 	assert.True(t, facts.UnitDrift)
 	assert.Equal(t, 1, facts.WrongPermissions)
-	assert.True(t, facts.UpdateAttention)
+	assert.False(t, facts.UpdateAttention, "a system that cannot read without following links reads nothing from the helper folder")
 	assert.True(t, facts.BackupNewestAt.IsZero())
 }
 
@@ -202,4 +219,47 @@ func TestServerChecksListTheSourceOfEverySetting(t *testing.T) {
 	assert.Equal(t, "DHOW_SMTP_HOST comes from the environment (locked in the dashboard)", titles["setting.DHOW_SMTP_HOST"])
 	assert.Equal(t, "Sign-in providers: 2, from the database (set in the dashboard)", titles[CheckProviders])
 	assert.Contains(t, titles["setting.DHOW_SMTP_PORT"], "the database or the default (the database could not be read from here)")
+}
+
+func attention(t *testing.T, path string, owner int) bool {
+	t.Helper()
+	return updateNeedsAttention(NewHost(), path, owner)
+}
+
+func TestTheStatusFileIsReadOnlyWhenItIsAPlainSmallFileOfTheRightOwner(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "status.json")
+	me := os.Getuid()
+	require.NoError(t, os.WriteFile(path, []byte(`{"Result":"NEEDS_ATTENTION"}`), 0o644))
+	assert.True(t, attention(t, path, me))
+	assert.False(t, attention(t, path, me+1), "a file of another owner is ignored")
+	require.NoError(t, os.WriteFile(path, []byte(`{"Result":"ok"}`), 0o644))
+	assert.False(t, attention(t, path, me))
+	assert.False(t, attention(t, filepath.Join(dir, "missing.json"), me))
+
+	big := filepath.Join(dir, "big.json")
+	require.NoError(t, os.WriteFile(big, append([]byte(`{"Result":"NEEDS_ATTENTION","Pad":"`), make([]byte, maxStatusFileBytes)...), 0o644))
+	assert.False(t, attention(t, big, me), "an oversize file is refused")
+
+	target := filepath.Join(dir, "real.json")
+	require.NoError(t, os.WriteFile(target, []byte(`{"Result":"NEEDS_ATTENTION"}`), 0o644))
+	link := filepath.Join(dir, "link.json")
+	require.NoError(t, os.Symlink(target, link))
+	assert.False(t, attention(t, link, me), "a symlink is refused")
+	zero := filepath.Join(dir, "zero.json")
+	require.NoError(t, os.Symlink("/dev/zero", zero))
+	assert.False(t, attention(t, zero, me))
+}
+
+func TestAFifoInPlaceOfTheStatusFileDoesNotHangTheHelper(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "status.json")
+	require.NoError(t, syscall.Mkfifo(path, 0o644))
+	done := make(chan bool, 1)
+	go func() { done <- attention(t, path, os.Getuid()) }()
+	select {
+	case got := <-done:
+		assert.False(t, got)
+	case <-time.After(5 * time.Second):
+		t.Fatal("reading a FIFO blocked")
+	}
 }
