@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
+	"strings"
+	"unicode"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -29,11 +32,55 @@ func DecodeAnswers(r io.Reader, into any) error {
 		}
 		return fmt.Errorf("%w: %w", ErrInvalidAnswers, err)
 	}
+	if err := refuseControlCharacters(reflect.ValueOf(into)); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidAnswers, err)
+	}
 	var extra yaml.Node
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return fmt.Errorf("%w: only one YAML document is allowed", ErrInvalidAnswers)
 	}
 	return nil
+}
+
+var errControlCharacter = errors.New("a value holds a control character such as a tab or a line break")
+
+func refuseControlCharacters(v reflect.Value) error {
+	switch v.Kind() {
+	case reflect.String:
+		if strings.ContainsFunc(v.String(), isControl) {
+			return errControlCharacter
+		}
+	case reflect.Pointer, reflect.Interface:
+		if !v.IsNil() {
+			return refuseControlCharacters(v.Elem())
+		}
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if err := refuseControlCharacters(v.Field(i)); err != nil {
+				return err
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		for i := range v.Len() {
+			if err := refuseControlCharacters(v.Index(i)); err != nil {
+				return err
+			}
+		}
+	case reflect.Map:
+		for it := v.MapRange(); it.Next(); {
+			if err := refuseControlCharacters(it.Key()); err != nil {
+				return err
+			}
+			if err := refuseControlCharacters(it.Value()); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func isControl(r rune) bool {
+	return unicode.IsControl(r) || r == ' ' || r == ' '
 }
 
 func EncodeAnswers(header string, v any) ([]byte, error) {
