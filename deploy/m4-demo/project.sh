@@ -145,14 +145,24 @@ run_ends() {
   return 1
 }
 
+registry_up() {
+  local try
+  for try in 1 2 3 4; do
+    docker compose up --detach --wait registry >/dev/null && return 0
+    sleep $((try * 15))
+  done
+  why "the registry of the demo did not start, so no job image can be pulled"
+  return 1
+}
+
 checkout_image() {
   local registry="127.0.0.1:$DHOW_DEMO_REGISTRY_PORT/dhow-git:demo" digest
-  docker run --rm -v "$root:/src:ro" -v "$work/certs:/certs" "$DHOW_DEV_GO_IMAGE" bash /src/deploy/m4-demo/certs.sh /certs
-  docker compose up --detach --wait registry >/dev/null
-  docker build --quiet --tag "$registry" "$root/deploy/dhow-git" >/dev/null
-  docker push --quiet "$registry" >/dev/null
+  docker run --rm -v "$root:/src:ro" -v "$work/certs:/certs" "$DHOW_DEV_GO_IMAGE" bash /src/deploy/m4-demo/certs.sh /certs || return 1
+  registry_up || return 1
+  docker build --quiet --tag "$registry" "$root/deploy/dhow-git" >/dev/null || return 1
+  docker push --quiet "$registry" >/dev/null || return 1
   digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$registry" | grep -o '@sha256:[0-9a-f]\{64\}' | head -1)
-  docker image rm "$registry" >/dev/null
+  docker image rm "$registry" >/dev/null || return 1
   [[ -n $digest ]] || return 1
   export DHOW_DEMO_CHECKOUT_IMAGE="registry.dhow-demo.test/dhow-git$digest"
   printf '    checkout image %s\n' "$DHOW_DEMO_CHECKOUT_IMAGE"
