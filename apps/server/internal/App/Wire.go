@@ -476,8 +476,12 @@ func updatesFor(in Infra, values *keys.Values, store *instancesettings.Store, bu
 		}
 		feed = built
 	}
+	stateKey, err := appcrypto.DeriveKey(in.Config.SecretKey, config.UpdateFeedStateMacLabel)
+	if err != nil {
+		return nil, fmt.Errorf("derive the update feed state key: %w", err)
+	}
 	return updates.NewService(updates.Options{
-		DB: in.Pool, Feed: feed, Values: values, Settings: func() config.UpdateSettings { return store.Current().Values.Updates },
+		DB: in.Pool, Feed: feed, StateKey: stateKey, Values: values, Settings: func() config.UpdateSettings { return store.Current().Values.Updates },
 		Network: in.Config.Updates, Version: in.Build.Version, Mailer: mail, Bus: bus, PublicURL: in.Config.PublicURL.String(),
 		Log: in.Log, Now: in.Now,
 	})

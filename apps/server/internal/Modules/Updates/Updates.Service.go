@@ -36,6 +36,7 @@ type Publisher interface {
 type Options struct {
 	DB        *pgxpool.Pool
 	Feed      *updatefeed.Client
+	StateKey  []byte
 	Values    *keys.Values
 	Settings  func() settingspec.Updates
 	Network   config.Updates
@@ -51,6 +52,7 @@ type Options struct {
 type Service struct {
 	db        *pgxpool.Pool
 	feed      *updatefeed.Client
+	stateKey  []byte
 	state     *keys.Column
 	settings  func() settingspec.Updates
 	network   config.Updates
@@ -64,6 +66,9 @@ type Service struct {
 }
 
 func NewService(o Options) (*Service, error) {
+	if len(o.StateKey) < updatefeed.MinStateKeyBytes {
+		return nil, fmt.Errorf("the update feed state key needs at least %d bytes", updatefeed.MinStateKeyBytes)
+	}
 	column, err := o.Values.Column(StateSpec())
 	if err != nil {
 		return nil, err
@@ -81,7 +86,7 @@ func NewService(o Options) (*Service, error) {
 		mail = mailer.Disabled{}
 	}
 	return &Service{
-		db: o.DB, feed: o.Feed, state: column, settings: o.Settings, network: o.Network, version: o.Version, mailer: mail, bus: o.Bus,
+		db: o.DB, feed: o.Feed, stateKey: o.StateKey, state: column, settings: o.Settings, network: o.Network, version: o.Version, mailer: mail, bus: o.Bus,
 		publicURL: o.PublicURL, log: o.Log, now: now, jitter: jitter,
 	}, nil
 }
@@ -146,7 +151,7 @@ func (s *Service) openState(ctx context.Context, row sqlc.GetUpdateFeedStateRow)
 		return updatefeed.State{}
 	}
 	defer clear(plain)
-	state, err := decodeState(plain)
+	state, err := decodeState(plain, s.stateKey)
 	if err != nil {
 		s.log.WarnContext(ctx, "the stored update feed state is not valid; the feed is verified again from the built-in root")
 		return updatefeed.State{}
@@ -155,7 +160,7 @@ func (s *Service) openState(ctx context.Context, row sqlc.GetUpdateFeedStateRow)
 }
 
 func (s *Service) sealState(ctx context.Context, q *sqlc.Queries, id uuid.UUID, state updatefeed.State) ([]byte, error) {
-	plain, err := encodeState(state)
+	plain, err := encodeState(state, s.stateKey)
 	if err != nil {
 		return nil, err
 	}

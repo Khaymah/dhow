@@ -174,7 +174,7 @@ func TestASecondInstanceDoesNotCheckWhileTheFirstHoldsTheLock(t *testing.T) {
 
 	var secondRequests int
 	second, err := updates.NewService(updates.Options{
-		DB: r.env.Pool, Feed: r.client(func(next updatefeed.Source) updatefeed.Source {
+		DB: r.env.Pool, StateKey: bytes.Repeat([]byte{7}, 32), Feed: r.client(func(next updatefeed.Source) updatefeed.Source {
 			return countingSource{Source: next, n: &secondRequests}
 		}),
 		Values: r.env.Wired.Values, Settings: func() settingspec.Updates { return settingspec.Defaults().Updates },

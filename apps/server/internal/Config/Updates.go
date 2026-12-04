@@ -17,6 +17,7 @@ const (
 	envHTTPSProxyLc = "https_proxy"
 
 	UpdateFeedStateSealLabel = "dhow/update-feed-state/v1"
+	UpdateFeedStateMacLabel  = "dhow/update-feed-state-mac/v1"
 
 	UpdateCheckLockKey      = int64(0x64686f772d75706b)
 	UpdateCheckEvery        = 6 * time.Hour
