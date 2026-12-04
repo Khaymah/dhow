@@ -76,10 +76,29 @@ func (e GitTransport) Valid() bool {
 	}
 }
 
+// Defines values for RepositorySetupMode.
+const (
+	Manual RepositorySetupMode = "manual"
+	Oauth  RepositorySetupMode = "oauth"
+)
+
+// Valid indicates whether the value is a known member of the RepositorySetupMode enum.
+func (e RepositorySetupMode) Valid() bool {
+	switch e {
+	case Manual:
+		return true
+	case Oauth:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RepositoryState.
 const (
 	ConnectionRevoked   RepositoryState = "connection_revoked"
 	ConnectionSuspended RepositoryState = "connection_suspended"
+	GitlabTokenLost     RepositoryState = "gitlab_token_lost"
 	HostKeyUnconfirmed  RepositoryState = "host_key_unconfirmed"
 	Ready               RepositoryState = "ready"
 )
@@ -91,6 +110,8 @@ func (e RepositoryState) Valid() bool {
 		return true
 	case ConnectionSuspended:
 		return true
+	case GitlabTokenLost:
+		return true
 	case HostKeyUnconfirmed:
 		return true
 	case Ready:
@@ -98,6 +119,12 @@ func (e RepositoryState) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// CompleteGitLabFlowRequest defines model for CompleteGitLabFlowRequest.
+type CompleteGitLabFlowRequest struct {
+	Code  string `json:"Code"`
+	State string `json:"State"`
 }
 
 // ConfirmHostKeyRequest defines model for ConfirmHostKeyRequest.
@@ -305,11 +332,104 @@ type GitHubManifestResponse struct {
 	Success bool      `json:"Success"`
 }
 
+// GitLabApplication defines model for GitLabApplication.
+type GitLabApplication struct {
+	BaseUrl     string             `json:"BaseUrl"`
+	ClientId    string             `json:"ClientId"`
+	CreatedAt   time.Time          `json:"CreatedAt"`
+	Id          openapi_types.UUID `json:"Id"`
+	RedirectUri string             `json:"RedirectUri"`
+	UpdatedAt   time.Time          `json:"UpdatedAt"`
+}
+
+// GitLabApplicationResponse defines model for GitLabApplicationResponse.
+type GitLabApplicationResponse struct {
+	Data  *GitLabApplication `json:"Data,omitempty"`
+	Error *ErrorDetail       `json:"Error,omitempty"`
+
+	// Message An i18n key such as `system.meta.loaded`. The client translates it.
+	//
+	// Example: system.meta.loaded
+	Message *string   `json:"Message,omitempty"`
+	Meta    *PageMeta `json:"Meta,omitempty"`
+	Success bool      `json:"Success"`
+}
+
+// GitLabApplicationsResponse defines model for GitLabApplicationsResponse.
+type GitLabApplicationsResponse struct {
+	Data  *[]GitLabApplication `json:"Data,omitempty"`
+	Error *ErrorDetail         `json:"Error,omitempty"`
+
+	// Message An i18n key such as `system.meta.loaded`. The client translates it.
+	//
+	// Example: system.meta.loaded
+	Message *string   `json:"Message,omitempty"`
+	Meta    *PageMeta `json:"Meta,omitempty"`
+	Success bool      `json:"Success"`
+}
+
+// GitLabBaseUrl The address of the GitLab server, such as `https://gitlab.com`. `https://` only, a DNS name, no password, query or fragment. A trailing slash is dropped.
+type GitLabBaseUrl = string
+
+// GitLabChoice defines model for GitLabChoice.
+type GitLabChoice struct {
+	BaseUrl     string `json:"BaseUrl"`
+	RedirectUri string `json:"RedirectUri"`
+}
+
+// GitLabChoicesResponse defines model for GitLabChoicesResponse.
+type GitLabChoicesResponse struct {
+	Data  *[]GitLabChoice `json:"Data,omitempty"`
+	Error *ErrorDetail    `json:"Error,omitempty"`
+
+	// Message An i18n key such as `system.meta.loaded`. The client translates it.
+	//
+	// Example: system.meta.loaded
+	Message *string   `json:"Message,omitempty"`
+	Meta    *PageMeta `json:"Meta,omitempty"`
+	Success bool      `json:"Success"`
+}
+
+// GitLabFlow defines model for GitLabFlow.
+type GitLabFlow struct {
+	// AuthorizeUrl The GitLab address to open in the browser.
+	AuthorizeUrl string    `json:"AuthorizeUrl"`
+	ExpiresAt    time.Time `json:"ExpiresAt"`
+}
+
+// GitLabFlowResponse defines model for GitLabFlowResponse.
+type GitLabFlowResponse struct {
+	Data  *GitLabFlow  `json:"Data,omitempty"`
+	Error *ErrorDetail `json:"Error,omitempty"`
+
+	// Message An i18n key such as `system.meta.loaded`. The client translates it.
+	//
+	// Example: system.meta.loaded
+	Message *string   `json:"Message,omitempty"`
+	Meta    *PageMeta `json:"Meta,omitempty"`
+	Success bool      `json:"Success"`
+}
+
 // GitProvider defines model for GitProvider.
 type GitProvider string
 
 // GitTransport defines model for GitTransport.
 type GitTransport string
+
+// LinkGitLabManuallyRequest defines model for LinkGitLabManuallyRequest.
+type LinkGitLabManuallyRequest struct {
+	// BaseUrl The address of the GitLab server, such as `https://gitlab.com`. `https://` only, a DNS name, no password, query or fragment. A trailing slash is dropped.
+	BaseUrl GitLabBaseUrl `json:"BaseUrl"`
+
+	// CloneUrl The SSH address, when it is not `ssh://git@<host of BaseUrl>/<Project>.git` (a custom SSH port, for example). Its host must be the host of `BaseUrl`.
+	CloneUrl *string `json:"CloneUrl,omitempty"`
+
+	// DefaultBranch Defaults to `main`.
+	DefaultBranch *string `json:"DefaultBranch,omitempty"`
+
+	// Project The full path of the GitLab project, such as `group/subgroup/name`.
+	Project string `json:"Project"`
+}
 
 // LinkRepositoryRequest defines model for LinkRepositoryRequest.
 type LinkRepositoryRequest struct {
@@ -349,9 +469,12 @@ type PageMeta struct {
 // Repository defines model for Repository.
 type Repository struct {
 	// CloneUrl The clone address in its canonical form, such as `ssh://git@git.example.com/team/app.git`.
-	CloneUrl      string    `json:"CloneUrl"`
-	CreatedAt     time.Time `json:"CreatedAt"`
-	DefaultBranch string    `json:"DefaultBranch"`
+	CloneUrl string `json:"CloneUrl"`
+
+	// CommitStatuses True when Dhow can send commit statuses and check the head of a ref through the API (GitLab with a project token). False or absent otherwise.
+	CommitStatuses *bool     `json:"CommitStatuses,omitempty"`
+	CreatedAt      time.Time `json:"CreatedAt"`
+	DefaultBranch  string    `json:"DefaultBranch"`
 
 	// DeployKeyPublic The public half of the deploy key, to add to the Git server as a read-only key. SSH only.
 	DeployKeyPublic *string `json:"DeployKeyPublic,omitempty"`
@@ -373,7 +496,10 @@ type Repository struct {
 	ProjectId               openapi_types.UUID `json:"ProjectId"`
 	Provider                GitProvider        `json:"Provider"`
 
-	// State `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it.
+	// SetupMode For GitLab: `oauth` when Dhow made the deploy key and the webhook through the API, `manual` when the user added them. Absent for generic Git.
+	SetupMode *RepositorySetupMode `json:"SetupMode,omitempty"`
+
+	// State `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it. `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the head check are off until the repository is unlinked and linked again. Webhooks are still accepted.
 	State     RepositoryState `json:"State"`
 	Transport GitTransport    `json:"Transport"`
 	UpdatedAt time.Time       `json:"UpdatedAt"`
@@ -381,6 +507,9 @@ type Repository struct {
 	// WebhookUrl Where the Git server sends push webhooks. Its last part is random, not the repository id.
 	WebhookUrl string `json:"WebhookUrl"`
 }
+
+// RepositorySetupMode For GitLab: `oauth` when Dhow made the deploy key and the webhook through the API, `manual` when the user added them. Absent for generic Git.
+type RepositorySetupMode string
 
 // RepositoryResponse defines model for RepositoryResponse.
 type RepositoryResponse struct {
@@ -395,7 +524,7 @@ type RepositoryResponse struct {
 	Success bool      `json:"Success"`
 }
 
-// RepositoryState `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it.
+// RepositoryState `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it. `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the head check are off until the repository is unlinked and linked again. Webhooks are still accepted.
 type RepositoryState string
 
 // RepositoryWithSecret defines model for RepositoryWithSecret.
@@ -406,6 +535,16 @@ type RepositoryWithSecret struct {
 	WebhookSecret *string `json:"WebhookSecret,omitempty"`
 }
 
+// SaveGitLabApplicationRequest defines model for SaveGitLabApplicationRequest.
+type SaveGitLabApplicationRequest struct {
+	// BaseUrl The address of the GitLab server, such as `https://gitlab.com`. `https://` only, a DNS name, no password, query or fragment. A trailing slash is dropped.
+	BaseUrl  GitLabBaseUrl `json:"BaseUrl"`
+	ClientId string        `json:"ClientId"`
+
+	// ClientSecret Write-only. It is sealed in the database and never comes back.
+	ClientSecret *string `json:"ClientSecret,omitempty"`
+}
+
 // StartGitHubManifestRequest defines model for StartGitHubManifestRequest.
 type StartGitHubManifestRequest struct {
 	// Name The App name on GitHub. Defaults to `Dhow`. GitHub needs a name nobody uses.
@@ -413,6 +552,15 @@ type StartGitHubManifestRequest struct {
 
 	// Organization A GitHub organization that owns the App. Without it the App belongs to the person who registers it.
 	Organization *string `json:"Organization,omitempty"`
+}
+
+// StartGitLabFlowRequest defines model for StartGitLabFlowRequest.
+type StartGitLabFlowRequest struct {
+	// BaseUrl The address of the GitLab server, such as `https://gitlab.com`. `https://` only, a DNS name, no password, query or fragment. A trailing slash is dropped.
+	BaseUrl GitLabBaseUrl `json:"BaseUrl"`
+
+	// Project The full path of the GitLab project, such as `group/subgroup/name`, or its number.
+	Project string `json:"Project"`
 }
 
 // WebhookSecretResponse defines model for WebhookSecretResponse.
@@ -446,6 +594,9 @@ type StartGitHubManifestJSONRequestBody = StartGitHubManifestRequest
 // FinishGitHubManifestJSONRequestBody defines body for FinishGitHubManifest for application/json ContentType.
 type FinishGitHubManifestJSONRequestBody = GitHubCodeRequest
 
+// SaveGitLabApplicationJSONRequestBody defines body for SaveGitLabApplication for application/json ContentType.
+type SaveGitLabApplicationJSONRequestBody = SaveGitLabApplicationRequest
+
 // FinishGitHubInstallJSONRequestBody defines body for FinishGitHubInstall for application/json ContentType.
 type FinishGitHubInstallJSONRequestBody = FinishGitHubInstallRequest
 
@@ -454,6 +605,15 @@ type LinkRepositoryJSONRequestBody = LinkRepositoryRequest
 
 // ConfirmHostKeyJSONRequestBody defines body for ConfirmHostKey for application/json ContentType.
 type ConfirmHostKeyJSONRequestBody = ConfirmHostKeyRequest
+
+// CompleteGitLabFlowJSONRequestBody defines body for CompleteGitLabFlow for application/json ContentType.
+type CompleteGitLabFlowJSONRequestBody = CompleteGitLabFlowRequest
+
+// LinkGitLabManuallyJSONRequestBody defines body for LinkGitLabManually for application/json ContentType.
+type LinkGitLabManuallyJSONRequestBody = LinkGitLabManuallyRequest
+
+// StartGitLabFlowJSONRequestBody defines body for StartGitLabFlow for application/json ContentType.
+type StartGitLabFlowJSONRequestBody = StartGitLabFlowRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -469,6 +629,15 @@ type ServerInterface interface {
 	// RemoveGitHubApp Remove the GitHub App from this server
 	// (POST /instance/git-providers/github/remove)
 	RemoveGitHubApp(w http.ResponseWriter, r *http.Request)
+	// ListGitLabApplications The GitLab OAuth applications of this instance
+	// (GET /instance/settings/gitlab-applications)
+	ListGitLabApplications(w http.ResponseWriter, r *http.Request)
+	// SaveGitLabApplication Register or replace a GitLab OAuth application
+	// (PUT /instance/settings/gitlab-applications)
+	SaveGitLabApplication(w http.ResponseWriter, r *http.Request)
+	// RemoveGitLabApplication Remove a GitLab OAuth application
+	// (DELETE /instance/settings/gitlab-applications/{applicationId})
+	RemoveGitLabApplication(w http.ResponseWriter, r *http.Request, applicationId openapi_types.UUID)
 	// ListGitConnections List the Git connections of an organization
 	// (GET /organizations/{id}/git-connections)
 	ListGitConnections(w http.ResponseWriter, r *http.Request, id Id)
@@ -499,6 +668,18 @@ type ServerInterface interface {
 	// ConfirmHostKey Pin the pending host key
 	// (POST /organizations/{id}/projects/{projectId}/repository/confirm-host-key)
 	ConfirmHostKey(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId)
+	// ListGitLabChoices The GitLab addresses the instance owner registered an application for
+	// (GET /organizations/{id}/projects/{projectId}/repository/gitlab/applications)
+	ListGitLabChoices(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId)
+	// CompleteGitLabFlow Finish "Connect GitLab" with the code GitLab returned
+	// (POST /organizations/{id}/projects/{projectId}/repository/gitlab/callback)
+	CompleteGitLabFlow(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId)
+	// LinkGitLabManually Link a GitLab project by hand
+	// (POST /organizations/{id}/projects/{projectId}/repository/gitlab/manual)
+	LinkGitLabManually(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId)
+	// StartGitLabFlow Start "Connect GitLab" with OAuth2
+	// (POST /organizations/{id}/projects/{projectId}/repository/gitlab/start)
+	StartGitLabFlow(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId)
 	// RotateDeployKey Make a new deploy key
 	// (POST /organizations/{id}/projects/{projectId}/repository/rotate-deploy-key)
 	RotateDeployKey(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId)
@@ -532,6 +713,24 @@ func (_ Unimplemented) FinishGitHubManifest(w http.ResponseWriter, r *http.Reque
 // RemoveGitHubApp Remove the GitHub App from this server
 // (POST /instance/git-providers/github/remove)
 func (_ Unimplemented) RemoveGitHubApp(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListGitLabApplications The GitLab OAuth applications of this instance
+// (GET /instance/settings/gitlab-applications)
+func (_ Unimplemented) ListGitLabApplications(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SaveGitLabApplication Register or replace a GitLab OAuth application
+// (PUT /instance/settings/gitlab-applications)
+func (_ Unimplemented) SaveGitLabApplication(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RemoveGitLabApplication Remove a GitLab OAuth application
+// (DELETE /instance/settings/gitlab-applications/{applicationId})
+func (_ Unimplemented) RemoveGitLabApplication(w http.ResponseWriter, r *http.Request, applicationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -592,6 +791,30 @@ func (_ Unimplemented) ConfirmDeployKey(w http.ResponseWriter, r *http.Request, 
 // ConfirmHostKey Pin the pending host key
 // (POST /organizations/{id}/projects/{projectId}/repository/confirm-host-key)
 func (_ Unimplemented) ConfirmHostKey(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListGitLabChoices The GitLab addresses the instance owner registered an application for
+// (GET /organizations/{id}/projects/{projectId}/repository/gitlab/applications)
+func (_ Unimplemented) ListGitLabChoices(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CompleteGitLabFlow Finish "Connect GitLab" with the code GitLab returned
+// (POST /organizations/{id}/projects/{projectId}/repository/gitlab/callback)
+func (_ Unimplemented) CompleteGitLabFlow(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// LinkGitLabManually Link a GitLab project by hand
+// (POST /organizations/{id}/projects/{projectId}/repository/gitlab/manual)
+func (_ Unimplemented) LinkGitLabManually(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// StartGitLabFlow Start "Connect GitLab" with OAuth2
+// (POST /organizations/{id}/projects/{projectId}/repository/gitlab/start)
+func (_ Unimplemented) StartGitLabFlow(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -663,6 +886,60 @@ func (siw *ServerInterfaceWrapper) RemoveGitHubApp(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RemoveGitHubApp(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListGitLabApplications operation middleware
+func (siw *ServerInterfaceWrapper) ListGitLabApplications(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGitLabApplications(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveGitLabApplication operation middleware
+func (siw *ServerInterfaceWrapper) SaveGitLabApplication(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveGitLabApplication(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveGitLabApplication operation middleware
+func (siw *ServerInterfaceWrapper) RemoveGitLabApplication(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "applicationId" -------------
+	var applicationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "applicationId", chi.URLParam(r, "applicationId"), &applicationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "applicationId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveGitLabApplication(w, r, applicationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -995,6 +1272,146 @@ func (siw *ServerInterfaceWrapper) ConfirmHostKey(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListGitLabChoices operation middleware
+func (siw *ServerInterfaceWrapper) ListGitLabChoices(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGitLabChoices(w, r, id, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CompleteGitLabFlow operation middleware
+func (siw *ServerInterfaceWrapper) CompleteGitLabFlow(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CompleteGitLabFlow(w, r, id, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LinkGitLabManually operation middleware
+func (siw *ServerInterfaceWrapper) LinkGitLabManually(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkGitLabManually(w, r, id, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartGitLabFlow operation middleware
+func (siw *ServerInterfaceWrapper) StartGitLabFlow(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartGitLabFlow(w, r, id, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RotateDeployKey operation middleware
 func (siw *ServerInterfaceWrapper) RotateDeployKey(w http.ResponseWriter, r *http.Request) {
 
@@ -1226,6 +1643,27 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{id}/git-connections/{connectionId}/repositories", wrapper.ListGitConnectionRepositories)
 	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{id}/projects/{projectId}/repository/gitlab/applications", wrapper.ListGitLabChoices)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{id}/projects/{projectId}/repository/gitlab/start", wrapper.StartGitLabFlow)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{id}/projects/{projectId}/repository/gitlab/callback", wrapper.CompleteGitLabFlow)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{id}/projects/{projectId}/repository/gitlab/manual", wrapper.LinkGitLabManually)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/instance/settings/gitlab-applications", wrapper.ListGitLabApplications)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/instance/settings/gitlab-applications", wrapper.SaveGitLabApplication)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/instance/settings/gitlab-applications/{applicationId}", wrapper.RemoveGitLabApplication)
+	})
 
 	return r
 }
@@ -1375,6 +1813,122 @@ type RemoveGitHubAppdefaultJSONResponse struct {
 }
 
 func (response RemoveGitHubAppdefaultJSONResponse) VisitRemoveGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGitLabApplicationsRequestObject struct {
+}
+
+type ListGitLabApplicationsResponseObject interface {
+	VisitListGitLabApplicationsResponse(w http.ResponseWriter) error
+}
+
+type ListGitLabApplications200JSONResponse GitLabApplicationsResponse
+
+func (response ListGitLabApplications200JSONResponse) VisitListGitLabApplicationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGitLabApplicationsdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response ListGitLabApplicationsdefaultJSONResponse) VisitListGitLabApplicationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveGitLabApplicationRequestObject struct {
+	Body *SaveGitLabApplicationJSONRequestBody
+}
+
+type SaveGitLabApplicationResponseObject interface {
+	VisitSaveGitLabApplicationResponse(w http.ResponseWriter) error
+}
+
+type SaveGitLabApplication200JSONResponse GitLabApplicationResponse
+
+func (response SaveGitLabApplication200JSONResponse) VisitSaveGitLabApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveGitLabApplicationdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response SaveGitLabApplicationdefaultJSONResponse) VisitSaveGitLabApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGitLabApplicationRequestObject struct {
+	ApplicationId openapi_types.UUID `json:"applicationId"`
+}
+
+type RemoveGitLabApplicationResponseObject interface {
+	VisitRemoveGitLabApplicationResponse(w http.ResponseWriter) error
+}
+
+type RemoveGitLabApplication200JSONResponse Envelope
+
+func (response RemoveGitLabApplication200JSONResponse) VisitRemoveGitLabApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGitLabApplicationdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response RemoveGitLabApplicationdefaultJSONResponse) VisitRemoveGitLabApplicationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -1814,6 +2368,169 @@ func (response ConfirmHostKeydefaultJSONResponse) VisitConfirmHostKeyResponse(w 
 	return err
 }
 
+type ListGitLabChoicesRequestObject struct {
+	Id        Id        `json:"id"`
+	ProjectId ProjectId `json:"projectId"`
+}
+
+type ListGitLabChoicesResponseObject interface {
+	VisitListGitLabChoicesResponse(w http.ResponseWriter) error
+}
+
+type ListGitLabChoices200JSONResponse GitLabChoicesResponse
+
+func (response ListGitLabChoices200JSONResponse) VisitListGitLabChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGitLabChoicesdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response ListGitLabChoicesdefaultJSONResponse) VisitListGitLabChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteGitLabFlowRequestObject struct {
+	Id        Id        `json:"id"`
+	ProjectId ProjectId `json:"projectId"`
+	Body      *CompleteGitLabFlowJSONRequestBody
+}
+
+type CompleteGitLabFlowResponseObject interface {
+	VisitCompleteGitLabFlowResponse(w http.ResponseWriter) error
+}
+
+type CompleteGitLabFlow201JSONResponse RepositoryResponse
+
+func (response CompleteGitLabFlow201JSONResponse) VisitCompleteGitLabFlowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteGitLabFlowdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response CompleteGitLabFlowdefaultJSONResponse) VisitCompleteGitLabFlowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkGitLabManuallyRequestObject struct {
+	Id        Id        `json:"id"`
+	ProjectId ProjectId `json:"projectId"`
+	Body      *LinkGitLabManuallyJSONRequestBody
+}
+
+type LinkGitLabManuallyResponseObject interface {
+	VisitLinkGitLabManuallyResponse(w http.ResponseWriter) error
+}
+
+type LinkGitLabManually201JSONResponse LinkRepositoryResponse
+
+func (response LinkGitLabManually201JSONResponse) VisitLinkGitLabManuallyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkGitLabManuallydefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response LinkGitLabManuallydefaultJSONResponse) VisitLinkGitLabManuallyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartGitLabFlowRequestObject struct {
+	Id        Id        `json:"id"`
+	ProjectId ProjectId `json:"projectId"`
+	Body      *StartGitLabFlowJSONRequestBody
+}
+
+type StartGitLabFlowResponseObject interface {
+	VisitStartGitLabFlowResponse(w http.ResponseWriter) error
+}
+
+type StartGitLabFlow200JSONResponse GitLabFlowResponse
+
+func (response StartGitLabFlow200JSONResponse) VisitStartGitLabFlowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartGitLabFlowdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response StartGitLabFlowdefaultJSONResponse) VisitStartGitLabFlowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RotateDeployKeyRequestObject struct {
 	Id        Id        `json:"id"`
 	ProjectId ProjectId `json:"projectId"`
@@ -1908,6 +2625,15 @@ type StrictServerInterface interface {
 	// RemoveGitHubApp Remove the GitHub App from this server
 	// (POST /instance/git-providers/github/remove)
 	RemoveGitHubApp(ctx context.Context, request RemoveGitHubAppRequestObject) (RemoveGitHubAppResponseObject, error)
+	// ListGitLabApplications The GitLab OAuth applications of this instance
+	// (GET /instance/settings/gitlab-applications)
+	ListGitLabApplications(ctx context.Context, request ListGitLabApplicationsRequestObject) (ListGitLabApplicationsResponseObject, error)
+	// SaveGitLabApplication Register or replace a GitLab OAuth application
+	// (PUT /instance/settings/gitlab-applications)
+	SaveGitLabApplication(ctx context.Context, request SaveGitLabApplicationRequestObject) (SaveGitLabApplicationResponseObject, error)
+	// RemoveGitLabApplication Remove a GitLab OAuth application
+	// (DELETE /instance/settings/gitlab-applications/{applicationId})
+	RemoveGitLabApplication(ctx context.Context, request RemoveGitLabApplicationRequestObject) (RemoveGitLabApplicationResponseObject, error)
 	// ListGitConnections List the Git connections of an organization
 	// (GET /organizations/{id}/git-connections)
 	ListGitConnections(ctx context.Context, request ListGitConnectionsRequestObject) (ListGitConnectionsResponseObject, error)
@@ -1938,6 +2664,18 @@ type StrictServerInterface interface {
 	// ConfirmHostKey Pin the pending host key
 	// (POST /organizations/{id}/projects/{projectId}/repository/confirm-host-key)
 	ConfirmHostKey(ctx context.Context, request ConfirmHostKeyRequestObject) (ConfirmHostKeyResponseObject, error)
+	// ListGitLabChoices The GitLab addresses the instance owner registered an application for
+	// (GET /organizations/{id}/projects/{projectId}/repository/gitlab/applications)
+	ListGitLabChoices(ctx context.Context, request ListGitLabChoicesRequestObject) (ListGitLabChoicesResponseObject, error)
+	// CompleteGitLabFlow Finish "Connect GitLab" with the code GitLab returned
+	// (POST /organizations/{id}/projects/{projectId}/repository/gitlab/callback)
+	CompleteGitLabFlow(ctx context.Context, request CompleteGitLabFlowRequestObject) (CompleteGitLabFlowResponseObject, error)
+	// LinkGitLabManually Link a GitLab project by hand
+	// (POST /organizations/{id}/projects/{projectId}/repository/gitlab/manual)
+	LinkGitLabManually(ctx context.Context, request LinkGitLabManuallyRequestObject) (LinkGitLabManuallyResponseObject, error)
+	// StartGitLabFlow Start "Connect GitLab" with OAuth2
+	// (POST /organizations/{id}/projects/{projectId}/repository/gitlab/start)
+	StartGitLabFlow(ctx context.Context, request StartGitLabFlowRequestObject) (StartGitLabFlowResponseObject, error)
 	// RotateDeployKey Make a new deploy key
 	// (POST /organizations/{id}/projects/{projectId}/repository/rotate-deploy-key)
 	RotateDeployKey(ctx context.Context, request RotateDeployKeyRequestObject) (RotateDeployKeyResponseObject, error)
@@ -2088,6 +2826,87 @@ func (sh *strictHandler) RemoveGitHubApp(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RemoveGitHubAppResponseObject); ok {
 		if err := validResponse.VisitRemoveGitHubAppResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListGitLabApplications operation middleware
+func (sh *strictHandler) ListGitLabApplications(w http.ResponseWriter, r *http.Request) {
+	var request ListGitLabApplicationsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListGitLabApplications(ctx, request.(ListGitLabApplicationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGitLabApplications")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGitLabApplicationsResponseObject); ok {
+		if err := validResponse.VisitListGitLabApplicationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveGitLabApplication operation middleware
+func (sh *strictHandler) SaveGitLabApplication(w http.ResponseWriter, r *http.Request) {
+	var request SaveGitLabApplicationRequestObject
+
+	var body SaveGitLabApplicationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SaveGitLabApplication(ctx, request.(SaveGitLabApplicationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveGitLabApplication")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveGitLabApplicationResponseObject); ok {
+		if err := validResponse.VisitSaveGitLabApplicationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveGitLabApplication operation middleware
+func (sh *strictHandler) RemoveGitLabApplication(w http.ResponseWriter, r *http.Request, applicationId openapi_types.UUID) {
+	var request RemoveGitLabApplicationRequestObject
+
+	request.ApplicationId = applicationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveGitLabApplication(ctx, request.(RemoveGitLabApplicationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveGitLabApplication")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveGitLabApplicationResponseObject); ok {
+		if err := validResponse.VisitRemoveGitLabApplicationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -2376,6 +3195,135 @@ func (sh *strictHandler) ConfirmHostKey(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ConfirmHostKeyResponseObject); ok {
 		if err := validResponse.VisitConfirmHostKeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListGitLabChoices operation middleware
+func (sh *strictHandler) ListGitLabChoices(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId) {
+	var request ListGitLabChoicesRequestObject
+
+	request.Id = id
+	request.ProjectId = projectId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListGitLabChoices(ctx, request.(ListGitLabChoicesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGitLabChoices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGitLabChoicesResponseObject); ok {
+		if err := validResponse.VisitListGitLabChoicesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CompleteGitLabFlow operation middleware
+func (sh *strictHandler) CompleteGitLabFlow(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId) {
+	var request CompleteGitLabFlowRequestObject
+
+	request.Id = id
+	request.ProjectId = projectId
+
+	var body CompleteGitLabFlowJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CompleteGitLabFlow(ctx, request.(CompleteGitLabFlowRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CompleteGitLabFlow")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CompleteGitLabFlowResponseObject); ok {
+		if err := validResponse.VisitCompleteGitLabFlowResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LinkGitLabManually operation middleware
+func (sh *strictHandler) LinkGitLabManually(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId) {
+	var request LinkGitLabManuallyRequestObject
+
+	request.Id = id
+	request.ProjectId = projectId
+
+	var body LinkGitLabManuallyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.LinkGitLabManually(ctx, request.(LinkGitLabManuallyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LinkGitLabManually")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LinkGitLabManuallyResponseObject); ok {
+		if err := validResponse.VisitLinkGitLabManuallyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartGitLabFlow operation middleware
+func (sh *strictHandler) StartGitLabFlow(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId) {
+	var request StartGitLabFlowRequestObject
+
+	request.Id = id
+	request.ProjectId = projectId
+
+	var body StartGitLabFlowJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartGitLabFlow(ctx, request.(StartGitLabFlowRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartGitLabFlow")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartGitLabFlowResponseObject); ok {
+		if err := validResponse.VisitStartGitLabFlowResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

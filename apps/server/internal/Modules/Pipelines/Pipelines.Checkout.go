@@ -40,7 +40,7 @@ func transportOf(u gitsource.URL) runnerv1.CheckoutTransport {
 func (s *Service) checkoutFor(
 	ctx context.Context, q *sqlc.Queries, run sqlc.PipelineRun, ref, sha string,
 ) (*runnerv1.Checkout, []*runnerv1.SecretRef, error) {
-	if run.RepositoryId == nil || (run.Provider.String != providerGeneric && run.Provider.String != providerGitHub) {
+	if run.RepositoryId == nil || (run.Provider.String != providerGitHub && !usesDiscovery(run.Provider.String)) {
 		return nil, nil, nil
 	}
 	repo, err := q.GetCheckoutRepository(ctx, sqlc.GetCheckoutRepositoryParams{ID: *run.RepositoryId, OrganizationID: run.OrganizationId})

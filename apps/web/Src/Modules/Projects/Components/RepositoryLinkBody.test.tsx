@@ -69,8 +69,8 @@ describe('linking a generic Git repository', () => {
     const view = mount();
     expect(await screen.findByText(Ar['repository.source.generic'])).toBeInTheDocument();
     expect(screen.getByText(Ar['repository.source.github'])).toBeInTheDocument();
-    expect(screen.getAllByText(Ar['repository.source.coming'])).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: /GitHub|GitLab/ })).toBeNull();
+    expect(screen.getAllByText(Ar['repository.source.coming'])).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /GitHub/ })).toBeNull();
 
     await view.user.type(screen.getByRole('textbox', { name: Ar['repository.source.url'] }), 'file:///etc');
     await view.user.click(screen.getByRole('button', { name: Ar['repository.source.submit'] }));

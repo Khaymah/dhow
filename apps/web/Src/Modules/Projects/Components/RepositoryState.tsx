@@ -25,6 +25,13 @@ export const RepositoryState = ({ repository }: { repository: TRepository }) => 
       </Badge>
     );
   }
+  if (repository.State === 'gitlab_token_lost') {
+    return (
+      <Badge tone="warn" icon="alert">
+        {t('repository.state.gitlab_token_lost')}
+      </Badge>
+    );
+  }
   if (repository.LastDeliveryAt === undefined) {
     return (
       <Badge tone="queue" icon="queue">

@@ -52,6 +52,7 @@ RETURNING *;
 -- name: UnlinkRepository :one
 UPDATE "Repositories"
 SET "IsDeleted" = true, "DeployKeySealed" = NULL, "PreviousDeployKeySealed" = NULL, "WebhookSecretSealed" = NULL,
+    "ApiTokenSealed" = NULL, "ApiTokenExpiresAt" = NULL, "ApiTokenLostAt" = NULL, "ApiTokenRenewingUntil" = NULL,
     "PendingHostKey" = NULL, "PendingHostKeyFetchedAt" = NULL, "UpdatedAt" = @now
 WHERE "Id" = @id AND "OrganizationId" = @organization_id AND NOT "IsDeleted"
 RETURNING *;
@@ -89,11 +90,11 @@ SELECT (
 -- name: InsertWebhookDelivery :one
 INSERT INTO "WebhookDeliveries" (
     "Provider", "HookId", "DeliveryId", "PayloadDigest", "OrganizationId", "RepositoryId", "Event", "Ref", "Sha", "Outcome",
-    "Reason", "CreatedAt", "UpdatedAt"
+    "Reason", "Note", "CreatedAt", "UpdatedAt"
 )
 VALUES (
     @provider, @hook_id, @delivery_id, @payload_digest, sqlc.narg(organization_id), sqlc.narg(repository_id), @event,
-    sqlc.narg(ref), sqlc.narg(sha), @outcome, sqlc.narg(reason), @now, @now
+    sqlc.narg(ref), sqlc.narg(sha), @outcome, sqlc.narg(reason), sqlc.narg(note), @now, @now
 )
 RETURNING "Id", "CreatedAt";
 

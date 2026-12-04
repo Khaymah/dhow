@@ -16,6 +16,7 @@ const (
 
 	StateReady              = "ready"
 	StateHostKeyUnconfirmed = "host_key_unconfirmed"
+	StateGitLabAccessLost   = "gitlab_token_lost"
 
 	DefaultBranch = "main"
 )
@@ -37,6 +38,8 @@ type Repository struct {
 	HostKeyFingerprint         string
 	PendingHostKeyFingerprint  string
 	State                      string
+	SetupMode                  string
+	CommitStatuses             bool
 	LastDeliveryAt             *time.Time
 	CreatedAt                  time.Time
 	UpdatedAt                  time.Time

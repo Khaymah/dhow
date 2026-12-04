@@ -43,7 +43,7 @@ func (c *Controller) toGen(r models.Repository) gen.Repository {
 		DeployKeyPublic: optional(r.DeployKeyPublic), PreviousDeployKeyPublic: optional(r.PreviousDeployKeyPublic),
 		PreviousDeployKeyExpiresAt: r.PreviousDeployKeyExpiresAt, HostKeyFingerprint: optional(r.HostKeyFingerprint),
 		PendingHostKeyFingerprint: optional(r.PendingHostKeyFingerprint), State: gen.RepositoryState(r.State),
-		LastDeliveryAt: r.LastDeliveryAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		SetupMode: setupModeOf(r.SetupMode), CommitStatuses: &r.CommitStatuses, LastDeliveryAt: r.LastDeliveryAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
 

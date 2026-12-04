@@ -24,7 +24,7 @@ func (s *Service) RepositoryWebhookURL(r models.Repository) string {
 	if r.Provider == models.ProviderGitHub {
 		return s.GitHubWebhookURL()
 	}
-	return s.WebhookURL(r.HookID)
+	return s.WebhookURLOf(r.Provider, r.HookID)
 }
 
 func (s *Service) fetchGitHubRepository(ctx context.Context, org, connection uuid.UUID, external int64) (ghRepository, error) {

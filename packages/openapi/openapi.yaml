@@ -4750,6 +4750,200 @@ paths:
                 $ref: "#/components/schemas/GitConnectionRepositoriesResponse"
         default:
           $ref: "#/components/responses/Error"
+  /organizations/{id}/projects/{projectId}/repository/gitlab/applications:
+    get:
+      operationId: listGitLabChoices
+      tags: [sources]
+      summary: The GitLab addresses the instance owner registered an application for
+      description: >-
+        Needs `project.manage` on the project. Lists the `BaseUrl` of every registered GitLab OAuth application and the
+        `RedirectUri` the owner gave GitLab. A client secret never comes back. An empty list means "Connect GitLab"
+        cannot start, and the manual link is the way.
+      security:
+        - SessionCookie: []
+        - ApiToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: The addresses.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitLabChoicesResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/projects/{projectId}/repository/gitlab/start:
+    post:
+      operationId: startGitLabFlow
+      tags: [sources]
+      summary: Start "Connect GitLab" with OAuth2
+      description: >-
+        Needs `project.manage` on the project, and the project needs no repository (409 `REPOSITORY_ALREADY_LINKED`).
+        Answers the GitLab sign-in address for the browser (state and PKCE, 10 minutes, one use). `Project` is the full
+        path of the GitLab project, or its number. Dhow uses the OAuth token for this one connection only, makes the
+        read-only deploy key, the webhook and a narrow project access token, then revokes and forgets the user token. An
+        address with no registered application answers 422 `GITLAB_APP_NOT_REGISTERED`, and a server with no
+        `DHOW_PUBLIC_URL` answers 422 `GITLAB_PUBLIC_URL_MISSING`. A user can start 20 times an hour.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartGitLabFlowRequest"
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitLabFlowResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/projects/{projectId}/repository/gitlab/callback:
+    post:
+      operationId: completeGitLabFlow
+      tags: [sources]
+      summary: Finish "Connect GitLab" with the code GitLab returned
+      description: >-
+        Needs `project.manage` on the project, from the same user and project that started. Checks the state, exchanges
+        the code with PKCE, refuses a token without the `api` scope (422 `GITLAB_SCOPE_MISSING`) or a user who is not
+        Maintainer on the project (422 `GITLAB_PROJECT_ACCESS`), then makes the deploy key, the webhook and the project
+        token in GitLab and links the repository. The user token is revoked before the answer, and nothing keeps it. A
+        state that is wrong, used or older than 10 minutes answers 400 `GITLAB_FLOW_INVALID`. The host key waits for
+        confirmation like a generic repository.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteGitLabFlowRequest"
+      responses:
+        "201":
+          description: The linked repository. The webhook is already in GitLab, so no secret is shown.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepositoryResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/projects/{projectId}/repository/gitlab/manual:
+    post:
+      operationId: linkGitLabManually
+      tags: [sources]
+      summary: Link a GitLab project by hand
+      description: >-
+        Needs `project.manage` on the project. For a GitLab with no registered application. Dhow makes the deploy key and
+        the webhook secret and shows them once; the user adds both in GitLab. There is no API token, so Dhow sends no
+        commit statuses and cannot check that a pushed commit is still the head of its branch before the run. The webhook
+        goes to the address `WebhookUrl` with `X-Gitlab-Token` set to the secret.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+        - ApiToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkGitLabManuallyRequest"
+      responses:
+        "201":
+          description: The link, with the webhook secret shown once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkRepositoryResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /instance/settings/gitlab-applications:
+    get:
+      operationId: listGitLabApplications
+      tags: [sources]
+      summary: The GitLab OAuth applications of this instance
+      description: >-
+        Needs `instance.settings.manage`. One application for each GitLab address (GitLab.com or a self-managed server).
+        The client secret is write-only and never comes back. `RedirectUri` is what the owner enters in GitLab.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: The applications.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitLabApplicationsResponse"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: saveGitLabApplication
+      tags: [sources]
+      summary: Register or replace a GitLab OAuth application
+      description: >-
+        Needs `instance.settings.manage`. Replaces the application of the same `BaseUrl`. The address must be `https://`
+        with a DNS name. In GitLab, create the application with the `api` scope, as confidential, with the `RedirectUri`
+        of this instance.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveGitLabApplicationRequest"
+      responses:
+        "200":
+          description: The application, without its secret.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitLabApplicationResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /instance/settings/gitlab-applications/{applicationId}:
+    delete:
+      operationId: removeGitLabApplication
+      tags: [sources]
+      summary: Remove a GitLab OAuth application
+      description: >-
+        Needs `instance.settings.manage`. Repositories that are already linked keep working, because they use their
+        own deploy key and webhook. New connections to that address cannot start until another application is saved.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The application was removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
   /organizations/{id}/projects/{projectId}/runs:
     get:
       operationId: listRuns
@@ -11296,11 +11490,13 @@ components:
       enum: [https, ssh]
     RepositoryState:
       type: string
-      enum: [ready, host_key_unconfirmed, connection_suspended, connection_revoked]
+      enum: [ready, host_key_unconfirmed, connection_suspended, connection_revoked, gitlab_token_lost]
       description: >-
         `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded
         and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub
         installation of the repository is suspended or closed, so nothing can be read from it.
+        `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the
+        head check are off until the repository is unlinked and linked again. Webhooks are still accepted.
     Repository:
       type: object
       additionalProperties: false
@@ -11343,6 +11539,17 @@ components:
           description: The `SHA256:` fingerprint of a fetched host key that waits for confirmation.
         State:
           $ref: "#/components/schemas/RepositoryState"
+        SetupMode:
+          type: string
+          enum: [oauth, manual]
+          description: >-
+            For GitLab: `oauth` when Dhow made the deploy key and the webhook through the API, `manual` when the user
+            added them. Absent for generic Git.
+        CommitStatuses:
+          type: boolean
+          description: >-
+            True when Dhow can send commit statuses and check the head of a ref through the API (GitLab with a project
+            token). False or absent otherwise.
         LastDeliveryAt:
           type: string
           format: date-time
@@ -11412,6 +11619,151 @@ components:
           properties:
             Data:
               $ref: "#/components/schemas/RepositoryWithSecret"
+    GitLabBaseUrl:
+      type: string
+      minLength: 9
+      maxLength: 2048
+      description: >-
+        The address of the GitLab server, such as `https://gitlab.com`. `https://` only, a DNS name, no password, query
+        or fragment. A trailing slash is dropped.
+    GitLabChoice:
+      type: object
+      additionalProperties: false
+      required: [BaseUrl, RedirectUri]
+      properties:
+        BaseUrl:
+          type: string
+        RedirectUri:
+          type: string
+    GitLabChoicesResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              type: array
+              items:
+                $ref: "#/components/schemas/GitLabChoice"
+    StartGitLabFlowRequest:
+      type: object
+      additionalProperties: false
+      required: [BaseUrl, Project]
+      properties:
+        BaseUrl:
+          $ref: "#/components/schemas/GitLabBaseUrl"
+        Project:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: The full path of the GitLab project, such as `group/subgroup/name`, or its number.
+    GitLabFlow:
+      type: object
+      additionalProperties: false
+      required: [AuthorizeUrl, ExpiresAt]
+      properties:
+        AuthorizeUrl:
+          type: string
+          description: The GitLab address to open in the browser.
+        ExpiresAt:
+          type: string
+          format: date-time
+    GitLabFlowResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              $ref: "#/components/schemas/GitLabFlow"
+    CompleteGitLabFlowRequest:
+      type: object
+      additionalProperties: false
+      required: [State, Code]
+      properties:
+        State:
+          type: string
+          minLength: 1
+          maxLength: 256
+        Code:
+          type: string
+          minLength: 1
+          maxLength: 2048
+    LinkGitLabManuallyRequest:
+      type: object
+      additionalProperties: false
+      required: [BaseUrl, Project]
+      properties:
+        BaseUrl:
+          $ref: "#/components/schemas/GitLabBaseUrl"
+        Project:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: The full path of the GitLab project, such as `group/subgroup/name`.
+        CloneUrl:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: >-
+            The SSH address, when it is not `ssh://git@<host of BaseUrl>/<Project>.git` (a custom SSH port, for
+            example). Its host must be the host of `BaseUrl`.
+        DefaultBranch:
+          type: string
+          minLength: 1
+          maxLength: 244
+          description: Defaults to `main`.
+    GitLabApplication:
+      type: object
+      additionalProperties: false
+      required: [Id, BaseUrl, ClientId, RedirectUri, CreatedAt, UpdatedAt]
+      properties:
+        Id:
+          type: string
+          format: uuid
+        BaseUrl:
+          type: string
+        ClientId:
+          type: string
+        RedirectUri:
+          type: string
+        CreatedAt:
+          type: string
+          format: date-time
+        UpdatedAt:
+          type: string
+          format: date-time
+    GitLabApplicationResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              $ref: "#/components/schemas/GitLabApplication"
+    GitLabApplicationsResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              type: array
+              items:
+                $ref: "#/components/schemas/GitLabApplication"
+    SaveGitLabApplicationRequest:
+      type: object
+      additionalProperties: false
+      required: [BaseUrl, ClientId, ClientSecret]
+      properties:
+        BaseUrl:
+          $ref: "#/components/schemas/GitLabBaseUrl"
+        ClientId:
+          type: string
+          minLength: 1
+          maxLength: 512
+        ClientSecret:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          writeOnly: true
+          description: Write-only. It is sealed in the database and never comes back.
     ConfirmHostKeyRequest:
       type: object
       additionalProperties: false

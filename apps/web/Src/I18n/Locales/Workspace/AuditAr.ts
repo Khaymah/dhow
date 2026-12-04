@@ -70,6 +70,7 @@ export const AuditAr = {
   'audit.action.project.repository_unlinked': 'فصل المستودع عن المشروع',
   'audit.action.project.git_connection_created': 'ربط حساب GitHub بالمؤسسة',
   'audit.action.project.git_connection_closed': 'إغلاق ربط GitHub',
+  'audit.action.project.repository_token_lost': 'توكن GitLab للمستودع لم يعد يعمل',
   'audit.action.project.run_created': 'طلب تنفيذ لخطوات النشر',
   'audit.action.project.run_started': 'بدء تنفيذ لخطوات النشر',
   'audit.action.project.run_cancel_requested': 'طلب إلغاء تنفيذ',

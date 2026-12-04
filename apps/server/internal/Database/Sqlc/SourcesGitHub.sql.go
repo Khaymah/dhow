@@ -219,7 +219,7 @@ func (q *Queries) GitHubConnectionByInstallation(ctx context.Context, installati
 const gitHubConnectionGet = `-- name: GitHubConnectionGet :one
 SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "Provider", "InstallationId", "BaseUrl", "TokenSealed", "TokenExpiresAt", "State", "CreatedByUserId", "AccountLogin"
 FROM "GitConnections"
-WHERE "Id" = $1 AND "OrganizationId" = $2 AND NOT "IsDeleted"
+WHERE "Id" = $1 AND "OrganizationId" = $2 AND "Provider" = 'github' AND NOT "IsDeleted"
 `
 
 type GitHubConnectionGetParams struct {
@@ -374,7 +374,7 @@ func (q *Queries) GitHubConnectionSetState(ctx context.Context, arg GitHubConnec
 const gitHubConnectionsList = `-- name: GitHubConnectionsList :many
 SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "Provider", "InstallationId", "BaseUrl", "TokenSealed", "TokenExpiresAt", "State", "CreatedByUserId", "AccountLogin"
 FROM "GitConnections"
-WHERE "OrganizationId" = $1 AND NOT "IsDeleted"
+WHERE "OrganizationId" = $1 AND "Provider" = 'github' AND NOT "IsDeleted"
 ORDER BY "CreatedAt", "Id"
 `
 
@@ -436,7 +436,7 @@ func (q *Queries) GitHubInstallationOfConnection(ctx context.Context, arg GitHub
 }
 
 const gitHubRepositoriesByExternal = `-- name: GitHubRepositoriesByExternal :many
-SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."ProjectId", r."Provider", r."ConnectionId", r."ExternalId", r."FullName", r."CloneUrl", r."Transport", r."DefaultBranch", r."HostKey", r."HostKeyConfirmedAt", r."HostKeyConfirmedByUserId", r."PendingHostKey", r."PendingHostKeyFetchedAt", r."DeployKeyPublic", r."DeployKeySealed", r."PreviousDeployKeyPublic", r."PreviousDeployKeySealed", r."PreviousDeployKeyExpiresAt", r."WebhookSecretSealed", r."HookId", r."LastDeliveryAt", r."CreatedByUserId"
+SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."ProjectId", r."Provider", r."ConnectionId", r."ExternalId", r."FullName", r."CloneUrl", r."Transport", r."DefaultBranch", r."HostKey", r."HostKeyConfirmedAt", r."HostKeyConfirmedByUserId", r."PendingHostKey", r."PendingHostKeyFetchedAt", r."DeployKeyPublic", r."DeployKeySealed", r."PreviousDeployKeyPublic", r."PreviousDeployKeySealed", r."PreviousDeployKeyExpiresAt", r."WebhookSecretSealed", r."HookId", r."LastDeliveryAt", r."CreatedByUserId", r."SetupMode", r."ApiTokenSealed", r."ApiTokenExpiresAt", r."ApiTokenRenewingUntil", r."ApiTokenLostAt"
 FROM "Repositories" r
 JOIN "GitConnections" c ON c."Id" = r."ConnectionId" AND c."OrganizationId" = r."OrganizationId"
 WHERE c."InstallationId" = $1 AND c."Provider" = 'github' AND c."State" = 'active' AND NOT c."IsDeleted"
@@ -490,6 +490,11 @@ func (q *Queries) GitHubRepositoriesByExternal(ctx context.Context, arg GitHubRe
 			&i.Repository.HookId,
 			&i.Repository.LastDeliveryAt,
 			&i.Repository.CreatedByUserId,
+			&i.Repository.SetupMode,
+			&i.Repository.ApiTokenSealed,
+			&i.Repository.ApiTokenExpiresAt,
+			&i.Repository.ApiTokenRenewingUntil,
+			&i.Repository.ApiTokenLostAt,
 		); err != nil {
 			return nil, err
 		}
@@ -510,7 +515,7 @@ VALUES (
     $1, $2, $3, 'github', $4, $5, $6, $7, 'https', $8,
     $9, $10, $10
 )
-RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId"
+RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt"
 `
 
 type GitHubRepositoryInsertParams struct {
@@ -568,6 +573,11 @@ func (q *Queries) GitHubRepositoryInsert(ctx context.Context, arg GitHubReposito
 		&i.HookId,
 		&i.LastDeliveryAt,
 		&i.CreatedByUserId,
+		&i.SetupMode,
+		&i.ApiTokenSealed,
+		&i.ApiTokenExpiresAt,
+		&i.ApiTokenRenewingUntil,
+		&i.ApiTokenLostAt,
 	)
 	return i, err
 }
@@ -576,7 +586,7 @@ const gitHubRepositoryRename = `-- name: GitHubRepositoryRename :one
 UPDATE "Repositories"
 SET "FullName" = $1, "CloneUrl" = $2, "DefaultBranch" = $3, "UpdatedAt" = $4
 WHERE "Id" = $5 AND "OrganizationId" = $6 AND "Provider" = 'github' AND NOT "IsDeleted"
-RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId"
+RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt"
 `
 
 type GitHubRepositoryRenameParams struct {
@@ -626,6 +636,11 @@ func (q *Queries) GitHubRepositoryRename(ctx context.Context, arg GitHubReposito
 		&i.HookId,
 		&i.LastDeliveryAt,
 		&i.CreatedByUserId,
+		&i.SetupMode,
+		&i.ApiTokenSealed,
+		&i.ApiTokenExpiresAt,
+		&i.ApiTokenRenewingUntil,
+		&i.ApiTokenLostAt,
 	)
 	return i, err
 }

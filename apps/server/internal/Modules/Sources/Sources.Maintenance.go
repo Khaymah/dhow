@@ -63,6 +63,9 @@ func (s *Service) RunMaintenance(ctx context.Context) {
 		case <-ticker.C:
 		}
 		res, err := s.Maintain(ctx)
+		if err == nil && !res.Skipped {
+			s.maintainGitLab(ctx)
+		}
 		switch {
 		case err != nil && ctx.Err() == nil:
 			s.log.ErrorContext(ctx, "webhook delivery maintenance failed; the next pass retries", "error", err)

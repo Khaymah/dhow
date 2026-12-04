@@ -75,6 +75,9 @@ func (s *Service) ConfirmHostKey(ctx context.Context, org, project uuid.UUID, fi
 
 func (s *Service) RotateDeployKey(ctx context.Context, org, project uuid.UUID) (models.Repository, error) {
 	repo, _, p, err := s.change(ctx, org, project, func(q *sqlc.Queries, current sqlc.Repository, u *sqlc.UpdateRepositoryParams) (bool, error) {
+		if current.SetupMode.String == models.SetupOAuth {
+			return false, apperrors.RepositoryManaged()
+		}
 		if current.Transport != models.TransportSSH || !current.DeployKeyPublic.Valid {
 			return false, apperrors.DeployKeyNotApplicable()
 		}
@@ -110,6 +113,9 @@ func (s *Service) ConfirmDeployKey(ctx context.Context, org, project uuid.UUID) 
 func (s *Service) RotateWebhookSecret(ctx context.Context, org, project uuid.UUID) (models.Linked, error) {
 	var secret string
 	repo, _, p, err := s.change(ctx, org, project, func(q *sqlc.Queries, current sqlc.Repository, u *sqlc.UpdateRepositoryParams) (bool, error) {
+		if current.SetupMode.String == models.SetupOAuth {
+			return false, apperrors.RepositoryManaged()
+		}
 		if !current.HookId.Valid {
 			return false, apperrors.DeployKeyNotApplicable()
 		}
@@ -131,6 +137,7 @@ func (s *Service) Unlink(ctx context.Context, org, project uuid.UUID) (models.Re
 	if err != nil {
 		return models.Repository{}, err
 	}
+	revoke := s.projectTokenRevoker(ctx, org, project)
 	var row sqlc.Repository
 	err = dbtx.Run(ctx, s.db, func(q *sqlc.Queries) error {
 		if err := activeProject(ctx, q, org, project); err != nil {
@@ -155,6 +162,7 @@ func (s *Service) Unlink(ctx context.Context, org, project uuid.UUID) (models.Re
 	if err != nil {
 		return models.Repository{}, err
 	}
+	revoke()
 	repo := s.repositoryOf(row)
 	data := map[string]string{"Transport": repo.Transport}
 	if u, err := url.Parse(repo.CloneURL); err == nil && u.Hostname() != "" {

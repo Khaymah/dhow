@@ -28,7 +28,7 @@ func sourcesFor(in Infra, values *keys.Values, bus *eventbus.Bus, limiter rateli
 	}
 	return sources.NewService(sources.Options{
 		DB: in.Pool, Bus: bus, Log: in.Log, Now: in.Now, Values: values, PublicURL: in.Config.PublicURL.String(),
-		Triggers: sink, Limiter: limiter,
+		Triggers: sink, Limiter: limiter, APITLS: in.GitLabTLS,
 		GitHub: sources.GitHubOptions{TLS: in.GitHubTLS}, Dialer: netguard.Dialer{Policy: netguard.Policy{Allowed: in.Config.Sources.AllowPrivate}, Lookup: in.GitLookup, Dial: in.GitDial},
 	})
 }

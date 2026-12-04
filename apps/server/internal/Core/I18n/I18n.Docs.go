@@ -61,6 +61,8 @@ var (
 	refGitHubApp      = docsRef{pageGitHub, "إنشاء-التطبيق", "create-the-app"}
 	refGitHubConnect  = docsRef{pageGitHub, "ربط-مؤسسة", "connect-an-organization"}
 	refGitHubTrouble  = docsRef{pageGitHub, "استكشاف-الأخطاء", "troubleshooting"}
+	refGitLab         = docsRef{pageGit, "ربط-gitlab", "connect-gitlab"}
+	refGitLabApp      = docsRef{pageGit, "تسجيل-تطبيق-gitlab", "register-a-gitlab-application"}
 	refProjectLink    = docsRef{pageProjects, "ربط-مستودع", "link-a-repository"}
 	refProjectRuns    = docsRef{pageProjects, "التنفيذات", "runs"}
 	refProjectManual  = docsRef{pageProjects, "التنفيذ-اليدوي", "manual-runs"}
@@ -176,6 +178,13 @@ var docsRefs = map[string]docsRef{
 	"GITHUB_REQUEST_FAILED":                refGitHubTrouble,
 	"GIT_CONNECTION_UNAVAILABLE":           refGitHubConnect,
 	"REPOSITORY_ALREADY_LINKED":            refProjectLink,
+	"GITLAB_APP_NOT_REGISTERED":            refGitLabApp,
+	"GITLAB_PUBLIC_URL_MISSING":            refGitLabApp,
+	"GITLAB_FLOW_INVALID":                  refGitLab,
+	"GITLAB_SCOPE_MISSING":                 refGitLabApp,
+	"GITLAB_PROJECT_ACCESS":                refGitLab,
+	"GITLAB_UNAVAILABLE":                   refGitLab,
+	"REPOSITORY_MANAGED_BY_PROVIDER":       refGitLab,
 	"RUN_NOT_RERUNNABLE":                   refProjectRuns,
 	"RUN_NOT_AWAITING_APPROVAL":            refProjectRuns,
 	"SHA_NOT_ON_REF":                       refProjectManual,

@@ -50,13 +50,13 @@ WHERE "Kind" IN ('manifest', 'install') AND NOT "IsDeleted"
 -- name: GitHubConnectionsList :many
 SELECT *
 FROM "GitConnections"
-WHERE "OrganizationId" = @organization_id AND NOT "IsDeleted"
+WHERE "OrganizationId" = @organization_id AND "Provider" = 'github' AND NOT "IsDeleted"
 ORDER BY "CreatedAt", "Id";
 
 -- name: GitHubConnectionGet :one
 SELECT *
 FROM "GitConnections"
-WHERE "Id" = @id AND "OrganizationId" = @organization_id AND NOT "IsDeleted";
+WHERE "Id" = @id AND "OrganizationId" = @organization_id AND "Provider" = 'github' AND NOT "IsDeleted";
 
 -- name: GitHubConnectionByInstallation :one
 SELECT *

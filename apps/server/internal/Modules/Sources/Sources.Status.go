@@ -106,7 +106,7 @@ func (s *Service) sendStatus(ctx context.Context, q *sqlc.Queries, row sqlc.Clai
 	}
 	now := s.now()
 	switch {
-	case err == nil || errors.Is(err, ErrUnsupported):
+	case err == nil || errors.Is(err, ErrUnsupported) || errors.Is(err, ErrTokenUnusable):
 		if err == nil {
 			pass.Sent++
 		} else {

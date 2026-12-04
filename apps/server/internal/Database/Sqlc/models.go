@@ -426,6 +426,17 @@ type GitHubApp struct {
 	CreatedByUserId     uuid.UUID
 }
 
+type GitLabApplication struct {
+	Id                 uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	IsDeleted          bool
+	BaseUrl            string
+	ClientId           string
+	ClientSecretSealed []byte
+	CreatedByUserId    uuid.UUID
+}
+
 type GitSetupFlow struct {
 	Id             uuid.UUID
 	CreatedAt      time.Time
@@ -437,6 +448,9 @@ type GitSetupFlow struct {
 	OrganizationId *uuid.UUID
 	ExpiresAt      time.Time
 	ConsumedAt     *time.Time
+	ProjectId      *uuid.UUID
+	BaseUrl        pgtype.Text
+	RemoteProject  pgtype.Text
 }
 
 type IngestToken struct {
@@ -960,6 +974,11 @@ type Repository struct {
 	HookId                     pgtype.Text
 	LastDeliveryAt             *time.Time
 	CreatedByUserId            uuid.UUID
+	SetupMode                  pgtype.Text
+	ApiTokenSealed             []byte
+	ApiTokenExpiresAt          *time.Time
+	ApiTokenRenewingUntil      *time.Time
+	ApiTokenLostAt             *time.Time
 }
 
 type RoleBinding struct {
@@ -1285,4 +1304,5 @@ type WebhookDelivery struct {
 	Sha            pgtype.Text
 	Outcome        string
 	Reason         pgtype.Text
+	Note           pgtype.Text
 }

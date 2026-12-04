@@ -14,6 +14,7 @@ import (
 const (
 	providerGeneric = "generic"
 	providerGitHub  = "github"
+	providerGitLab  = "gitlab"
 	inputBoolean    = "boolean"
 	inputChoice     = "choice"
 )
@@ -180,4 +181,8 @@ func needsContext(rows []sqlc.RunJob) (map[string]any, error) {
 		out[id] = v
 	}
 	return out, nil
+}
+
+func usesDiscovery(provider string) bool {
+	return provider == providerGeneric || provider == providerGitLab
 }
