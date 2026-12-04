@@ -50,6 +50,8 @@ type Config struct {
 
 	Notify Notify
 
+	Updates Updates
+
 	Settings settingspec.Raw
 
 	OIDCProviders []OIDCProvider
@@ -117,6 +119,10 @@ func Load(getenv func(string) string) (Config, error) {
 	var notifyErrs []error
 	if cfg.Notify, notifyErrs = loadNotify(getenv); len(notifyErrs) > 0 {
 		errs = append(errs, notifyErrs...)
+	}
+	var updateErrs []error
+	if cfg.Updates, updateErrs = loadUpdates(getenv, dev); len(updateErrs) > 0 {
+		errs = append(errs, updateErrs...)
 	}
 	if cfg.TrustedProxies, err = parseTrustedProxies(getenv(EnvTrustedProxies)); err != nil {
 		errs = append(errs, fmt.Errorf("%s: %w", EnvTrustedProxies, err))

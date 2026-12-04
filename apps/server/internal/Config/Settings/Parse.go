@@ -110,6 +110,7 @@ type Settings struct {
 	BreachedPasswordCheck bool
 	RateLimits            RateLimits
 	Logs                  Logs
+	Updates               Updates
 }
 
 func (s Settings) AnyUserCreatesOrganizations() bool { return s.OrgCreation == OrgCreationAnyUser }
@@ -147,6 +148,9 @@ func Parse(raw Raw) (Settings, []FieldError) {
 	maxBytes, e = boundedInt(EnvJobLogMaxBytes, RuleLogMaxBytes, raw.Get(EnvJobLogMaxBytes), JobLogMaxBytesDefault, JobLogMaxBytesMin, JobLogMaxBytesMax)
 	add(e)
 	out.Logs.JobLogMaxBytes = int64(maxBytes)
+	var updateErrs []FieldError
+	out.Updates, updateErrs = parseUpdates(raw)
+	errs = append(errs, updateErrs...)
 	if len(errs) > 0 {
 		return Settings{}, errs
 	}
