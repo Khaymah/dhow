@@ -32,12 +32,25 @@ func TestCompareVersions(t *testing.T) {
 }
 
 func TestCompareVersionsRefusesWhatIsNotAVersion(t *testing.T) {
-	for _, bad := range []string{"", "v1.2.3", "1.2", "1.2.3+build", "01.2.3", "1.2.3-", "latest", "99999999999999999999.0.0"} {
+	for _, bad := range []string{"", "v1.2.3", "1.2", "1.2.3+build", "01.2.3", "1.2.3-", "latest", "1.0.0-rc..1", "1.0.0-.rc", "1.0.0-rc.", "1.0.0-rc.01", "1.0.0-01", "1.0.0-rc.1.00", "99999999999999999999.0.0"} {
 		if _, err := CompareVersions(bad, "1.0.0"); !errors.Is(err, ErrMalformed) {
 			t.Errorf("%q: got %v", bad, err)
 		}
 		if _, err := CompareVersions("1.0.0", bad); !errors.Is(err, ErrMalformed) {
 			t.Errorf("%q on the right: got %v", bad, err)
+		}
+	}
+}
+
+func TestPrerelease(t *testing.T) {
+	for _, good := range []string{"1.0.0-0", "1.0.0-rc.0", "1.0.0-rc.10", "1.0.0-alpha-1", "1.0.0-0a", "1.0.0-x.7.z.92"} {
+		if _, ok := prerelease(good); !ok {
+			t.Errorf("%q was refused", good)
+		}
+	}
+	for _, bad := range []string{"1.0.0-", "1.0.0-rc..1", "1.0.0-01", "1.0.0-rc.01", "1.0.0-rc."} {
+		if _, ok := prerelease(bad); ok {
+			t.Errorf("%q was accepted", bad)
 		}
 	}
 }

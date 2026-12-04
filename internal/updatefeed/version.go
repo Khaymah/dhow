@@ -44,8 +44,23 @@ func splitVersion(version string) (parsedVersion, bool) {
 	}
 	if m[4] != "" {
 		out.pre = strings.Split(m[4], ".")
+		if !validPrerelease(out.pre) {
+			return parsedVersion{}, false
+		}
 	}
 	return out, true
+}
+
+func validPrerelease(identifiers []string) bool {
+	for _, id := range identifiers {
+		if id == "" || strings.Trim(id, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-") != "" {
+			return false
+		}
+		if _, err := strconv.ParseUint(id, 10, 64); err == nil && len(id) > 1 && id[0] == '0' {
+			return false
+		}
+	}
+	return true
 }
 
 func comparePrerelease(a, b []string) int {

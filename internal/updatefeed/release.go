@@ -143,11 +143,10 @@ func (r Release) Validate() error {
 }
 
 func prerelease(version string) (string, bool) {
-	m := versionPattern.FindStringSubmatch(version)
-	if m == nil {
+	if _, ok := splitVersion(version); !ok {
 		return "", false
 	}
-	return m[4], true
+	return versionPattern.FindStringSubmatch(version)[4], true
 }
 
 func (r Release) checkIdentity() error {
