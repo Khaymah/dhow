@@ -118,7 +118,7 @@ helper_idle() { ! systemctl is-active --quiet dhow-update.service && ! systemctl
 settle() {
   local deadline=$((SECONDS + settle_seconds))
   while ((SECONDS < deadline)); do
-    if [[ -z $(journal_step) ]] && helper_idle && ready; then return 0; fi
+    if [[ -z $(journal_step) ]] && [[ ! -e /var/lib/dhow/update/request.json ]] && helper_idle && ready; then return 0; fi
     systemctl start --no-block dhow-update.service 2>/dev/null || true
     sleep 5
   done
