@@ -82,6 +82,63 @@ func (e OidcTestCheckCheck) Valid() bool {
 	}
 }
 
+// Defines values for SetUpdateSettingsRequestChannel.
+const (
+	Rc     SetUpdateSettingsRequestChannel = "rc"
+	Stable SetUpdateSettingsRequestChannel = "stable"
+)
+
+// Valid indicates whether the value is a known member of the SetUpdateSettingsRequestChannel enum.
+func (e SetUpdateSettingsRequestChannel) Valid() bool {
+	switch e {
+	case Rc:
+		return true
+	case Stable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetUpdateSettingsRequestCheck.
+const (
+	Off SetUpdateSettingsRequestCheck = "off"
+	On  SetUpdateSettingsRequestCheck = "on"
+)
+
+// Valid indicates whether the value is a known member of the SetUpdateSettingsRequestCheck enum.
+func (e SetUpdateSettingsRequestCheck) Valid() bool {
+	switch e {
+	case Off:
+		return true
+	case On:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetUpdateSettingsRequestPolicy.
+const (
+	All      SetUpdateSettingsRequestPolicy = "all"
+	Notify   SetUpdateSettingsRequestPolicy = "notify"
+	Security SetUpdateSettingsRequestPolicy = "security"
+)
+
+// Valid indicates whether the value is a known member of the SetUpdateSettingsRequestPolicy enum.
+func (e SetUpdateSettingsRequestPolicy) Valid() bool {
+	switch e {
+	case All:
+		return true
+	case Notify:
+		return true
+	case Security:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SettingSource.
 const (
 	Database SettingSource = "database"
@@ -201,7 +258,7 @@ type Envelope struct {
 
 // ErrorDetail defines model for ErrorDetail.
 type ErrorDetail struct {
-	// Code Stable machine-readable UPPER_SNAKE code: `INTERNAL`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `BAD_REQUEST`, `VALIDATION_FAILED`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `UNAUTHENTICATED`, `FORBIDDEN`, `CSRF_FAILED`, `INVALID_CREDENTIALS`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_BREACHED`, `SETUP_COMPLETED`, `SETUP_TOKEN_INVALID`, `CONFLICT`, `MFA_CHALLENGE_EXPIRED`, `INVALID_MFA_CODE`, `INVALID_CURRENT_FACTOR`, `ENROLLMENT_EXPIRED`, `PASSKEY_REJECTED`, `LAST_OWNER`, `ORGANIZATION_LIMIT`, `ROLE_NOT_ALLOWED`, `ALREADY_MEMBER`, `INVITATION_PENDING`, `INVITATION_INVALID`, `INVITATION_EMAIL_MISMATCH`, `INVITATION_ACCOUNT_EXISTS`, `SECOND_FACTOR_REQUIRED`, `SETTING_LOCKED_BY_ENV`, `SETTING_CHANGED`, `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`, `OIDC_PROVIDER_LINKED`, `OIDC_PROVIDER_ONLY_SIGN_IN`, `PROJECT_ARCHIVED`, `FORK_POLICY_NOT_ALLOWED`, `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`, `COMPOSE_PROJECT_TAKEN`, `TARGET_VERSION_CONFLICT`, `TARGET_HOST_BLOCKED`, `TARGET_HOST_UNREACHABLE`, `TARGET_KEY_NOT_FOUND`, `DEPLOY_PATH_INVALID`, `TARGET_KEY_NAME_TAKEN`, `TARGET_KEY_NEEDS_FACTOR`, `HOST_KEY_NOT_PENDING` or `HOST_KEY_FINGERPRINT_MISMATCH`.
+	// Code Stable machine-readable UPPER_SNAKE code: `INTERNAL`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `BAD_REQUEST`, `VALIDATION_FAILED`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `UNAUTHENTICATED`, `FORBIDDEN`, `CSRF_FAILED`, `INVALID_CREDENTIALS`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_BREACHED`, `SETUP_COMPLETED`, `SETUP_TOKEN_INVALID`, `CONFLICT`, `MFA_CHALLENGE_EXPIRED`, `INVALID_MFA_CODE`, `INVALID_CURRENT_FACTOR`, `ENROLLMENT_EXPIRED`, `PASSKEY_REJECTED`, `LAST_OWNER`, `ORGANIZATION_LIMIT`, `ROLE_NOT_ALLOWED`, `ALREADY_MEMBER`, `INVITATION_PENDING`, `INVITATION_INVALID`, `INVITATION_EMAIL_MISMATCH`, `INVITATION_ACCOUNT_EXISTS`, `SECOND_FACTOR_REQUIRED`, `SETTING_LOCKED_BY_ENV`, `SETTING_CHANGED`, `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `UPDATE_CHECK_OFF`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`, `OIDC_PROVIDER_LINKED`, `OIDC_PROVIDER_ONLY_SIGN_IN`, `PROJECT_ARCHIVED`, `FORK_POLICY_NOT_ALLOWED`, `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`, `COMPOSE_PROJECT_TAKEN`, `TARGET_VERSION_CONFLICT`, `TARGET_HOST_BLOCKED`, `TARGET_HOST_UNREACHABLE`, `TARGET_KEY_NOT_FOUND`, `DEPLOY_PATH_INVALID`, `TARGET_KEY_NAME_TAKEN`, `TARGET_KEY_NEEDS_FACTOR`, `HOST_KEY_NOT_PENDING` or `HOST_KEY_FINGERPRINT_MISMATCH`.
 	//
 	// Example: INTERNAL
 	Code    string              `json:"Code"`
@@ -251,6 +308,7 @@ type InstanceSettings struct {
 	Organizations OrganizationSettings `json:"Organizations"`
 	Passwords     PasswordSettings     `json:"Passwords"`
 	RateLimits    RateLimitSettings    `json:"RateLimits"`
+	Updates       UpdateSettings       `json:"Updates"`
 }
 
 // InstanceSettingsResponse defines model for InstanceSettingsResponse.
@@ -458,6 +516,27 @@ type SecretSetting struct {
 	Set bool `json:"Set"`
 }
 
+// SetUpdateSettingsRequest defines model for SetUpdateSettingsRequest.
+type SetUpdateSettingsRequest struct {
+	Channel *SetUpdateSettingsRequestChannel `json:"Channel,omitempty"`
+	Check   *SetUpdateSettingsRequestCheck   `json:"Check,omitempty"`
+
+	// CurrentFactor Proof of a factor the user already has. `password` is accepted only while the account has no second factor; afterwards one of `totp`, `recovery_code` or `passkey` is required. A wrong factor answers `INVALID_CURRENT_FACTOR` and is throttled like a sign-in attempt.
+	CurrentFactor CurrentFactor                   `json:"CurrentFactor"`
+	Policy        *SetUpdateSettingsRequestPolicy `json:"Policy,omitempty"`
+	Version       int64                           `json:"Version"`
+	Window        *string                         `json:"Window,omitempty"`
+}
+
+// SetUpdateSettingsRequestChannel defines model for SetUpdateSettingsRequest.Channel.
+type SetUpdateSettingsRequestChannel string
+
+// SetUpdateSettingsRequestCheck defines model for SetUpdateSettingsRequest.Check.
+type SetUpdateSettingsRequestCheck string
+
+// SetUpdateSettingsRequestPolicy defines model for SetUpdateSettingsRequest.Policy.
+type SetUpdateSettingsRequestPolicy string
+
 // SettingSource Where the value in effect comes from. An environment variable wins over the database.
 type SettingSource string
 
@@ -561,6 +640,15 @@ type UpdateRateLimitSettingsRequest struct {
 	Version                int64         `json:"Version"`
 }
 
+// UpdateSettings defines model for UpdateSettings.
+type UpdateSettings struct {
+	Channel StringSetting `json:"Channel"`
+	Check   StringSetting `json:"Check"`
+	Policy  StringSetting `json:"Policy"`
+	Version int64         `json:"Version"`
+	Window  StringSetting `json:"Window"`
+}
+
 // WebAuthnJson A W3C WebAuthn JSON structure (`PublicKeyCredentialCreationOptionsJSON`, `PublicKeyCredentialRequestOptionsJSON` or the `toJSON()` form of a `PublicKeyCredential`). It keeps the camelCase names of the WebAuthn specification, the only place where the API does not use PascalCase.
 type WebAuthnJson = json.RawMessage
 
@@ -596,6 +684,9 @@ type UpdatePasswordSettingsJSONRequestBody = UpdatePasswordSettingsRequest
 
 // UpdateRateLimitSettingsJSONRequestBody defines body for UpdateRateLimitSettings for application/json ContentType.
 type UpdateRateLimitSettingsJSONRequestBody = UpdateRateLimitSettingsRequest
+
+// SetUpdateSettingsJSONRequestBody defines body for SetUpdateSettings for application/json ContentType.
+type SetUpdateSettingsJSONRequestBody = SetUpdateSettingsRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -635,6 +726,9 @@ type ServerInterface interface {
 	// UpdateRateLimitSettings Change the rate limits
 	// (PUT /instance/settings/rate-limits)
 	UpdateRateLimitSettings(w http.ResponseWriter, r *http.Request)
+	// SetUpdateSettings Change the update check, the update policy, its window and the release channel
+	// (PUT /instance/settings/updates)
+	SetUpdateSettings(w http.ResponseWriter, r *http.Request)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -710,6 +804,12 @@ func (_ Unimplemented) UpdatePasswordSettings(w http.ResponseWriter, r *http.Req
 // UpdateRateLimitSettings Change the rate limits
 // (PUT /instance/settings/rate-limits)
 func (_ Unimplemented) UpdateRateLimitSettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SetUpdateSettings Change the update check, the update policy, its window and the release channel
+// (PUT /instance/settings/updates)
+func (_ Unimplemented) SetUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -914,6 +1014,20 @@ func (siw *ServerInterfaceWrapper) UpdateRateLimitSettings(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// SetUpdateSettings operation middleware
+func (siw *ServerInterfaceWrapper) SetUpdateSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetUpdateSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1047,6 +1161,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/instance/settings/logs", wrapper.UpdateLogSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/instance/settings/updates", wrapper.SetUpdateSettings)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/instance/settings/oidc", wrapper.GetOidcSettings)
@@ -1536,6 +1653,45 @@ func (response UpdateRateLimitSettingsdefaultJSONResponse) VisitUpdateRateLimitS
 	return err
 }
 
+type SetUpdateSettingsRequestObject struct {
+	Body *SetUpdateSettingsJSONRequestBody
+}
+
+type SetUpdateSettingsResponseObject interface {
+	VisitSetUpdateSettingsResponse(w http.ResponseWriter) error
+}
+
+type SetUpdateSettings200JSONResponse InstanceSettingsResponse
+
+func (response SetUpdateSettings200JSONResponse) VisitSetUpdateSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetUpdateSettingsdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response SetUpdateSettingsdefaultJSONResponse) VisitSetUpdateSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetInstanceSettings Every dashboard setting, with where each value comes from
@@ -1574,6 +1730,9 @@ type StrictServerInterface interface {
 	// UpdateRateLimitSettings Change the rate limits
 	// (PUT /instance/settings/rate-limits)
 	UpdateRateLimitSettings(ctx context.Context, request UpdateRateLimitSettingsRequestObject) (UpdateRateLimitSettingsResponseObject, error)
+	// SetUpdateSettings Change the update check, the update policy, its window and the release channel
+	// (PUT /instance/settings/updates)
+	SetUpdateSettings(ctx context.Context, request SetUpdateSettingsRequestObject) (SetUpdateSettingsResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -1963,6 +2122,37 @@ func (sh *strictHandler) UpdateRateLimitSettings(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateRateLimitSettingsResponseObject); ok {
 		if err := validResponse.VisitUpdateRateLimitSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetUpdateSettings operation middleware
+func (sh *strictHandler) SetUpdateSettings(w http.ResponseWriter, r *http.Request) {
+	var request SetUpdateSettingsRequestObject
+
+	var body SetUpdateSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetUpdateSettings(ctx, request.(SetUpdateSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetUpdateSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetUpdateSettingsResponseObject); ok {
+		if err := validResponse.VisitSetUpdateSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

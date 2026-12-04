@@ -104,6 +104,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest release the signed feed announced, and the state of the update check
+         * @description Needs `instance.settings.manage` (the instance owner, from a browser session); any other signed-in user gets `403 FORBIDDEN` and never sees the policy or the feed state. Nothing here installs anything in M10: the effective policy is always `notify`, and `Policy` is only what the owner saved for later versions. When the check is off (`DHOW_UPDATE_CHECK=off` or the dashboard setting) the answer says `Enabled: false` and the server has made no connection.
+         */
+        get: operations["getUpdates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/updates/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the signed feed now
+         * @description Needs `instance.settings.manage`. Verifies the feed exactly as the background check does, under the same advisory lock, and answers with the new state. A feed that is unreachable, expired or fails verification is not an error of this call: the answer is `200` and `LastErrorCode` says why, and the stored feed state is the one from before the call. Asking again within a minute of the last check does not connect again. When the check is off the answer is `409 UPDATE_CHECK_OFF` and no connection is made.
+         */
+        post: operations["checkForUpdates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/setup": {
         parameters: {
             query?: never;
@@ -3922,6 +3962,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/instance/settings/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the update check, the update policy, its window and the release channel
+         * @description Same rules as `PUT /instance/settings/mail`. `Check` turns the background check on or off. `Policy` and `Window` are saved now, but in M10 every policy only notifies: `security` and `all` install nothing. `Window` is `HH:MM-HH:MM` in UTC, or "" for any time. The feed address (`DHOW_UPDATE_URL`) cannot be changed here.
+         */
+        put: operations["setUpdateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/instance/settings/oidc": {
         parameters: {
             query?: never;
@@ -4084,12 +4144,21 @@ export interface components {
             RetentionDays: components["schemas"]["IntegerSetting"];
             JobLogMaxBytes: components["schemas"]["IntegerSetting"];
         };
+        UpdateSettings: {
+            /** Format: int64 */
+            Version: number;
+            Check: components["schemas"]["StringSetting"];
+            Policy: components["schemas"]["StringSetting"];
+            Window: components["schemas"]["StringSetting"];
+            Channel: components["schemas"]["StringSetting"];
+        };
         InstanceSettings: {
             Mail: components["schemas"]["MailSettings"];
             Organizations: components["schemas"]["OrganizationSettings"];
             Passwords: components["schemas"]["PasswordSettings"];
             RateLimits: components["schemas"]["RateLimitSettings"];
             Logs: components["schemas"]["LogSettings"];
+            Updates: components["schemas"]["UpdateSettings"];
         };
         InstanceSettingsResponse: components["schemas"]["Envelope"] & {
             Data?: components["schemas"]["InstanceSettings"];
@@ -4138,6 +4207,18 @@ export interface components {
             RetentionDays?: number;
             /** Format: int64 */
             JobLogMaxBytes?: number;
+        };
+        SetUpdateSettingsRequest: {
+            /** Format: int64 */
+            Version: number;
+            CurrentFactor: components["schemas"]["CurrentFactor"];
+            /** @enum {string} */
+            Check?: "on" | "off";
+            /** @enum {string} */
+            Policy?: "notify" | "security" | "all";
+            Window?: string;
+            /** @enum {string} */
+            Channel?: "stable" | "rc";
         };
         MailTest: {
             /** Format: email */
@@ -4275,7 +4356,7 @@ export interface components {
         };
         ErrorDetail: {
             /**
-             * @description Stable machine-readable UPPER_SNAKE code: `INTERNAL`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `BAD_REQUEST`, `VALIDATION_FAILED`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `UNAUTHENTICATED`, `FORBIDDEN`, `CSRF_FAILED`, `INVALID_CREDENTIALS`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_BREACHED`, `SETUP_COMPLETED`, `SETUP_TOKEN_INVALID`, `CONFLICT`, `MFA_CHALLENGE_EXPIRED`, `INVALID_MFA_CODE`, `INVALID_CURRENT_FACTOR`, `ENROLLMENT_EXPIRED`, `PASSKEY_REJECTED`, `LAST_OWNER`, `ORGANIZATION_LIMIT`, `ROLE_NOT_ALLOWED`, `ALREADY_MEMBER`, `INVITATION_PENDING`, `INVITATION_INVALID`, `INVITATION_EMAIL_MISMATCH`, `INVITATION_ACCOUNT_EXISTS`, `SECOND_FACTOR_REQUIRED`, `SETTING_LOCKED_BY_ENV`, `SETTING_CHANGED`, `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`, `OIDC_PROVIDER_LINKED`, `OIDC_PROVIDER_ONLY_SIGN_IN`, `PROJECT_ARCHIVED`, `FORK_POLICY_NOT_ALLOWED`, `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`, `COMPOSE_PROJECT_TAKEN`, `TARGET_VERSION_CONFLICT`, `TARGET_HOST_BLOCKED`, `TARGET_HOST_UNREACHABLE`, `TARGET_KEY_NOT_FOUND`, `DEPLOY_PATH_INVALID`, `TARGET_KEY_NAME_TAKEN`, `TARGET_KEY_NEEDS_FACTOR`, `HOST_KEY_NOT_PENDING` or `HOST_KEY_FINGERPRINT_MISMATCH`.
+             * @description Stable machine-readable UPPER_SNAKE code: `INTERNAL`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `BAD_REQUEST`, `VALIDATION_FAILED`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `UNAUTHENTICATED`, `FORBIDDEN`, `CSRF_FAILED`, `INVALID_CREDENTIALS`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_BREACHED`, `SETUP_COMPLETED`, `SETUP_TOKEN_INVALID`, `CONFLICT`, `MFA_CHALLENGE_EXPIRED`, `INVALID_MFA_CODE`, `INVALID_CURRENT_FACTOR`, `ENROLLMENT_EXPIRED`, `PASSKEY_REJECTED`, `LAST_OWNER`, `ORGANIZATION_LIMIT`, `ROLE_NOT_ALLOWED`, `ALREADY_MEMBER`, `INVITATION_PENDING`, `INVITATION_INVALID`, `INVITATION_EMAIL_MISMATCH`, `INVITATION_ACCOUNT_EXISTS`, `SECOND_FACTOR_REQUIRED`, `SETTING_LOCKED_BY_ENV`, `SETTING_CHANGED`, `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `UPDATE_CHECK_OFF`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`, `OIDC_PROVIDER_LINKED`, `OIDC_PROVIDER_ONLY_SIGN_IN`, `PROJECT_ARCHIVED`, `FORK_POLICY_NOT_ALLOWED`, `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`, `COMPOSE_PROJECT_TAKEN`, `TARGET_VERSION_CONFLICT`, `TARGET_HOST_BLOCKED`, `TARGET_HOST_UNREACHABLE`, `TARGET_KEY_NOT_FOUND`, `DEPLOY_PATH_INVALID`, `TARGET_KEY_NAME_TAKEN`, `TARGET_KEY_NEEDS_FACTOR`, `HOST_KEY_NOT_PENDING` or `HOST_KEY_FINGERPRINT_MISMATCH`.
              * @example INTERNAL
              */
             Code: string;
@@ -4389,6 +4470,81 @@ export interface components {
         };
         DoctorResponse: components["schemas"]["Envelope"] & {
             Data?: components["schemas"]["DoctorReport"];
+        };
+        UpdateSecurity: {
+            /** @enum {string} */
+            Severity: "none" | "low" | "moderate" | "high" | "critical";
+            Advisories: string[];
+        };
+        UpdateNotes: {
+            Ar: string;
+            En: string;
+        };
+        UpdateAction: {
+            Key: string;
+            /** Format: uri */
+            Url: string;
+        };
+        UpdateRelease: {
+            /** @example 1.4.2 */
+            Version: string;
+            /** Format: date-time */
+            Date: string;
+            /** @enum {string} */
+            Channel: "stable" | "rc";
+            /** @enum {string} */
+            Kind: "patch" | "minor" | "major" | "initial";
+            Security: components["schemas"]["UpdateSecurity"];
+            RequiresFrom?: string;
+            Contract: boolean;
+            Notes: components["schemas"]["UpdateNotes"];
+            NotesPath?: string;
+            Actions: components["schemas"]["UpdateAction"][];
+        };
+        UpdateStatus: {
+            /** @description False when the check is off. The server makes no connection then. */
+            Enabled: boolean;
+            /**
+             * @description What the owner saved.
+             * @enum {string}
+             */
+            Policy: "notify" | "security" | "all";
+            /**
+             * @description What the server does with it. In M10 it only notifies.
+             * @enum {string}
+             */
+            EffectivePolicy: "notify";
+            Window: string;
+            /** @enum {string} */
+            Channel: "stable" | "rc";
+            /** @description True when `DHOW_UPDATE_URL` points the check at another address. */
+            Mirror: boolean;
+            /** @description True when the check goes through an `HTTPS_PROXY`. */
+            Proxy: boolean;
+            CurrentVersion: string;
+            Latest?: components["schemas"]["UpdateRelease"];
+            /** @description True when `Latest` is newer than `CurrentVersion`. */
+            Available: boolean;
+            /** Format: date-time */
+            CheckedAt?: string;
+            /** Format: date-time */
+            VerifiedAt?: string;
+            /** Format: date-time */
+            NextCheckAt?: string;
+            /** Format: date-time */
+            TimestampExpiresAt?: string;
+            /** @enum {string} */
+            LastErrorCode?: "FEED_UNREACHABLE" | "FEED_SIGNATURE_INVALID" | "FEED_EXPIRED" | "FEED_ROLLBACK" | "FEED_TOO_LARGE" | "FEED_MALFORMED";
+            /** @description True when the check is on and the feed was not verified for 3 days. */
+            Stale: boolean;
+            /** @description True when the trusted feed has run out, so nothing about updates can be trusted until a check succeeds. */
+            Expired: boolean;
+            ClockSkewed: boolean;
+            /** Format: int32 */
+            ClockSkewSeconds: number;
+        };
+        UpdateStatusResponse: components["schemas"]["Envelope"] & {
+            Data?: components["schemas"]["UpdateStatus"];
         };
         SetupRequest: {
             SetupToken: string;
@@ -6986,6 +7142,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DoctorResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the update check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatusResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    checkForUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state after the check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatusResponse"];
                 };
             };
             default: components["responses"]["Error"];
@@ -12757,6 +12955,31 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateLogSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Every group, after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceSettingsResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setUpdateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetUpdateSettingsRequest"];
             };
         };
         responses: {
