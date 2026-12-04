@@ -97,3 +97,6 @@
 8. **F8، TLS على الـ loopback.** `sslmode=require` على `127.0.0.1` لـ `dhow_updater` فضل. المثبّت بعد إنشاء الدور بيتصل بـ `psql` بنفس البيانات (كلمة السر في `PGPASSWORD` مش في الـ argv) ولو فشل بيقف برسالة بتقول «فعّل `ssl` وأضف `hostssl` للدور في `pg_hba.conf`». و`dhow-server doctor` بيكرر الفحص. على RHEL الإعداد ده لسه يدوي.
 
 **اختبارات:** `gate_test.go` (والـ journal اللي بيكتبه الـ VM)، و`Update_units_test.go` (بوابة الوحدة، و`78`، ومفيش `ReadWritePaths` فوق `/usr/local/bin` ولا `/etc/systemd`، وحدود الـ path، والـ probe)، و`engine_test.go` (الـ pacing، وحلقة طلبات)، و`request_test.go` (FIFO وhardlink وdirectory وغير المالك والـ heartbeat)، و`adapters_test.go` (الأسرار بالـ descriptors ومفيش أثر على القرص)، و`ApplyHardening_test.go` (apply متوازٍ وSubmit متوازٍ، وstatus مش مملوك لـ root، والـ commands المزوّرة، وطلب غير معروف، ورقم أقدم بعد أحدث).
+
+## ملحق: نسخة مش release (2026-12-04)
+أول تشغيل لاختبار الـ VM على تنصيب جديد فشل في `dhow-update-recover.service`، لأن `updater.New` كان بيرفض أي نسخة مش SemVer (الـ binary المبني من commit اسمه `c880fd5`)، فالمثبّت وقف في الخطوة الأخيرة. الفحص اتنقل من `New` لـ `Apply` بس: نسخة مش release بتقدر تعمل `recover` و`rollback` و`gate` عادي، وأي طلب تحديث عليها بيترفض بـ `UPDATE_REQUEST_INVALID` من غير ما يلمس حاجة. الاختبار: `engine_version_test.go`.

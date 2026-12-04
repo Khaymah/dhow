@@ -67,9 +67,6 @@ type Engine struct {
 }
 
 func New(cfg Config, d Deps) (*Engine, error) {
-	if _, err := updatefeed.CompareVersions(cfg.Installed, cfg.Installed); err != nil {
-		return nil, fmt.Errorf("the installed version %q is not a release version: %w", cfg.Installed, err)
-	}
 	if cfg.InstalledBinary == "" || cfg.Arch == "" {
 		return nil, errors.New("the updater needs the installed binary path and the architecture")
 	}
