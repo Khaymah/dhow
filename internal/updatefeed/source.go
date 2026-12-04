@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -22,6 +23,7 @@ const (
 	UserAgent          = "Dhow"
 	AcceptType         = "application/json"
 	RequestTimeout     = 30 * time.Second
+	MinTransferRate    = 64 << 10
 	maxRedirects       = 3
 )
 
@@ -64,6 +66,7 @@ func MetadataClient(n NetworkOptions) *http.Client { return n.client() }
 
 func TargetsClient(n NetworkOptions) *http.Client {
 	client := n.client()
+	client.Timeout = 0
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) > maxRedirects {
 			return netguard.ErrRedirect
@@ -108,7 +111,7 @@ func (s HTTPSource) Fetch(ctx context.Context, name string, limit int64, etag st
 	if !validName(name) {
 		return Document{}, fmt.Errorf("%w: %q is not a feed file name", ErrMalformed, name)
 	}
-	ctx, cancel := context.WithTimeout(ctx, RequestTimeout)
+	ctx, cancel := context.WithTimeout(ctx, FetchTimeout(limit))
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.Base+name, nil)
 	if err != nil {
@@ -138,9 +141,9 @@ func readResponse(resp *http.Response, limit int64, conditional bool) (Document,
 	case resp.ContentLength > limit:
 		return Document{}, fmt.Errorf("%w: the server announced %d bytes", ErrTooLarge, resp.ContentLength)
 	}
-	body, err := netguard.ReadLimited(resp.Body, limit)
+	body, err := readLimited(resp.Body, limit)
 	switch {
-	case errors.Is(err, netguard.ErrTooLarge):
+	case errors.Is(err, ErrTooLarge):
 		return Document{}, fmt.Errorf("%w: the body is longer than %d bytes", ErrTooLarge, limit)
 	case err != nil:
 		return Document{}, fmt.Errorf("%w: %w", ErrUnreachable, err)
@@ -155,4 +158,19 @@ func retryAfter(value string) time.Duration {
 		return 0
 	}
 	return time.Duration(seconds) * time.Second
+}
+
+func FetchTimeout(limit int64) time.Duration {
+	return RequestTimeout + time.Duration(max(limit, 0)/MinTransferRate)*time.Second
+}
+
+func readLimited(r io.Reader, limit int64) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(r, max(limit, 0)+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(body)) > limit {
+		return nil, ErrTooLarge
+	}
+	return body, nil
 }

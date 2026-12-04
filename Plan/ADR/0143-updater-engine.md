@@ -100,3 +100,4 @@
 
 ## ملحق: نسخة مش release (2026-12-04)
 أول تشغيل لاختبار الـ VM على تنصيب جديد فشل في `dhow-update-recover.service`، لأن `updater.New` كان بيرفض أي نسخة مش SemVer (الـ binary المبني من commit اسمه `c880fd5`)، فالمثبّت وقف في الخطوة الأخيرة. الفحص اتنقل من `New` لـ `Apply` بس: نسخة مش release بتقدر تعمل `recover` و`rollback` و`gate` عادي، وأي طلب تحديث عليها بيترفض بـ `UPDATE_REQUEST_INVALID` من غير ما يلمس حاجة. الاختبار: `engine_version_test.go`.
+- **تحميل الأرشيف.** `updatefeed` كان بيقرا الجسم بـ `netguard.ReadLimited` اللي بيقص أي حد عند 5 MiB، والـ client بتاع الـ targets فيه `Timeout` 30 ثانية على الطلب كله، فأي أرشيف للسيرفر (حوالي 14 MiB) كان بيرجع `FEED_TOO_LARGE` والزرار مستحيل ينجح. اختبار الـ VM هو اللي كشفه. دلوقتي القراءة بالحجم الموقّع بالظبط من غير سقف خفي، والمهلة `RequestTimeout` زايد ثانية لكل 64 KiB من الحجم الموقّع، والـ metadata فضلت بمهلتها القصيرة. الاختبار: `fetch_test.go`.
