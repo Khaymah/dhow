@@ -404,3 +404,11 @@ func (s *Service) Facts(ctx context.Context) (installer.FeedFacts, bool) {
 		Expired: status.Expired, ClockSkewed: status.ClockSkewed, StateReset: status.StateReset,
 	}, true
 }
+
+func (s *Service) Host(context.Context) (installer.HostFacts, HostState, error) {
+	reporter, ok := s.helper.(HostReporter)
+	if !ok {
+		return installer.HostFacts{}, HostNotApplicable, nil
+	}
+	return reporter.Host()
+}

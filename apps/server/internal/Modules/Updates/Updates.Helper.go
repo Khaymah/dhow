@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	installer "github.com/Khaymah/dhow/apps/server/internal/Core/Installer"
 	"github.com/Khaymah/dhow/internal/updatefeed"
 )
 
@@ -166,36 +167,75 @@ func (h FileHelper) Submit(req HelperRequest) (err error) {
 	return errors.Join(linkErr, removeErr)
 }
 
-func (h FileHelper) Status() (st HelperStatus, found bool, err error) {
+func (h FileHelper) readTrusted(name string) (data []byte, found bool, err error) {
 	root, err := h.open()
 	if err != nil {
-		return HelperStatus{}, false, err
+		return nil, false, err
 	}
 	defer func() { err = errors.Join(err, root.Close()) }()
-	f, err := root.OpenFile(statusFileName, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, fs.ErrNotExist) {
-		return HelperStatus{}, false, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return HelperStatus{}, false, err
+		return nil, false, err
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
 	info, err := f.Stat()
 	if err != nil {
-		return HelperStatus{}, false, err
+		return nil, false, err
 	}
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 || info.Size() > maxStatusBytes {
-		return HelperStatus{}, false, fmt.Errorf("%w: it is not a plain file of at most %d bytes that others cannot write", ErrHelperStatus, maxStatusBytes)
+		return nil, false, fmt.Errorf("%w: it is not a plain file of at most %d bytes that others cannot write", ErrHelperStatus, maxStatusBytes)
 	}
 	if !h.ownedByTrusted(info) {
-		return HelperStatus{}, false, fmt.Errorf("%w: it is not owned by the update helper", ErrHelperStatus)
+		return nil, false, fmt.Errorf("%w: it is not owned by the update helper", ErrHelperStatus)
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxStatusBytes+1))
-	if err != nil {
+	data, err = io.ReadAll(io.LimitReader(f, maxStatusBytes+1))
+	return data, err == nil, err
+}
+
+func (h FileHelper) Status() (HelperStatus, bool, error) {
+	data, found, err := h.readTrusted(statusFileName)
+	if err != nil || !found {
 		return HelperStatus{}, false, err
 	}
-	st, err = parseStatus(data)
+	st, err := parseStatus(data)
 	return st, err == nil, err
+}
+
+type HostState int
+
+const (
+	HostNotApplicable HostState = iota
+	HostMissing
+	HostReported
+)
+
+type HostReporter interface {
+	Host() (installer.HostFacts, HostState, error)
+}
+
+func (h FileHelper) Host() (installer.HostFacts, HostState, error) {
+	root, err := h.open()
+	if errors.Is(err, fs.ErrNotExist) {
+		return installer.HostFacts{}, HostNotApplicable, nil
+	}
+	if err != nil {
+		return installer.HostFacts{}, HostMissing, err
+	}
+	if err := root.Close(); err != nil {
+		return installer.HostFacts{}, HostMissing, err
+	}
+	data, found, err := h.readTrusted(installer.HostFactsFile)
+	if err != nil || !found {
+		return installer.HostFacts{}, HostMissing, err
+	}
+	facts, err := installer.ParseHostFacts(data)
+	if err != nil {
+		return installer.HostFacts{}, HostMissing, err
+	}
+	return facts, HostReported, nil
 }
 
 func parseStatus(data []byte) (HelperStatus, error) {

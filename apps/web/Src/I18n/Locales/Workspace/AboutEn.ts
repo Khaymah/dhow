@@ -17,7 +17,7 @@ export const AboutEn = {
   'about.status.fail': 'Failed',
   'about.checks.title': 'Server checks',
   'about.checks.hostNote':
-    'Some checks need root on the host, such as file permissions and the update timer. Run dhow-server doctor on the server to run them.',
+    'The update helper writes the checks that need root on the host, such as backup age and the timers. They appear here after its first run. Without the helper, run dhow-server doctor on the server.',
   'about.links.title': 'Documentation',
   'about.link.install': 'Install guide',
   'about.link.doctor': 'About Dhow and the server checks',

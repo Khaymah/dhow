@@ -24,6 +24,7 @@ const OWNER_CHECKS = [
   { Code: 'migrations', Status: 'fail', Title: 'فحص الجاهزية: migrations', Fix: FIX },
   { Code: 'mptcp', Status: 'warn', Title: 'MPTCP في نواة النظام', Fix: 'عطّل MPTCP' },
   { Code: 'clock', Status: 'info', Title: 'ساعة السيرفر' },
+  { Code: 'backupAge', Status: 'warn', Title: 'عمر آخر نسخة احتياطية 60 ساعة', Fix: 'خذ نسخة الآن', DocsPath: 'install/backup.md#نسخة-يومية' },
 ];
 
 const open = (body: Record<string, unknown>) => {
@@ -69,6 +70,17 @@ describe('AboutBody', () => {
     expect(within(note).getByText(Ar['about.status.info'])).toBeInTheDocument();
     expect(within(note).queryByText(Ar['api.error.fix'])).not.toBeInTheDocument();
     expect(screen.getByText(Ar['about.checks.hostNote'])).toBeInTheDocument();
+  });
+
+  it('links a warning to the page that explains it, and gives a check without a page no link', async () => {
+    open(report(OWNER_CHECKS));
+    const list = await screen.findByRole('list', { name: Ar['about.checks.title'] });
+    const row = within(list).getByText('عمر آخر نسخة احتياطية 60 ساعة').closest('li');
+    if (row === null) throw new Error('no backup row');
+    const link = within(row).getByRole('link');
+    expect(link).toHaveAttribute('href', 'https://khaymah.github.io/dhow/ar/install/backup.html#%D9%86%D8%B3%D8%AE%D8%A9-%D9%8A%D9%88%D9%85%D9%8A%D8%A9');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(within(list).getAllByRole('link')).toHaveLength(1);
   });
 
   it('shows the documentation links in the language of the page and opens them in a new tab safely', async () => {

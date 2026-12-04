@@ -25,6 +25,7 @@ const (
 	feedName        = "feed.json"
 	paceName        = "pace.json"
 	HeartbeatName   = "helper-ready"
+	HostFileName    = "host.json"
 	paceSchema      = 1
 	paceFileLimit   = 1 << 10
 	publicFileMode  = 0o644
@@ -236,6 +237,10 @@ type paceDoc struct {
 
 func (s DiskStore) Heartbeat() error {
 	return inDir(s.RequestDir, func(root *os.Root) error { return writeAtomic(root, HeartbeatName, []byte("ready\n"), publicFileMode) })
+}
+
+func (s DiskStore) WriteHost(data []byte) error {
+	return inDir(s.RequestDir, func(root *os.Root) error { return writeAtomic(root, HostFileName, data, publicFileMode) })
 }
 
 func (s DiskStore) ReadPace() (time.Time, error) {

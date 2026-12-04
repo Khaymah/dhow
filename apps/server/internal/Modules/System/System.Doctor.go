@@ -29,8 +29,18 @@ type FeedReader interface {
 	Facts(ctx context.Context) (installer.FeedFacts, bool)
 }
 
+type HostReader interface {
+	HostReport(ctx context.Context) (installer.HostReport, bool)
+}
+
+type SourceReader interface {
+	SettingSources() (installer.SettingSources, bool)
+}
+
 type DoctorOptions struct {
 	Feed     FeedReader
+	Hosts    HostReader
+	Sources  SourceReader
 	Host     installer.System
 	StateDir string
 	Clock    ClockSource
@@ -102,10 +112,25 @@ func (s *DoctorService) checks(ctx context.Context, health models.HealthStatus) 
 			in.Feed = &facts
 		}
 	}
-	found := installer.ServerChecks(ctx, in, installer.NewMessages(installerLang(i18n.LocaleFrom(ctx))))
+	if s.opts.Hosts != nil {
+		if report, applicable := s.opts.Hosts.HostReport(ctx); applicable {
+			in.Host = &report
+		}
+	}
+	if s.opts.Sources != nil {
+		if sources, known := s.opts.Sources.SettingSources(); known {
+			in.Sources = &sources
+		}
+	}
+	locale := i18n.LocaleFrom(ctx)
+	found := installer.ServerChecks(ctx, in, installer.NewMessages(installerLang(locale)))
 	out := make([]models.DoctorCheck, 0, len(found))
 	for _, c := range found {
-		out = append(out, models.DoctorCheck{Code: c.Code, Status: statusOf(c.Severity), Title: c.Title, Fix: c.Fix})
+		check := models.DoctorCheck{Code: c.Code, Status: statusOf(c.Severity), Title: c.Title, Fix: c.Fix}
+		if c.Severity >= installer.SeverityWarn {
+			check.DocsPath = i18n.DoctorDocsPath(locale, c.Code)
+		}
+		out = append(out, check)
 	}
 	return out
 }
@@ -152,6 +177,9 @@ func doctorToGen(r models.DoctorReport, withChecks bool) gen.DoctorReport {
 		item := gen.DoctorCheck{Code: c.Code, Status: gen.DoctorStatus(c.Status), Title: c.Title}
 		if c.Fix != "" {
 			item.Fix = ptr(c.Fix)
+		}
+		if c.DocsPath != "" {
+			item.DocsPath = ptr(c.DocsPath)
 		}
 		checks = append(checks, item)
 	}

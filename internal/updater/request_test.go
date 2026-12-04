@@ -315,6 +315,25 @@ func TestAHardLinkedRequestIsReadOnceAndConsumingItLeavesTheOtherLink(t *testing
 	}
 }
 
+func TestWriteHostReplacesTheFileAtomicallyAndReadableByTheService(t *testing.T) {
+	s := diskStore(t)
+	for _, doc := range []string{`{"Schema":1}`, `{"Schema":2}`} {
+		if err := s.WriteHost([]byte(doc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(s.RequestDir, HostFileName)
+	data, err := os.ReadFile(path)
+	info, statErr := os.Lstat(path)
+	if err != nil || statErr != nil || string(data) != `{"Schema":2}` || info.Mode().Perm() != publicFileMode {
+		t.Fatalf("host file %q %v %v %v", data, info, err, statErr)
+	}
+	entries, err := os.ReadDir(s.RequestDir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("the request folder holds %d entries after two writes: %v", len(entries), err)
+	}
+}
+
 func TestHeartbeatWritesAFreshReadyFileAndEveryRunBeats(t *testing.T) {
 	s := diskStore(t)
 	if err := s.Heartbeat(); err != nil {

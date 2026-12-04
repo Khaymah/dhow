@@ -72,20 +72,7 @@ func (d Doctor) updaterTLS(ctx context.Context) Finding {
 	return ok(title)
 }
 
-func (d Doctor) permissions() Finding {
-	return d.permissionsOf([]permCheck{
-		{BinaryPath, modeRootExec.Perm},
-		{ConfigDir, modeRootDir.Perm},
-		{CredentialsDir, modeRootDir.Perm},
-		{SecretKeyPath, modeRootPrivate.Perm},
-		{DatabaseURLPath, modeRootPrivate.Perm},
-		{KeyringPath, modeRootPrivate.Perm},
-		{BackupKeyPath, modeRootPrivate.Perm},
-		{EnvFilePath, modeRootPrivate.Perm},
-		{AnswersPath, modeRootPrivate.Perm},
-		{UnitPath, modeRootPublic.Perm},
-	})
-}
+func (d Doctor) permissions() Finding { return d.permissionsOf(nativePermChecks) }
 
 func (d Doctor) permissionsOf(checks []permCheck) Finding {
 	var wrong []permCheck

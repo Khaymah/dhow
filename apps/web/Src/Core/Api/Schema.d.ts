@@ -4482,6 +4482,11 @@ export interface components {
             Title: string;
             /** @description What to do, the same sentence as `dhow-server doctor`. Absent when the status is `ok` or `info`. */
             Fix?: string;
+            /**
+             * @description Relative path of a page under `docs/` (Arabic) or `docs/en/` (English), with an anchor already in the locale of the response, for a check that is `warn` or `fail`. Absent when no page helps.
+             * @example install/backup.md#a-daily-backup
+             */
+            DocsPath?: string;
         };
         DoctorReport: {
             ServerBuild: components["schemas"]["ServerBuild"];

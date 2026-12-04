@@ -6,16 +6,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"os/user"
 	"runtime"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	app "github.com/Khaymah/dhow/apps/server/internal/App"
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	installer "github.com/Khaymah/dhow/apps/server/internal/Core/Installer"
 	"github.com/Khaymah/dhow/internal/buildinfo"
 	"github.com/Khaymah/dhow/internal/updatefeed"
 	"github.com/Khaymah/dhow/internal/updater"
@@ -47,7 +50,9 @@ func runUpdate(ctx context.Context, args []string) error {
 	}
 	switch opts.Command {
 	case app.UpdateApply:
+		noteHost(ctx)
 		err = engine.Apply(ctx)
+		noteHost(ctx)
 	case app.UpdateRollback:
 		err = engine.Rollback(ctx, opts.Confirm)
 	default:
@@ -58,6 +63,37 @@ func runUpdate(ctx context.Context, args []string) error {
 		return werr
 	}
 	return err
+}
+
+func noteHost(ctx context.Context) {
+	uid, _, err := serviceIDs()
+	if err == nil {
+		store := newUpdateStore(uid)
+		err = store.Verify()
+		if err == nil {
+			var data []byte
+			data, err = json.Marshal(installer.CollectHostFacts(context.WithoutCancel(ctx), installer.NewHost(), time.Now()))
+			if err == nil {
+				err = store.WriteHost(data)
+			}
+		}
+	}
+	if err != nil {
+		slog.Warn("write the host checks", "error", err)
+	}
+}
+
+func serviceIDs() (uid, gid uint32, err error) {
+	owner, err := user.Lookup(updater.ServiceUser)
+	if err != nil {
+		return 0, 0, fmt.Errorf("find the service user: %w", err)
+	}
+	u, uidErr := strconv.ParseUint(owner.Uid, 10, 32)
+	g, gidErr := strconv.ParseUint(owner.Gid, 10, 32)
+	if err := errors.Join(uidErr, gidErr); err != nil {
+		return 0, 0, fmt.Errorf("the service user has no numeric id: %w", err)
+	}
+	return uint32(u), uint32(g), nil
 }
 
 func newUpdateStore(requestUID uint32) updater.DiskStore {
@@ -91,14 +127,9 @@ func printUpdateStatus(out io.Writer, store updater.DiskStore) error {
 }
 
 func newUpdateEngine() (*updater.Engine, error) {
-	owner, err := user.Lookup(updater.ServiceUser)
+	uid, gid, err := serviceIDs()
 	if err != nil {
-		return nil, fmt.Errorf("find the service user: %w", err)
-	}
-	uid, uidErr := strconv.ParseUint(owner.Uid, 10, 32)
-	gid, gidErr := strconv.ParseUint(owner.Gid, 10, 32)
-	if err := errors.Join(uidErr, gidErr); err != nil {
-		return nil, fmt.Errorf("the service user has no numeric id: %w", err)
+		return nil, err
 	}
 	migrate, err := config.LoadMigrate(os.Getenv)
 	if err != nil {
@@ -127,7 +158,7 @@ func newUpdateEngine() (*updater.Engine, error) {
 	}
 	keyFile := config.BackupKeyCredential(os.Getenv)
 	adminFile := config.UpdateAdminURLCredential(os.Getenv)
-	store := newUpdateStore(uint32(uid))
+	store := newUpdateStore(uid)
 	store.MotdPath = updater.PathMotd
 	runner := updater.ExecRunner{Stderr: os.Stderr}
 	systemd := updater.Systemd{Runner: runner}
@@ -139,7 +170,7 @@ func newUpdateEngine() (*updater.Engine, error) {
 		Store:  store,
 		Files: updater.DiskFiles{
 			StateDir: updater.PathStateDir, StageDir: updater.PathStage, PreviousDir: updater.PathPrevious, DryRunDir: updater.PathDryRun,
-			BinaryPath: updater.PathInstalledBinary, OwnUID: updater.RootUID, DryRunUID: uint32(uid), DryRunGID: uint32(gid),
+			BinaryPath: updater.PathInstalledBinary, OwnUID: updater.RootUID, DryRunUID: uid, DryRunGID: gid,
 		},
 		Tools: updater.CommandTools{
 			Runner: runner, KeyFile: keyFile, DatabaseURL: migrate.DatabaseURL, DatabaseName: dbConfig.Database,

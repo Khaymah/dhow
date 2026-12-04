@@ -265,14 +265,7 @@ func DocsPath(locale Locale, code string) string {
 	if !ok {
 		return ""
 	}
-	anchor := ref.ArAnchor
-	if locale == En {
-		anchor = ref.EnAnchor
-	}
-	if anchor == "" {
-		return ref.Page
-	}
-	return ref.Page + "#" + anchor
+	return pathOf(locale, ref)
 }
 
 func DocsCodes() []string {

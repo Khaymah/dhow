@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	installer "github.com/Khaymah/dhow/apps/server/internal/Core/Installer"
 	updates "github.com/Khaymah/dhow/apps/server/internal/Modules/Updates"
 	"github.com/Khaymah/dhow/internal/updater"
 )
@@ -49,4 +51,18 @@ func TestEveryStatusTheHelperWritesIsWhatTheServerReads(t *testing.T) {
 			assert.Equal(t, st.Commands, got.Commands)
 		}
 	}
+}
+
+func TestTheHostFactsTheHelperWritesAreWhatTheServerReads(t *testing.T) {
+	assert.Equal(t, installer.HostFactsFile, updater.HostFileName)
+	dir := t.TempDir()
+	facts := installer.CollectHostFacts(context.Background(), installer.NewHost(), time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC))
+	data, err := json.Marshal(facts)
+	require.NoError(t, err)
+	store := updater.DiskStore{RequestDir: dir, OwnUID: uint32(os.Getuid())}
+	require.NoError(t, store.WriteHost(data))
+	got, state, err := updates.FileHelper{Dir: dir, TrustedUID: uint32(os.Getuid())}.Host()
+	require.NoError(t, err)
+	assert.Equal(t, updates.HostReported, state)
+	assert.Equal(t, facts, got)
 }

@@ -112,6 +112,11 @@ type DoctorCheck struct {
 	// Code A stable name such as `database`, `disk` or `mptcp`.
 	Code string `json:"Code"`
 
+	// DocsPath Relative path of a page under `docs/` (Arabic) or `docs/en/` (English), with an anchor already in the locale of the response, for a check that is `warn` or `fail`. Absent when no page helps.
+	//
+	// Example: install/backup.md#a-daily-backup
+	DocsPath *string `json:"DocsPath,omitempty"`
+
 	// Fix What to do, the same sentence as `dhow-server doctor`. Absent when the status is `ok` or `info`.
 	Fix    *string      `json:"Fix,omitempty"`
 	Status DoctorStatus `json:"Status"`

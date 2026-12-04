@@ -26,6 +26,8 @@ type DoctorCheck struct {
 	Status DoctorStatus
 	Title  string
 	Fix    string
+
+	DocsPath string
 }
 
 type DoctorReport struct {
