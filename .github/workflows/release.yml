@@ -668,6 +668,7 @@ jobs:
             -image-repository "$IMAGE_REPOSITORY" -image-digest "$IMAGE_DIGEST"
             -notes-ar "docs/releases/${core}.md" -notes-en "docs/en/releases/${core}.md"
             -date "$(git log -1 --format=%cI "$COMMIT")" -out feed-out
+            -live-url https://khaymah.github.io/dhow/updates/
           )
           if [[ -f "deploy/release/feed/inputs/${VERSION}.json" ]]; then
             args+=(-inputs "deploy/release/feed/inputs/${VERSION}.json")

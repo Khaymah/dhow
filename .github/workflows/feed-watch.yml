@@ -94,7 +94,7 @@ jobs:
       contents: read
       issues: write
     env:
-      IDENTITY: ^https://github\.com/${{ github.repository }}/\.github/workflows/release\.yml@refs/tags/v
+      IDENTITY_BASE: https://github.com/${{ github.repository }}/.github/workflows/release.yml@refs/tags/
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -128,21 +128,9 @@ jobs:
             cosign verify-blob \
               --bundle "$dir/SHA256SUMS.sigstore.json" \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              --certificate-identity-regexp "$IDENTITY" \
+              --certificate-identity "${IDENTITY_BASE}${tag}" \
               "$dir/SHA256SUMS"
           done
-      - name: Verify the cosign signature of every image digest in the signed release files
-        if: steps.branch.outputs.exists == 'true'
-        run: |
-          go run ./deploy/release/feed monitor -meta "$RUNNER_TEMP/tuf-metadata" -sums-dir "$RUNNER_TEMP/sums" -images > "$RUNNER_TEMP/images.txt"
-          while read -r tag image; do
-            [[ -z "$tag" ]] && continue
-            cosign verify \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              --certificate-identity-regexp "$IDENTITY" \
-              "$image" > /dev/null
-            echo "verified $tag $image"
-          done < "$RUNNER_TEMP/images.txt"
       - name: Compare every archive and release file of the targets with the signed checksums
         if: steps.branch.outputs.exists == 'true'
         env:
@@ -162,6 +150,18 @@ jobs:
             fi
           fi
           exit "$status"
+      - name: Verify the cosign signature of every image digest in the signed release files
+        if: steps.branch.outputs.exists == 'true'
+        run: |
+          go run ./deploy/release/feed monitor -meta "$RUNNER_TEMP/tuf-metadata" -sums-dir "$RUNNER_TEMP/sums" -images > "$RUNNER_TEMP/images.txt"
+          while read -r tag image; do
+            [[ -z "$tag" ]] && continue
+            cosign verify \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity "${IDENTITY_BASE}${tag}" \
+              -- "$image" > /dev/null
+            echo "verified $tag $image"
+          done < "$RUNNER_TEMP/images.txt"
 
   report:
     name: Open an issue when a check failed
