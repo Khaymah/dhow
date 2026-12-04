@@ -1159,6 +1159,61 @@ export const HelpContentAr: IHelpContent = {
               ]
             }
           ]
+        },
+        {
+          "Kind": "security",
+          "Title": "إصلاحات أمنية",
+          "Body": [
+            {
+              "Type": "paragraph",
+              "Inline": [
+                {
+                  "Type": "text",
+                  "Text": "لا يوجد. هذا هو الإصدار الأول."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Kind": "actions",
+          "Title": "إجراءات مطلوبة",
+          "Body": [
+            {
+              "Type": "paragraph",
+              "Inline": [
+                {
+                  "Type": "text",
+                  "Text": "لا يوجد. هذا هو الإصدار الأول، فلا ترقية منه. ابدأ من "
+                },
+                {
+                  "Type": "link",
+                  "Doc": "install/compose.md",
+                  "Kind": "doc",
+                  "Text": "التثبيت بـ Docker Compose"
+                },
+                {
+                  "Type": "text",
+                  "Text": "."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Kind": "deprecations",
+          "Title": "ما سيتوقف لاحقًا",
+          "Body": [
+            {
+              "Type": "paragraph",
+              "Inline": [
+                {
+                  "Type": "text",
+                  "Text": "لا شيء مُعلن إيقافه حتى الآن."
+                }
+              ]
+            }
+          ]
         }
       ]
     }

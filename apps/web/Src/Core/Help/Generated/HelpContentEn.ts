@@ -1159,6 +1159,61 @@ export const HelpContentEn: IHelpContent = {
               ]
             }
           ]
+        },
+        {
+          "Kind": "security",
+          "Title": "Security fixes",
+          "Body": [
+            {
+              "Type": "paragraph",
+              "Inline": [
+                {
+                  "Type": "text",
+                  "Text": "None. This is the first release."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Kind": "actions",
+          "Title": "Actions required",
+          "Body": [
+            {
+              "Type": "paragraph",
+              "Inline": [
+                {
+                  "Type": "text",
+                  "Text": "None. This is the first release, so there is nothing to upgrade from. Start with "
+                },
+                {
+                  "Type": "link",
+                  "Doc": "install/compose.md",
+                  "Kind": "doc",
+                  "Text": "Install with Docker Compose"
+                },
+                {
+                  "Type": "text",
+                  "Text": "."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Kind": "deprecations",
+          "Title": "Deprecations",
+          "Body": [
+            {
+              "Type": "paragraph",
+              "Inline": [
+                {
+                  "Type": "text",
+                  "Text": "Nothing is deprecated yet."
+                }
+              ]
+            }
+          ]
         }
       ]
     }
