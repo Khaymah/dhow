@@ -40,6 +40,8 @@ On Fedora, Rocky Linux, AlmaLinux and RHEL, the installer first checks that PGDG
 
 Debian 12, Ubuntu 24.04, Rocky Linux 9 and Fedora 44 are tested end to end in CI (see [How it is tested](#how-it-is-tested)); Ubuntu 22.04, AlmaLinux and RHEL take the same code paths as their tested relatives. On any other distribution the installer runs in **manual mode**: it installs no packages, lists what is missing, and does everything else the same. With an existing PostgreSQL and an existing proxy, manual mode needs no packages at all. The installer always needs systemd.
 
+Debian 13 and Ubuntu 26.04 are not in the table, so they run in the manual mode. Install PostgreSQL 18 from PGDG first, then give the installer an answers file with `database.mode: existing`, `database.url_file` and `install_packages: false`. It then installs the service, the secrets, the update units and the daily backup as on any other distribution. We try this path on a virtual machine of each of the two ([How it is tested](#how-it-is-tested)).
+
 The installer runs as root. Only `install --dry-run` works without it.
 
 ### Host size
@@ -188,6 +190,8 @@ Every finding comes with its fix: a command, such as restarting the service, ren
 
 Run the installer of the newer release, for example `bash get.sh --version 1.3.0`. With the saved answers as defaults, the plan replaces the binary and the unit if they changed, keeps the secrets, the configuration and the data, and restarts the service. Migrations run automatically when Dhow starts, under a lock. If a migration fails Dhow does not start and the old schema stays in place. Take a backup first, and see [Upgrades and rolling back](upgrades.md) for when going back to the previous release is enough.
 
+On a systemd install the installer places the units of the update helper, so the instance owner can press **Update now** in the **Updates** page. The steps are in [Upgrading with the update button](upgrades.md#upgrading-with-the-update-button). To go back after an update, run `sudo dhow-server update rollback`, as in [Rolling back after an update with a root command](upgrades.md#rolling-back-after-an-update-with-a-root-command). If an update fails and the service stops in the state `NEEDS_ATTENTION`, follow the command that `sudo dhow-server update status` prints, and see the end of the same section.
+
 For Compose, the installer pins `DHOW_IMAGE` to its own version unless you pinned a digest in `.env`, which it keeps.
 
 ## Back up
@@ -211,3 +215,4 @@ Back up the database and `/etc/dhow` together, as shown in [Back up and restore]
 
 - Unit tests run the installer against a fake system: detection, plan building, the answers file, idempotency, rollback, doctor and uninstall, and that no secret reaches the output, a command line or the answers file. A test drives the interactive path through a real pseudo-terminal and checks that the database URL is not echoed.
 - The [Installer workflow](../../../.github/workflows/installer.yml) runs [`deploy/install/e2e/run.sh`](../../../deploy/install/e2e/run.sh) on Debian 12, Ubuntu 24.04, Rocky Linux 9 and Fedora 44 in a container that boots systemd. It installs from an answers file with PostgreSQL 18 from PGDG, checks readiness, the setup link in the journal, the file modes, the `systemd-analyze security` rating and an idempotent re-run, then runs `doctor`, `uninstall` and `uninstall --purge`. `make installer-e2e E2E_BASE=ubuntu:24.04` runs it locally.
+- The [VM workflow](../../../.github/workflows/vm-test.yml) runs [`deploy/server-vm/run.sh`](../../../deploy/server-vm/run.sh) on Debian 13 and Ubuntu 26.04 in a cloud image under QEMU/KVM, on manual dispatch, on every push to `main` and every week. The guest installs PostgreSQL 18 from PGDG, runs `dhow-server install --answers`, and checks readiness, a green `doctor`, the host report of the update helper, the age of a real backup in `doctor`, and that a switched-off timer is noticed. `make server-vm-test SERVER_VM_DISTROS=debian-13` runs it on a machine with KVM.

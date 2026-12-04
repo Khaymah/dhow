@@ -138,6 +138,8 @@ The unit orders itself after `postgresql.service` and `postgresql-18.service` wh
    dhow-server healthcheck
    ```
 
+If you copied the update units from `deploy/systemd/` and enabled them, the **Update now** button appears in the **Updates** page, and `sudo dhow-server update rollback` is enough to go back afterwards. The steps are in [Upgrading with the update button](upgrades.md#upgrading-with-the-update-button) and [Rolling back after an update with a root command](upgrades.md#rolling-back-after-an-update-with-a-root-command). Without these units the upgrade stays the steps above.
+
 Migrations run when Dhow starts, under a lock, so only one process migrates at a time. If a migration fails Dhow does not start and the old schema stays. To try the migrations before you upgrade, and to go back to the previous release, see [Upgrades and rolling back](upgrades.md). Going back with the binary alone is enough in most cases; you need the backup when a migration raised the database floor.
 
 ## Back up and restore

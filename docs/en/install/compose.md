@@ -117,6 +117,8 @@ docker compose pull
 docker compose up -d
 ```
 
+There is no update button with Compose. The **Updates** page shows ready upgrade commands pinned by digest for you to copy, and Dhow learns about the new release from the [update check](updates.md). To go back to the previous image, follow [Roll back](upgrades.md#roll-back).
+
 Database migrations run automatically when Dhow starts, under a lock, so only one container migrates at a time. If a migration fails the server does not start and the old schema stays in place. To try the migrations before you upgrade, and to go back to an older version, see [Upgrades and rolling back](upgrades.md). Going back with the previous image alone is enough in most cases; you need the backup you took in step 1 when a migration raised the database floor.
 
 ## Back up and restore

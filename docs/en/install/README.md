@@ -4,7 +4,27 @@
 
 Dhow is one server process with the web app built in, and a PostgreSQL 18 database. Its install methods are set in [ADR-0024](../../../Plan/ADR/0024-install-methods.md) and [ADR-0036](../../../Plan/ADR/0036-interactive-host-installer.md).
 
-## Choose a method
+## The recommended method for the beta
+
+Install Dhow with [Docker Compose](compose.md) on one host. This is the method the Dhow team tries on every release: CI runs the same bundle, tests an upgrade from one release to the next, and the Dhow image in it is pinned by digest and protected by a signature. PostgreSQL runs in its own container, so you prepare nothing but Docker. The steps, in order:
+
+1. [Download the bundle, verify its signature and start it](compose.md#quick-start).
+2. [Create the first instance owner account](compose.md#create-the-first-owner).
+3. [Put Dhow behind a reverse proxy](reverse-proxy.md) with a TLS certificate.
+4. [Take a backup and try restoring it](backup.md) before you put real data in.
+5. Run `dhow-server doctor` and read the [security checklist](#security-checklist) below.
+
+Do you want the **Update now** button and the host checks in the **About Dhow** page? Use the [interactive installer](installer.md) on Debian 12, Ubuntu 22.04 or 24.04, or Rocky Linux 9. On Debian 13 and Ubuntu 26.04 the installer runs in its [manual mode](installer.md#supported-systems): install PostgreSQL 18 first and give the installer its address, and the installer does everything else, including the update units and the daily backup. CI tries this path on a virtual machine of each of the two.
+
+Upgrading and rolling back depend on the method. Every page points to [Upgrades and rolling back](upgrades.md), so you know when going back to the previous binary or image is enough and when you need the backup:
+
+| | Docker Compose | Installer or systemd |
+|---|---|---|
+| Upgrade | [Download the new bundle and run `docker compose up -d`](compose.md#upgrade) | [The update button](upgrades.md#upgrading-with-the-update-button), or `get.sh --version` |
+| Roll back | [Set `DHOW_IMAGE` to the previous release](upgrades.md#roll-back) | [`sudo dhow-server update rollback`](upgrades.md#rolling-back-after-an-update-with-a-root-command) |
+| Learn that a new release is out | [The update check](updates.md) and the **Updates** page | [The update check](updates.md) and the **Updates** page |
+
+## All methods
 
 | Method | Status | Best for | You manage |
 |---|---|---|---|
