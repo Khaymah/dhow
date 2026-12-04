@@ -34,6 +34,7 @@ type DiskStore struct {
 	RequestUID uint32
 	OwnUID     uint32
 	TrustFrom  string
+	MotdPath   string
 }
 
 type failedDoc struct {
@@ -192,7 +193,11 @@ func (s DiskStore) WriteStatus(st Status) error {
 	if err != nil {
 		return err
 	}
-	return inDir(s.RequestDir, func(root *os.Root) error { return writeAtomic(root, statusName, data, publicFileMode) })
+	if err := inDir(s.RequestDir, func(root *os.Root) error { return writeAtomic(root, statusName, data, publicFileMode) }); err != nil {
+		return err
+	}
+	s.noteMotd(st)
+	return nil
 }
 
 func (s DiskStore) ReadFailed() ([]string, error) {

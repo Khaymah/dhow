@@ -19,6 +19,9 @@ const (
 	PreviousPrefix   = "dhow-server-"
 	keptBackupPrefix = "dhow-backup-"
 	DryRunBinary     = "dhow-server"
+	DryRunKeyName    = "backup-key"
+	DryRunURLName    = "database-url"
+	DryRunAdminName  = "admin-url"
 	binaryMode       = 0o755
 	dryRunBinaryMode = 0o700
 	backupMode       = 0o600
@@ -34,6 +37,10 @@ type DiskFiles struct {
 	DryRunUID   uint32
 	DryRunGID   uint32
 	TrustFrom   string
+
+	KeyFile      string
+	AdminURLFile string
+	DatabaseURL  string
 }
 
 func (d DiskFiles) Verify() error {
@@ -75,29 +82,39 @@ func (d DiskFiles) Stage(name string, data []byte) (string, error) {
 }
 
 func (d DiskFiles) ClearStage() error {
-	var errs []error
-	for _, dir := range []string{d.StageDir, d.DryRunDir} {
-		errs = append(errs, os.RemoveAll(dir), syncDir(filepath.Dir(dir)))
-	}
-	return errors.Join(errs...)
+	return errors.Join(os.RemoveAll(d.StageDir), syncDir(filepath.Dir(d.StageDir)), emptyDir(d.DryRunDir))
 }
 
 func (d DiskFiles) PrepareDryRun(binary, backup string) (workDir, binaryOut, backupOut string, err error) {
 	if err := checkAncestors(d.DryRunDir, d.OwnUID, d.TrustFrom); err != nil {
 		return "", "", "", err
 	}
-	if err := os.RemoveAll(d.DryRunDir); err != nil {
+	if err := emptyDir(d.DryRunDir); err != nil {
 		return "", "", "", err
 	}
-	if err := os.Mkdir(d.DryRunDir, privateDirMode); err != nil {
+	if err := os.Mkdir(d.DryRunDir, privateDirMode); err != nil && !errors.Is(err, fs.ErrExist) {
 		return "", "", "", err
 	}
 	binaryOut = filepath.Join(d.DryRunDir, DryRunBinary)
 	backupOut = filepath.Join(d.DryRunDir, filepath.Base(backup))
-	if err := errors.Join(copyAtomic(binary, binaryOut, dryRunBinaryMode), copyAtomic(backup, backupOut, backupMode)); err != nil {
+	copied := []string{binaryOut, backupOut}
+	jobs := []error{copyAtomic(binary, binaryOut, dryRunBinaryMode), copyAtomic(backup, backupOut, backupMode)}
+	if d.KeyFile != "" {
+		keyOut := filepath.Join(d.DryRunDir, DryRunKeyName)
+		copied, jobs = append(copied, keyOut), append(jobs, copyAtomic(d.KeyFile, keyOut, backupMode))
+	}
+	if d.AdminURLFile != "" {
+		adminOut := filepath.Join(d.DryRunDir, DryRunAdminName)
+		copied, jobs = append(copied, adminOut), append(jobs, copyAtomic(d.AdminURLFile, adminOut, backupMode))
+	}
+	if d.DatabaseURL != "" {
+		urlOut := filepath.Join(d.DryRunDir, DryRunURLName)
+		copied, jobs = append(copied, urlOut), append(jobs, writeFileAtomic(urlOut, []byte(d.DatabaseURL+"\n"), backupMode))
+	}
+	if err := errors.Join(jobs...); err != nil {
 		return "", "", "", err
 	}
-	for _, path := range []string{binaryOut, backupOut, d.DryRunDir} {
+	for _, path := range append(copied, d.DryRunDir) {
 		if err := os.Lchown(path, int(d.DryRunUID), int(d.DryRunGID)); err != nil {
 			return "", "", "", err
 		}
@@ -186,6 +203,36 @@ func copyAtomic(src, dst string, perm os.FileMode) (err error) {
 	}
 	if err := os.Rename(tmp.Name(), dst); err != nil {
 		return errors.Join(err, os.Remove(tmp.Name()))
+	}
+	return syncDir(dir)
+}
+
+func writeFileAtomic(dst string, data []byte, perm os.FileMode) error {
+	root, err := openRoot(filepath.Dir(dst))
+	if err != nil {
+		return err
+	}
+	return errors.Join(writeAtomic(root, filepath.Base(dst), data, perm), root.Close())
+}
+
+func emptyDir(dir string) error {
+	info, err := os.Lstat(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return err
+	case info.Mode()&os.ModeSymlink != 0 || !info.IsDir():
+		return os.RemoveAll(dir)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			return err
+		}
 	}
 	return syncDir(dir)
 }

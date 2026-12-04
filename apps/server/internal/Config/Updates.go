@@ -17,6 +17,9 @@ const (
 	EnvUpdateCheckName = "DHOW_UPDATE_CHECK"
 	envHTTPSProxyLc    = "https_proxy"
 
+	CredentialUpdateAdminURL = "dhow-update-admin-url" //nolint:gosec // The name of a systemd credential, not a credential.
+	UpdateRequestDir         = "/var/lib/dhow/update"
+
 	UpdateFeedStateSealLabel = "dhow/update-feed-state/v1"
 	UpdateFeedStateMacLabel  = "dhow/update-feed-state-mac/v1"
 
@@ -50,6 +53,15 @@ func (u Updates) AllowedRanges() []netip.Prefix {
 		netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("192.168.0.0/16"),
 		netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fc00::/7"),
 	}
+}
+
+func LoadUpdateNetwork(getenv func(string) string) (Updates, error) {
+	dev, err := parseBool(getenv(EnvDev))
+	if err != nil {
+		return Updates{}, fmt.Errorf("%s: %w", EnvDev, err)
+	}
+	out, errs := loadUpdates(getenv, dev)
+	return out, errors.Join(errs...)
 }
 
 func loadUpdates(getenv func(string) string, dev bool) (Updates, []error) {
@@ -106,4 +118,8 @@ func parseProxyURL(v string) (*url.URL, error) {
 		return nil, errors.New("must use https:// when it carries credentials, because http:// would send them in clear text")
 	}
 	return u, nil
+}
+
+func UpdateAdminURLCredential(getenv func(string) string) string {
+	return credentialPath(getenv(EnvCredentialsDirectory), CredentialUpdateAdminURL)
 }

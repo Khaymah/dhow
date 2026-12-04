@@ -19,6 +19,8 @@ const (
 	backupWrittenPrefix = "Backup written: "
 	restoreConfirmation = "replace-"
 	keepEnvironment     = "DHOW_BACKUP_KEEP="
+	databaseURLFileEnv  = "DHOW_DATABASE_URL_FILE="
+	credentialsDirEnv   = "CREDENTIALS_DIRECTORY="
 	databaseTimeout     = 15 * time.Second
 	databaseQuery       = "SELECT current_setting('server_version_num')::int, pg_database_size(current_database())"
 	versionNumberDivide = 10000
@@ -37,6 +39,7 @@ type CommandTools struct {
 	BackupDir    string
 	DumpCommand  string
 	ServiceUser  string
+	AdminURL     bool
 }
 
 func (t CommandTools) Database(ctx context.Context) (DatabaseInfo, error) {
@@ -91,9 +94,14 @@ func (t CommandTools) BackupCreate(ctx context.Context, binary string, keep int)
 }
 
 func (t CommandTools) DryRun(ctx context.Context, binary, backup, workDir string) error {
+	args := []string{"migrate", "dry-run", "--against-backup", backup, "--key-file", filepath.Join(workDir, DryRunKeyName), "--work-dir", workDir}
+	if t.AdminURL {
+		args = append(args, "--admin-url-file", filepath.Join(workDir, DryRunAdminName))
+	}
 	_, err := t.Runner.Run(ctx, Command{
 		Name: binary,
-		Args: []string{"migrate", "dry-run", "--against-backup", backup, "--key-file", t.KeyFile, "--work-dir", workDir},
+		Args: args,
+		Env:  []string{databaseURLFileEnv + filepath.Join(workDir, DryRunURLName), credentialsDirEnv},
 		User: t.ServiceUser,
 	})
 	return err

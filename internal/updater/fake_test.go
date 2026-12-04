@@ -480,8 +480,9 @@ func (w *world) RunningSha256(context.Context) (string, error) {
 }
 
 func (w *world) Quiesce(context.Context) error {
-	if err := w.step("Quiescer.Quiesce", false); err != nil {
+	if err := w.step("Quiescer.Quiesce", true); err != nil {
 		return err
 	}
+	w.running = false
 	return w.quiesceErr
 }

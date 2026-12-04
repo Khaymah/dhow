@@ -55,7 +55,7 @@ func TestApplyUpgradesAndRunsTheStepsInOrder(t *testing.T) {
 		t.Fatal("the old binary or the backup is not kept")
 	}
 	order := []string{
-		"Source.Release", "Source.Archive", "Files.Stage", "Tools.Database", "Tools.BackupCreate", "Tools.DryRun", "Quiescer.Quiesce",
+		"Source.Release", "Source.Archive", "Files.Stage", "Tools.Database", "Tools.BackupCreate", "Tools.DryRun",
 		"Files.SavePrevious", "Store.WriteJournal(swap)", "Files.Install", "Service.Restart", "Probe.Ready", "Store.WriteJournal(committed)", "Store.WriteLast",
 	}
 	last := -1
@@ -126,7 +126,7 @@ func TestApplyWaitsInsteadOfRefusingWhenTheWindowIsNotOpenOrDhowIsBusy(t *testin
 func TestApplyKeepsTheRequestWhenTheFeedIsUnreachableOrDhowCannotBeQuiet(t *testing.T) {
 	for name, setup := range map[string]func(w *world){
 		"unreachable": func(w *world) { w.feedErr = updatefeed.ErrUnreachable },
-		"not quiet":   func(w *world) { w.quiesceErr = errors.New("jobs are still running") },
+		"not quiet":   func(w *world) { w.release.Contract, w.quiesceErr = true, errors.New("jobs are still running") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
@@ -134,11 +134,35 @@ func TestApplyKeepsTheRequestWhenTheFeedIsUnreachableOrDhowCannotBeQuiet(t *test
 			if err := apply(t, w); err == nil {
 				t.Fatal("expected an error")
 			}
+			if w.release.Contract {
+				if w.serviceOps != 1 {
+					t.Fatalf("dhow was stopped for the backup and must be started again once, got %d starts", w.serviceOps)
+				}
+				w.serviceOps = 0
+			}
 			assertUntouched(t, w)
 			if w.request == nil {
 				t.Fatal("the request was consumed, so the next window cannot try again")
 			}
 		})
+	}
+}
+
+func TestContractReleaseStopsDhowBeforeTheBackupAndExpandReleaseDoesNot(t *testing.T) {
+	for _, contract := range []bool{false, true} {
+		w := newWorld(t)
+		w.release.Contract = contract
+		if err := apply(t, w); err != nil {
+			t.Fatal(err)
+		}
+		quiet := slices.Index(w.trace, "Quiescer.Quiesce")
+		backup := indexOf(t, w.trace, "Tools.BackupCreate")
+		if contract && (quiet < 0 || quiet > backup) {
+			t.Fatalf("the backup ran before dhow was quiet: %v", w.trace)
+		}
+		if !contract && quiet >= 0 {
+			t.Fatalf("an expand release stopped dhow: %v", w.trace)
+		}
 	}
 }
 

@@ -113,11 +113,19 @@ func newUpdateEngine() (*updater.Engine, error) {
 	if err != nil {
 		return nil, errors.New("the database address is not valid")
 	}
-	client, err := newFeedClient()
+	network, err := config.LoadUpdateNetwork(os.Getenv)
+	if err != nil {
+		return nil, fmt.Errorf("invalid configuration: %w", err)
+	}
+	dev, _ := strconv.ParseBool(os.Getenv(config.EnvDev))
+	client, err := newFeedClient(network, dev)
 	if err != nil {
 		return nil, err
 	}
+	keyFile := config.BackupKeyCredential(os.Getenv)
+	adminFile := config.UpdateAdminURLCredential(os.Getenv)
 	store := newUpdateStore(uint32(uid))
+	store.MotdPath = updater.PathMotd
 	runner := updater.ExecRunner{Stderr: os.Stderr}
 	systemd := updater.Systemd{Runner: runner}
 	return updater.New(updater.Config{
@@ -129,14 +137,15 @@ func newUpdateEngine() (*updater.Engine, error) {
 		Files: updater.DiskFiles{
 			StateDir: updater.PathStateDir, StageDir: updater.PathStage, PreviousDir: updater.PathPrevious, DryRunDir: updater.PathDryRun,
 			BinaryPath: updater.PathInstalledBinary, OwnUID: updater.RootUID, DryRunUID: uint32(uid), DryRunGID: uint32(gid),
+			KeyFile: keyFile, AdminURLFile: adminFile, DatabaseURL: migrate.DatabaseURL,
 		},
 		Tools: updater.CommandTools{
-			Runner: runner, KeyFile: config.BackupKeyCredential(os.Getenv), DatabaseURL: migrate.DatabaseURL, DatabaseName: dbConfig.Database,
-			BackupDir: updater.PathBackups, DumpCommand: updatePgDump, ServiceUser: updater.ServiceUser,
+			Runner: runner, KeyFile: keyFile, DatabaseURL: migrate.DatabaseURL, DatabaseName: dbConfig.Database,
+			BackupDir: updater.PathBackups, DumpCommand: updatePgDump, ServiceUser: updater.ServiceUser, AdminURL: adminFile != "",
 		},
 		Service:  systemd,
 		Probe:    updater.SystemdProbe{Systemd: systemd, HTTPReady: updater.HTTPReady{URL: readyURL}},
-		Quiescer: updater.NoQuiesce{},
+		Quiescer: updater.StopQuiesce{Service: systemd},
 	})
 }
 
@@ -145,12 +154,8 @@ type feedClients struct {
 	targets updatefeed.Source
 }
 
-func newFeedClient() (feedClients, error) {
-	metadata, err := updatefeed.NewHTTPSource(updatefeed.DefaultMetadataURL, updatefeed.MetadataClient(updatefeed.NetworkOptions{}), false)
-	if err != nil {
-		return feedClients{}, err
-	}
-	targets, err := updatefeed.NewHTTPSource(updatefeed.DefaultTargetsURL, updatefeed.TargetsClient(updatefeed.NetworkOptions{}), false)
+func newFeedClient(network config.Updates, dev bool) (feedClients, error) {
+	metadata, targets, err := app.NewUpdateSources(network, dev)
 	if err != nil {
 		return feedClients{}, err
 	}

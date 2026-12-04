@@ -30,15 +30,31 @@ const (
 	BackupUnitPath  = "/etc/systemd/system/" + BackupServiceName + ".service"
 	BackupTimerPath = "/etc/systemd/system/" + BackupServiceName + ".timer"
 	BackupDir       = config.DefaultBackupDir
-	UnitPath        = "/etc/systemd/system/" + ServiceName + ".service"
-	StateDir        = "/var/lib/dhow"
-	ComposeDir      = ConfigDir + "/compose"
-	ComposeFilePath = ComposeDir + "/compose.yaml"
-	ComposeEnvPath  = ComposeDir + "/.env"
-	ComposeSecrets  = ComposeDir + "/secrets"
-	ComposeKeyring  = ComposeSecrets + "/" + config.CredentialKeyring
-	ComposeBackup   = ComposeSecrets + "/" + config.CredentialBackupKey
-	PostgresSocket  = "/var/run/postgresql"
+
+	UpdateServiceName     = "dhow-update"
+	UpdateRecoverName     = "dhow-update-recover"
+	UpdateUnitDir         = "/etc/systemd/system/"
+	UpdateServicePath     = UpdateUnitDir + UpdateServiceName + ".service"
+	UpdatePathPath        = UpdateUnitDir + UpdateServiceName + ".path"
+	UpdateTimerPath       = UpdateUnitDir + UpdateServiceName + ".timer"
+	UpdateRecoverPath     = UpdateUnitDir + UpdateRecoverName + ".service"
+	UpdateRequestDir      = config.UpdateRequestDir
+	UpdateStateDir        = "/var/lib/dhow-update"
+	UpdateDryRunDir       = "/var/lib/dhow-dryrun"
+	MotdDir               = "/etc/motd.d"
+	UpdateDatabaseURLPath = CredentialsDir + "/dhow-update-database-url"
+	UpdateAdminURLPath    = CredentialsDir + "/" + config.CredentialUpdateAdminURL
+	UpdaterRole           = "dhow_updater"
+	updaterPostgresHost   = "127.0.0.1"
+	UnitPath              = "/etc/systemd/system/" + ServiceName + ".service"
+	StateDir              = "/var/lib/dhow"
+	ComposeDir            = ConfigDir + "/compose"
+	ComposeFilePath       = ComposeDir + "/compose.yaml"
+	ComposeEnvPath        = ComposeDir + "/.env"
+	ComposeSecrets        = ComposeDir + "/secrets"
+	ComposeKeyring        = ComposeSecrets + "/" + config.CredentialKeyring
+	ComposeBackup         = ComposeSecrets + "/" + config.CredentialBackupKey
+	PostgresSocket        = "/var/run/postgresql"
 )
 
 const (
@@ -76,6 +92,14 @@ var (
 	BackupUnitFile []byte
 	//go:embed Assets/dhow-backup.timer
 	BackupTimerFile []byte
+	//go:embed Assets/dhow-update.service
+	UpdateServiceFile []byte
+	//go:embed Assets/dhow-update.path
+	UpdatePathFile []byte
+	//go:embed Assets/dhow-update.timer
+	UpdateTimerFile []byte
+	//go:embed Assets/dhow-update-recover.service
+	UpdateRecoverFile []byte
 	//go:embed Assets/compose.yaml
 	ComposeFile []byte
 	//go:embed Assets/proxy/nginx.conf

@@ -23,6 +23,8 @@ const (
 	percent                  = 100
 )
 
+var errNotQuiet = errors.New("dhow could not be made quiet")
+
 type Config struct {
 	Installed         string
 	InstalledBinary   string
@@ -189,13 +191,10 @@ func (e *Engine) upgrade(ctx context.Context, req Request) error {
 		return failWith(CodeInternal, err)
 	}
 	if err := e.prepare(ctx, &j); err != nil {
-		if errors.Is(err, updatefeed.ErrUnreachable) {
-			return e.postpone(j, err)
+		if errors.Is(err, updatefeed.ErrUnreachable) || errors.Is(err, errNotQuiet) {
+			return e.postpone(ctx, j, err)
 		}
-		return e.abort(j, err)
-	}
-	if err := e.quiescer.Quiesce(ctx); err != nil {
-		return e.postpone(j, fail(CodeInternal, "dhow could not be made quiet, so the update waits for the next window: %w", err))
+		return e.abort(ctx, j, err)
 	}
 	return e.swapAndVerify(ctx, &j)
 }
@@ -229,6 +228,11 @@ func (e *Engine) prepare(ctx context.Context, j *Journal) error {
 	if err := e.preflight(ctx, rel, artifact); err != nil {
 		return err
 	}
+	if rel.Contract {
+		if err := e.quiesce(ctx, j); err != nil {
+			return err
+		}
+	}
 	e.progress(*j, "backup")
 	if j.Backup, err = e.tools.BackupCreate(ctx, e.cfg.InstalledBinary, e.cfg.BackupKeep); err != nil {
 		return fail(CodeBackupFailed, "%w", err)
@@ -237,6 +241,18 @@ func (e *Engine) prepare(ctx context.Context, j *Journal) error {
 		return fail(CodePreflightMigrate, "%w", err)
 	}
 	return e.store.WriteJournal(*j)
+}
+
+func (e *Engine) quiesce(ctx context.Context, j *Journal) error {
+	e.progress(*j, "quiesce")
+	j.Quiesced = true
+	if err := e.store.WriteJournal(*j); err != nil {
+		return failWith(CodeInternal, err)
+	}
+	if err := e.quiescer.Quiesce(ctx); err != nil {
+		return failWith(CodeInternal, fmt.Errorf("%w, so the update waits for the next window: %w", errNotQuiet, err))
+	}
+	return nil
 }
 
 func (e *Engine) dryRun(ctx context.Context, j Journal) error {
@@ -291,15 +307,15 @@ func (e *Engine) progress(j Journal, label string) {
 	}
 }
 
-func (e *Engine) abort(j Journal, cause error) error {
-	return errors.Join(cause, e.close(j, cause, true))
+func (e *Engine) abort(ctx context.Context, j Journal, cause error) error {
+	return errors.Join(cause, e.close(ctx, j, cause, true, true))
 }
 
-func (e *Engine) postpone(j Journal, cause error) error {
-	return errors.Join(cause, e.close(j, cause, false))
+func (e *Engine) postpone(ctx context.Context, j Journal, cause error) error {
+	return errors.Join(cause, e.close(ctx, j, cause, false, true))
 }
 
-func (e *Engine) close(j Journal, cause error, consume bool) error {
+func (e *Engine) close(ctx context.Context, j Journal, cause error, consume, start bool) error {
 	code := CodeOf(cause)
 	st := j.status(ResultFailed, code, messageFor(code))
 	st.FinishedAt = e.cfg.Now()
@@ -308,7 +324,11 @@ func (e *Engine) close(j Journal, cause error, consume bool) error {
 	if consume {
 		steps = append(steps, func() error { return e.store.ConsumeRequest(j.RequestId) })
 	}
-	steps = append(steps, e.files.ClearStage, e.store.RemoveJournal)
+	steps = append(steps, e.files.ClearStage)
+	if j.Quiesced && start {
+		steps = append(steps, func() error { return e.service.Restart(context.WithoutCancel(ctx)) })
+	}
+	steps = append(steps, e.store.RemoveJournal)
 	for _, step := range steps {
 		if err := step(); err != nil {
 			return err
@@ -320,18 +340,18 @@ func (e *Engine) close(j Journal, cause error, consume bool) error {
 func (e *Engine) swapAndVerify(ctx context.Context, j *Journal) error {
 	var err error
 	if j.FromSha256, err = e.files.Hash(e.cfg.InstalledBinary); err != nil {
-		return e.abort(*j, fail(CodeSwapFailed, "hash the installed binary: %w", err))
+		return e.abort(ctx, *j, fail(CodeSwapFailed, "hash the installed binary: %w", err))
 	}
 	if j.BinaryPrevious, err = e.files.SavePrevious(e.cfg.InstalledBinary, e.cfg.Installed); err != nil {
-		return e.abort(*j, fail(CodeSwapFailed, "save the current binary: %w", err))
+		return e.abort(ctx, *j, fail(CodeSwapFailed, "save the current binary: %w", err))
 	}
 	if saved, err := e.files.Hash(j.BinaryPrevious); err != nil || saved != j.FromSha256 {
-		return e.abort(*j, fail(CodeSwapFailed, "the saved copy of the current binary does not match it"))
+		return e.abort(ctx, *j, fail(CodeSwapFailed, "the saved copy of the current binary does not match it"))
 	}
 	e.progress(*j, "swap")
 	j.Step = StepSwap
 	if err := e.store.WriteJournal(*j); err != nil {
-		return e.abort(*j, failWith(CodeSwapFailed, err))
+		return e.abort(ctx, *j, failWith(CodeSwapFailed, err))
 	}
 	if err := e.files.Install(j.Staged, e.cfg.InstalledBinary); err != nil {
 		return e.rollbackAfter(ctx, *j, fail(CodeSwapFailed, "install the new binary: %w", err))

@@ -33,6 +33,7 @@ type Journal struct {
 	BinaryPrevious  string    `json:"BinaryPrevious"`
 	Staged          string    `json:"Staged"`
 	RestoreDatabase bool      `json:"RestoreDatabase"`
+	Quiesced        bool      `json:"Quiesced"`
 	FailureCode     string    `json:"FailureCode"`
 	StartedAt       time.Time `json:"StartedAt"`
 	FinishedAt      time.Time `json:"FinishedAt,omitzero"`

@@ -36,7 +36,8 @@ func (b *Builder) nativeSteps() []Step {
 		b.answersStep(),
 		b.startStep(),
 	)
-	return append(steps, b.backupSteps()...)
+	steps = append(steps, b.backupSteps()...)
+	return append(steps, b.updateSteps()...)
 }
 
 func generateSecretKey() ([]byte, error) {

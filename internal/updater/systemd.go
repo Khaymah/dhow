@@ -115,6 +115,8 @@ type SystemdProbe struct {
 	HTTPReady
 }
 
-type NoQuiesce struct{}
+type StopQuiesce struct {
+	Service Service
+}
 
-func (NoQuiesce) Quiesce(context.Context) error { return nil }
+func (q StopQuiesce) Quiesce(ctx context.Context) error { return q.Service.Stop(ctx) }

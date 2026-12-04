@@ -127,7 +127,7 @@ func (u uninstaller) nativeSteps() []Step {
 		_, err := run(ctx, u.sys, Cmd("systemctl", "daemon-reload"))
 		return err
 	}
-	steps := append(backupTimerOffSteps(u.sys, u.m), stop, unit)
+	steps := append(append(updateUnitsOffSteps(u.sys, u.m), backupTimerOffSteps(u.sys, u.m)...), stop, unit)
 	return append(steps,
 		u.removeStep(u.m.T(KeyStepRemoveBinary), BinaryPath),
 		u.removeStep(u.m.T(KeyStepRemoveConfig), EnvFilePath),
@@ -191,11 +191,11 @@ func (u uninstaller) purgeSteps() []Step {
 		d := u.det.Distro
 		steps = append(steps, Step{
 			Title:    u.m.T(KeyStepDropDatabase),
-			Commands: []string{"DROP DATABASE dhow; DROP ROLE dhow"},
+			Commands: []string{"DROP DATABASE dhow; DROP ROLE dhow_updater; DROP ROLE dhow"},
 			Apply:    func(ctx context.Context) error { return dropLocalDatabase(ctx, u.sys, d) },
 		})
 	}
-	steps = append(steps, u.removeStep(u.m.T(KeyStepRemoveData), ConfigDir, StateDir))
+	steps = append(steps, u.removeStep(u.m.T(KeyStepRemoveData), ConfigDir, StateDir, UpdateDryRunDir))
 	if u.a.Mode == ModeNative {
 		check := Cmd("getent", "passwd", ServiceUser)
 		steps = append(steps, Step{

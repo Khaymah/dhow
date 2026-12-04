@@ -1,0 +1,55 @@
+[Unit]
+Description=Finish or undo a Dhow update that was cut short
+Documentation=https://github.com/Khaymah/dhow/blob/main/docs/install/upgrades.md
+After=local-fs.target postgresql.service postgresql-18.service
+Before=dhow.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=root
+Group=root
+ExecStart=/usr/local/bin/dhow-server update recover --no-start
+EnvironmentFile=/etc/dhow/dhow.env
+Environment=DHOW_KEYRING_FILE=/etc/dhow/credentials/dhow-keyring
+LoadCredential=dhow-backup-key:/etc/dhow/credentials/dhow-backup-key
+LoadCredential=dhow-database-url:/etc/dhow/credentials/dhow-update-database-url
+LoadCredential=dhow-update-admin-url:/etc/dhow/credentials/dhow-update-admin-url
+TimeoutStartSec=30min
+StateDirectory=dhow-update dhow-update/backups
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/dhow-update
+ReadWritePaths=/usr/local/bin -/var/lib/dhow/update -/var/lib/dhow-dryrun -/etc/motd.d
+UMask=0077
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID CAP_SYS_PTRACE
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+DevicePolicy=closed
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=default
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+KeyringMode=private
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

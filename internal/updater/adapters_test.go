@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -278,7 +279,7 @@ func TestFileLockerAllowsOneHolder(t *testing.T) {
 func TestCommandToolsBuildArgvAndCheckTheBackupPath(t *testing.T) {
 	dir := "/var/lib/dhow-update/backups/pre-update"
 	runner := &recordedRunner{output: "Backup written: " + dir + "/dhow-backup-1.0.0-20261103T030000Z.dhowbak\nSize: 1 bytes\n"}
-	tools := CommandTools{Runner: runner, KeyFile: "/etc/dhow/backup.key", DatabaseName: "dhow", BackupDir: dir, DumpCommand: "pg_dump", ServiceUser: "dhow"}
+	tools := CommandTools{Runner: runner, KeyFile: "/etc/dhow/backup.key", DatabaseName: "dhow", BackupDir: dir, DumpCommand: "pg_dump", ServiceUser: "dhow", AdminURL: true}
 	path, err := tools.BackupCreate(t.Context(), installedPath, 3)
 	if err != nil || !strings.HasPrefix(path, dir) {
 		t.Fatalf("got %q %v", path, err)
@@ -302,7 +303,8 @@ func TestCommandToolsBuildArgvAndCheckTheBackupPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	dry := runner.commands[len(runner.commands)-1]
-	if dry.User != "dhow" || dry.Name != stagePath || strings.Join(dry.Args, " ") != "migrate dry-run --against-backup /b/file.dhowbak --key-file /etc/dhow/backup.key --work-dir /dryrun" {
+	if dry.User != "dhow" || dry.Name != stagePath || strings.Join(dry.Args, " ") != "migrate dry-run --against-backup /b/file.dhowbak --key-file /dryrun/backup-key --work-dir /dryrun --admin-url-file /dryrun/admin-url" ||
+		!slices.Equal(dry.Env, []string{"DHOW_DATABASE_URL_FILE=/dryrun/database-url", "CREDENTIALS_DIRECTORY="}) {
 		t.Fatalf("dry run %+v", dry)
 	}
 	if err := tools.BackupRestore(t.Context(), "/previous/dhow-server-1.0.0", "/b/file.dhowbak"); err != nil {

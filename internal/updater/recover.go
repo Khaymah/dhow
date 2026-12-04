@@ -47,7 +47,7 @@ func (e *Engine) recoverPending(ctx context.Context, opts RecoverOptions) error 
 	}
 	switch j.Step {
 	case StepPrepared:
-		return e.close(j, fail(CodeInterrupted, "the update was cut short before anything changed"), false)
+		return e.close(ctx, j, fail(CodeInterrupted, "the update was cut short before anything changed"), false, opts.Start)
 	case StepSwap, StepRollback:
 		return e.undo(ctx, j, opts.Start)
 	case StepCommitted:
@@ -77,7 +77,7 @@ func (e *Engine) undo(ctx context.Context, j Journal, start bool) error {
 		}
 		journalErr = e.store.WriteJournal(j)
 	}
-	databaseRestored, err := e.restore(ctx, j)
+	databaseRestored, err := e.restore(ctx, j, start)
 	if err != nil {
 		return errors.Join(journalErr, e.attention(ctx, j, err))
 	}
@@ -92,15 +92,17 @@ func (e *Engine) undo(ctx context.Context, j Journal, start bool) error {
 	return errors.Join(journalErr, e.finishRolledBack(j, databaseRestored))
 }
 
-func (e *Engine) restore(ctx context.Context, j Journal) (bool, error) {
+func (e *Engine) restore(ctx context.Context, j Journal, stopFirst bool) (bool, error) {
 	current, err := e.files.Hash(e.cfg.InstalledBinary)
 	if err != nil {
 		return false, fmt.Errorf("hash the installed binary: %w", err)
 	}
 	databaseRestored := false
 	if j.RestoreDatabase && current == j.ToSha256 {
-		if err := e.service.Stop(ctx); err != nil {
-			return false, fmt.Errorf("stop dhow: %w", err)
+		if stopFirst {
+			if err := e.service.Stop(ctx); err != nil {
+				return false, fmt.Errorf("stop dhow: %w", err)
+			}
 		}
 		if err := e.tools.BackupRestore(ctx, j.BinaryPrevious, j.Backup); err != nil {
 			return false, fmt.Errorf("restore the database: %w", err)

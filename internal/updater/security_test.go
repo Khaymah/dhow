@@ -263,7 +263,14 @@ func TestPrepareDryRunBuildsAnOwnedDirectoryAndReplacesALink(t *testing.T) {
 	if err := os.Symlink(elsewhere, dir); err != nil {
 		t.Fatal(err)
 	}
-	files := DiskFiles{DryRunDir: dir, OwnUID: uint32(uid), DryRunUID: uint32(uid), DryRunGID: uint32(gid), TrustFrom: base}
+	keyFile, adminFile := filepath.Join(src, "key"), filepath.Join(src, "admin")
+	if err := errors.Join(os.WriteFile(keyFile, []byte("key bytes\n"), 0o600), os.WriteFile(adminFile, []byte("postgres://admin\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	files := DiskFiles{
+		DryRunDir: dir, OwnUID: uint32(uid), DryRunUID: uint32(uid), DryRunGID: uint32(gid), TrustFrom: base,
+		KeyFile: keyFile, AdminURLFile: adminFile, DatabaseURL: "postgres://dhow@db/dhow",
+	}
 	work, gotBinary, gotBackup, err := files.PrepareDryRun(binary, backup)
 	if err != nil {
 		t.Fatal(err)
@@ -284,11 +291,19 @@ func TestPrepareDryRunBuildsAnOwnedDirectoryAndReplacesALink(t *testing.T) {
 	if got, _ := os.ReadFile(gotBackup); string(got) != "backup bytes" {
 		t.Fatal("the backup was not copied")
 	}
+	for name, want := range map[string]string{DryRunKeyName: "key bytes\n", DryRunAdminName: "postgres://admin\n", DryRunURLName: "postgres://dhow@db/dhow\n"} {
+		path := filepath.Join(work, name)
+		info, err := os.Lstat(path)
+		got, _ := os.ReadFile(path)
+		if err != nil || info.Mode().Perm() != 0o600 || info.Sys().(*syscall.Stat_t).Uid != uint32(uid) || string(got) != want {
+			t.Fatalf("%s: %v %v %q", name, info, err, got)
+		}
+	}
 	if err := files.ClearStage(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("the dry run directory was left behind")
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("the dry run directory keeps %d entries (%v), so a key copy would stay on disk", len(entries), err)
 	}
 }
 
