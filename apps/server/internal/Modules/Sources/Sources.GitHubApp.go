@@ -188,7 +188,7 @@ func (s *Service) manifestFor(name string) (string, error) {
 		"redirect_url":             s.publicURL + config.GitHubManifestBackPath,
 		"callback_urls":            []string{s.publicURL + config.GitHubCallbackPath},
 		"public":                   false,
-		"default_permissions":      map[string]string{"contents": "read", "metadata": "read", "checks": "write", "pull_requests": "read", "members": "read"},
+		"default_permissions":      permissionSet{"contents": "read", "metadata": "read", "checks": "write", "pull_requests": "read", "members": "read"},
 		"default_events":           []string{"push", "pull_request", "check_run"},
 		"request_oauth_on_install": true,
 	}

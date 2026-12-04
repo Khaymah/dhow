@@ -47,7 +47,7 @@ func checkKey(key *rsa.PrivateKey) (*rsa.PrivateKey, error) {
 }
 
 func SignAppJWT(key *rsa.PrivateKey, appID int64, now time.Time) (string, error) {
-	header, err := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT"})
+	header, err := json.Marshal(map[string]any{"alg": "RS256", "typ": "JWT"})
 	if err != nil {
 		return "", fmt.Errorf("encode the token header: %w", err)
 	}

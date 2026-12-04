@@ -9,12 +9,14 @@ import (
 	"github.com/Khaymah/dhow/internal/gitsource"
 )
 
+type permissionSet map[string]string
+
 var ErrRepositoryNotInInstallation = errors.New("the repository is not in the GitHub installation anymore")
 
 var (
-	permContentsRead = map[string]string{"contents": "read"}
-	permReadRefs     = map[string]string{"contents": "read", "pull_requests": "read"}
-	permChecksWrite  = map[string]string{"checks": "write"}
+	permContentsRead = permissionSet{"contents": "read"}
+	permReadRefs     = permissionSet{"contents": "read", "pull_requests": "read"}
+	permChecksWrite  = permissionSet{"checks": "write"}
 )
 
 type repoGrant struct {
@@ -22,7 +24,7 @@ type repoGrant struct {
 	repo  ghRepository
 }
 
-func scopeOK(tok ghToken, repository int64, permissions map[string]string) error {
+func scopeOK(tok ghToken, repository int64, permissions permissionSet) error {
 	for name, level := range permissions {
 		if tok.Permissions[name] != level {
 			return ErrCheckoutScope
@@ -39,7 +41,7 @@ func scopeOK(tok ghToken, repository int64, permissions map[string]string) error
 	return nil
 }
 
-func (s *Service) grantFor(ctx context.Context, a githubAccess, permissions map[string]string) (repoGrant, error) {
+func (s *Service) grantFor(ctx context.Context, a githubAccess, permissions permissionSet) (repoGrant, error) {
 	jwt, err := s.appJWT(ctx)
 	if err != nil {
 		return repoGrant{}, err

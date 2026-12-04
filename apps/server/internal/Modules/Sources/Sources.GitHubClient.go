@@ -231,7 +231,7 @@ func (g *githubAPI) userToken(ctx context.Context, clientID, clientSecret, code 
 	}
 	raw, err := g.send(ctx, apiRequest{
 		method: http.MethodPost, url: g.web + "/login/oauth/access_token", accept: "application/json",
-		body: map[string]string{"client_id": clientID, "client_secret": clientSecret, "code": code},
+		body: map[string]any{"client_id": clientID, "client_secret": clientSecret, "code": code},
 	})
 	if err != nil {
 		return "", err
@@ -307,7 +307,7 @@ func (g *githubAPI) administersOrganization(ctx context.Context, userToken, logi
 func (g *githubAPI) revokeUserToken(ctx context.Context, clientID, clientSecret, token string) error {
 	_, err := g.send(ctx, apiRequest{
 		method: http.MethodDelete, url: g.api + "/applications/" + url.PathEscape(clientID) + "/token",
-		basicID: clientID, basicPW: clientSecret, body: map[string]string{"access_token": token},
+		basicID: clientID, basicPW: clientSecret, body: map[string]any{"access_token": token},
 	})
 	return err
 }
@@ -318,14 +318,14 @@ func (g *githubAPI) installation(ctx context.Context, appJWT string, id int64) (
 	return out, err
 }
 
-func scopeBody(repository int64, permissions map[string]string) map[string]any {
+func scopeBody(repository int64, permissions permissionSet) map[string]any {
 	return map[string]any{"repository_ids": []int64{repository}, "permissions": permissions}
 }
 
 type ghToken struct {
-	Token        string            `json:"Token"`
-	ExpiresAt    time.Time         `json:"Expires_at"`
-	Permissions  map[string]string `json:"Permissions"`
+	Token        string        `json:"Token"`
+	ExpiresAt    time.Time     `json:"Expires_at"`
+	Permissions  permissionSet `json:"Permissions"`
 	Repositories []struct {
 		ID int64 `json:"Id"`
 	} `json:"Repositories"`

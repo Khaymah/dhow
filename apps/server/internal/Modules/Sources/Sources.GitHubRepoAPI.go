@@ -161,20 +161,25 @@ type ghCheckRun struct {
 	Output     *ghCheckOutput
 }
 
-func (r ghCheckRun) payload() map[string]any {
-	out := map[string]any{"status": r.Status}
-	for key, value := range map[string]string{
-		"name": r.Name, "head_sha": r.HeadSha, "external_id": r.ExternalID, "details_url": r.DetailsURL,
-		"conclusion": r.Conclusion, "started_at": r.StartedAt, "completed_at": r.Completed,
-	} {
-		if value != "" {
-			out[key] = value
+func withoutEmpty(in map[string]any) map[string]any {
+	for key, value := range in {
+		if value == nil || value == "" {
+			delete(in, key)
 		}
 	}
+	return in
+}
+
+func (r ghCheckRun) payload() map[string]any {
+	var output any
 	if r.Output != nil {
-		out["output"] = map[string]string{"title": r.Output.Title, "summary": r.Output.Summary}
+		output = map[string]any{"title": r.Output.Title, "summary": r.Output.Summary}
 	}
-	return out
+	return withoutEmpty(map[string]any{
+		"status": r.Status, "name": r.Name, "head_sha": r.HeadSha, "external_id": r.ExternalID,
+		"details_url": r.DetailsURL, "conclusion": r.Conclusion, "started_at": r.StartedAt,
+		"completed_at": r.Completed, "output": output,
+	})
 }
 
 func (g *githubAPI) findCheckRun(ctx context.Context, token, fullName string, appID int64, sha, externalID string) (int64, bool, error) {
