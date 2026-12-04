@@ -7,19 +7,32 @@
 ## المتطلبات
 
 - Docker Engine 24 أو أحدث، مع Compose plugin (`docker compose version`).
-- `openssl` و`bash` على الجهاز، لتشغيل `init.sh`.
+- `openssl` و`bash` و`curl` على الجهاز، لتشغيل `init.sh` وتنزيل الحزمة.
+- [cosign](https://docs.sigstore.dev/) للتحقق من توقيع الحزمة.
 - وكيل عكسي (reverse proxy) أمام داو يتولى TLS. داو نفسه يتكلم HTTP العادي على المنفذ 8080، ويرفض أن يبدأ إذا كان العنوان العام `http://`. في [ضع داو خلف وكيل عكسي](reverse-proxy.md) إعدادات مجرَّبة لـ nginx وCaddy وTraefik.
 
 ## البدء السريع
 
+نزّل حزمة Compose من صفحة الإصدار، وتحقق من توقيعها، ثم فُكّها في مجلد فارغ. لا تحتاج إلى نسخ المستودع (repository). الحزمة ملف `dhow-compose_<الإصدار>.tar.gz`، وفيه `compose.yaml` و`init.sh` و`.env.example`. صورة داو في `compose.yaml` مثبّتة بالـ digest الخاص بالإصدار نفسه.
+
 ```sh
-git clone --depth 1 https://github.com/Khaymah/dhow.git
-cd dhow/deploy/compose
+version=0.1.0
+base="https://github.com/Khaymah/dhow/releases/download/v$version"
+mkdir dhow && cd dhow
+curl -fsSLO "$base/dhow-compose_$version.tar.gz"
+curl -fsSLO "$base/SHA256SUMS"
+curl -fsSLO "$base/SHA256SUMS.sigstore.json"
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/Khaymah/dhow/\.github/workflows/release\.yml@refs/tags/v' \
+  SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+tar -xzf "dhow-compose_$version.tar.gz" --strip-components=1
 ./init.sh https://dhow.example.com
 docker compose up -d
 ```
 
-إذا كنت لا تريد نسخ المستودع (repository) كله، فنزّل `compose.yaml` و`init.sh` من مجلد `deploy/compose` في وسم إصدار (release tag) إلى مجلد فارغ، ثم شغّل `chmod +x init.sh`.
+يفشل `cosign verify-blob` إذا لم يوقّع `SHA256SUMS` الـ workflow الرسمي للإصدار. ويفشل `sha256sum` إذا تغيّر ملف الحزمة. لا تشغّل `init.sh` قبل أن ينجح الأمران. وإذا لم يكن cosign عندك، فالـ checksum وحده يكشف التلف، لكنه لا يثبت من أين جاء الملف.
 
 يكتب `init.sh` الملف `.env` بجوار ملف Compose، وفيه:
 
@@ -79,7 +92,7 @@ curl -sS -X POST https://dhow.example.com/api/v1/setup \
 | `DHOW_TRUSTED_PROXIES` | فارغة | عناوين IP أو نطاقات CIDR للوكلاء العكسيين الذين نثق بترويسة `X-Forwarded-For` منهم، مفصولة بفواصل. الوكيل على الجهاز نفسه يصل إلى الحاوية من بوابة شبكة Docker bridge، وليس من `127.0.0.1`. الأمر `docker network inspect dhow_edge --format '{{(index .IPAM.Config 0).Gateway}}'` يطبعها. راجع [الوكلاء الموثوقون](reverse-proxy.md#الوكلاء-الموثوقون). |
 | `DHOW_LOG_LEVEL` | `info` | `debug` أو `info` أو `warn` أو `error`. |
 | `DHOW_BREACHED_PASSWORD_CHECK` | `true` | يرفض كلمات السر الجديدة الموجودة في تسريبات معروفة، عبر range API من Have I Been Pwned. أول 5 حروف فقط من SHA-1 لكلمة السر تخرج من السيرفر. إذا لم نصل إلى الخدمة نتخطى الفحص ونكتب تحذيرًا في السجل. اضبطه على `false` في الشبكات بلا إنترنت. |
-| `DHOW_IMAGE` | `ghcr.io/khaymah/dhow:latest` | الصورة التي نشغّلها. ثبّتها بالـ digest، كما في [تحقق من صورة](#تحقق-من-صورة). |
+| `DHOW_IMAGE` | الصورة المثبّتة في `compose.yaml` | الصورة التي نشغّلها. في الحزمة هي صورة الإصدار بالـ digest، فاتركها فارغة إلا إذا أردت صورة أخرى. للتحقق من صورة بيدك، راجع [تحقق من صورة](#تحقق-من-صورة). |
 
 لا تحتاج إلى `DHOW_DEV`، وملف Compose لا يضبطه أبدًا. الاتصال بقاعدة البيانات يستخدم TLS (`sslmode=require`)، والعنوان العام `https://`، فتنجح الفحوص الصارمة في السيرفر بدونه. `DHOW_DEV=true` يخفّف هذه الفحوص للتطوير المحلي فقط. لا تضبطه أبدًا على جهاز يصل إليه غيرك.
 
@@ -96,8 +109,8 @@ curl -sS -X POST https://dhow.example.com/api/v1/setup \
 
 1. خذ نسخة احتياطية أولًا، كما في [النسخ الاحتياطي والاسترجاع](#النسخ-الاحتياطي-والاسترجاع).
 2. اقرأ ملاحظات الإصدار الجديد.
-3. تحقق من الصورة الجديدة، كما في [تحقق من صورة](#تحقق-من-صورة).
-4. اضبط `DHOW_IMAGE` في `.env` على الوسم أو الـ digest الجديد، ثم:
+3. نزّل حزمة الإصدار الجديد وتحقق منها في مجلد جديد، كما في [البدء السريع](#البدء-السريع).
+4. انسخ `compose.yaml` من الحزمة الجديدة فوق الملف الحالي، وأبقِ `.env` و`./secrets/` كما هما. إذا ثبّتّ `DHOW_IMAGE` في `.env`، فاحذفه ليستخدم داو الـ digest الموجود في الملف الجديد، أو اضبطه على الـ digest الجديد. ثم:
 
 ```sh
 docker compose pull
@@ -136,7 +149,7 @@ gh attestation verify oci://ghcr.io/khaymah/dhow:1.0.0 --repo Khaymah/dhow
 docker buildx imagetools inspect ghcr.io/khaymah/dhow:1.0.0 | sed -n 's/^Digest: *//p'
 ```
 
-ضع النتيجة في `.env` هكذا: `DHOW_IMAGE=ghcr.io/khaymah/dhow@sha256:<digest>`.
+ضع النتيجة في `.env` هكذا: `DHOW_IMAGE=ghcr.io/khaymah/dhow@sha256:<digest>`. صورة الإصدار في `compose.yaml` داخل الحزمة مثبّتة بالـ digest أصلًا، فتلزم هذه الخطوة فقط إذا أردت صورة غير التي في الحزمة.
 
 ## إزالة التثبيت
 

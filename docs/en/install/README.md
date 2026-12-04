@@ -17,7 +17,7 @@ Dhow is one server process with the web app built in, and a PostgreSQL 18 databa
 
 Jobs run on separate runner hosts: see [Dhow runners](../runner/README.md) to install and register one. The same bootstrap script installs either component: `get.sh` installs the server (`--component server`, the default), and `get.sh --component runner` installs the runner binary and its systemd unit from the same signed release, after which `sudo dhow-runner install` sets up, registers and starts the runner ([Install a runner](../runner/install.md)).
 
-If you are not sure, use Docker Compose. Every method runs the same server with the same [configuration](configuration.md), so you can move between them by restoring a database backup and keeping the same `DHOW_SECRET_KEY` and the same [keyring](keys.md).
+If you are not sure, use Docker Compose: download its [signed bundle](compose.md#quick-start) from the release page and verify it, with no need to clone the repository. Every method runs the same server with the same [configuration](configuration.md), so you can move between them by restoring a database backup and keeping the same `DHOW_SECRET_KEY` and the same [keyring](keys.md).
 
 ## Requirements for every method
 
