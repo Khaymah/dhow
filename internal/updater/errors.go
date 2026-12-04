@@ -13,6 +13,7 @@ const (
 	CodeNotInFeed          = "UPDATE_NOT_IN_FEED"
 	CodeBusy               = "UPDATE_BUSY"
 	CodeWindowNotOpen      = "UPDATE_WINDOW_NOT_OPEN"
+	CodePaced              = "UPDATE_PACED"
 	CodeWindowClosed       = "UPDATE_WINDOW_CLOSED"
 	CodeFailedBefore       = "UPDATE_FAILED_BEFORE"
 	CodeNoArtifact         = "UPDATE_NO_ARTIFACT"

@@ -29,6 +29,9 @@ type Store interface {
 	WriteStatus(s Status) error
 	ReadFailed() ([]string, error)
 	AddFailed(version string) error
+	Heartbeat() error
+	ReadPace() (time.Time, error)
+	WritePace(at time.Time) error
 	ReadFeed() (updatefeed.State, bool, error)
 	WriteFeed(state updatefeed.State) error
 }

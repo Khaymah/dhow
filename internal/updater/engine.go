@@ -17,6 +17,7 @@ const (
 	DefaultPollInterval      = 2 * time.Second
 	DefaultPreviousRetention = 7 * 24 * time.Hour
 	DefaultBackupKeep        = 3
+	DefaultRequestGap        = 30 * time.Second
 	DefaultSpaceMargin       = 512 << 20
 	RequiredPostgresMajor    = 18
 	databaseGrowthPercent    = 130
@@ -35,6 +36,7 @@ type Config struct {
 	PollInterval      time.Duration
 	PreviousRetention time.Duration
 	BackupKeep        int
+	RequestGap        time.Duration
 	SpaceMargin       uint64
 	Now               func() time.Time
 	Sleep             func(ctx context.Context, d time.Duration) error
@@ -87,6 +89,7 @@ func (c Config) withDefaults() Config {
 	c.PollInterval = cmpOr(c.PollInterval, DefaultPollInterval)
 	c.PreviousRetention = cmpOr(c.PreviousRetention, DefaultPreviousRetention)
 	c.BackupKeep = cmpOr(c.BackupKeep, DefaultBackupKeep)
+	c.RequestGap = cmpOr(c.RequestGap, DefaultRequestGap)
 	c.SpaceMargin = cmpOr(c.SpaceMargin, DefaultSpaceMargin)
 	if c.Now == nil {
 		c.Now = func() time.Time { return time.Now().UTC() }
@@ -126,10 +129,17 @@ func (e *Engine) verify() error {
 	return nil
 }
 
+func (e *Engine) beat() {
+	if err := e.store.Heartbeat(); err != nil {
+		e.cfg.Log.Warn("write the helper heartbeat", "error", err)
+	}
+}
+
 func (e *Engine) Apply(ctx context.Context) error {
 	if err := e.verify(); err != nil {
 		return err
 	}
+	e.beat()
 	unlock, err := e.locker.Lock(ctx)
 	if err != nil {
 		return err
@@ -155,7 +165,25 @@ func (e *Engine) Apply(ctx context.Context) error {
 		}
 		return err
 	}
+	if err := e.pace(); err != nil {
+		return err
+	}
 	return e.upgrade(ctx, req)
+}
+
+func (e *Engine) pace() error {
+	last, err := e.store.ReadPace()
+	if err != nil {
+		return failWith(CodeInternal, err)
+	}
+	now := e.cfg.Now()
+	if now.Before(last.Add(e.cfg.RequestGap)) {
+		return fail(CodePaced, "the last request was handled at %s, so the next one waits at least %s", last.Format(time.RFC3339), e.cfg.RequestGap)
+	}
+	if err := e.store.WritePace(now); err != nil {
+		return failWith(CodeInternal, err)
+	}
+	return nil
 }
 
 func (e *Engine) refuse(req Request, cause error) error {

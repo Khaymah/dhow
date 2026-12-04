@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/Khaymah/dhow/internal/updatefeed"
 )
@@ -22,6 +23,10 @@ const (
 	lastName        = "last.json"
 	failedName      = "failed.json"
 	feedName        = "feed.json"
+	paceName        = "pace.json"
+	HeartbeatName   = "helper-ready"
+	paceSchema      = 1
+	paceFileLimit   = 1 << 10
 	publicFileMode  = 0o644
 	failedSchema    = 1
 	failedFileLimit = 16 << 10
@@ -222,6 +227,27 @@ func (s DiskStore) AddFailed(version string) error {
 		versions = versions[len(versions)-maxFailed:]
 	}
 	return s.write(failedName, failedDoc{Schema: failedSchema, Versions: versions})
+}
+
+type paceDoc struct {
+	Schema int       `json:"Schema"`
+	At     time.Time `json:"At"`
+}
+
+func (s DiskStore) Heartbeat() error {
+	return inDir(s.RequestDir, func(root *os.Root) error { return writeAtomic(root, HeartbeatName, []byte("ready\n"), publicFileMode) })
+}
+
+func (s DiskStore) ReadPace() (time.Time, error) {
+	var doc paceDoc
+	if _, err := s.read(paceName, paceFileLimit, &doc); err != nil {
+		return time.Time{}, err
+	}
+	return doc.At, nil
+}
+
+func (s DiskStore) WritePace(at time.Time) error {
+	return s.write(paceName, paceDoc{Schema: paceSchema, At: at.UTC()})
 }
 
 func (s DiskStore) ReadFeed() (updatefeed.State, bool, error) {

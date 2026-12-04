@@ -25,6 +25,7 @@ func (e *Engine) Recover(ctx context.Context, opts RecoverOptions) error {
 	if err := e.verify(); err != nil {
 		return err
 	}
+	e.beat()
 	unlock, err := e.locker.Lock(ctx)
 	if err != nil {
 		return err

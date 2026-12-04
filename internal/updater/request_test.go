@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -105,6 +106,11 @@ func TestDiskStoreRefusesBadRequestFiles(t *testing.T) {
 		}, ErrWritableByAll},
 		{"a directory", func(t *testing.T, s *DiskStore) {
 			if err := os.Mkdir(s.RequestPath(), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}, ErrNotRegular},
+		{"a named pipe", func(t *testing.T, s *DiskStore) {
+			if err := syscall.Mkfifo(s.RequestPath(), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}, ErrNotRegular},
@@ -284,5 +290,45 @@ func TestEndToEndOnDiskForTheStateAndFakesForTheRest(t *testing.T) {
 	var decoded map[string]any
 	if err := json.Unmarshal(raw, &decoded); err != nil || !bytes.Contains(raw, []byte(`"Result":"ok"`)) {
 		t.Fatalf("the status file is not the documented shape: %s", raw)
+	}
+}
+
+func TestAHardLinkedRequestIsReadOnceAndConsumingItLeavesTheOtherLink(t *testing.T) {
+	s := diskStore(t)
+	other := filepath.Join(s.RequestDir, "other-name")
+	writeRequestFile(t, s, validRequest, 0o600)
+	if err := os.Link(s.RequestPath(), other); err != nil {
+		t.Fatal(err)
+	}
+	req, found, err := s.ReadRequest()
+	if err != nil || !found || req.RequestId != testRequestID {
+		t.Fatalf("got %+v %v %v", req, found, err)
+	}
+	if err := s.ConsumeRequest(testRequestID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(other); err != nil {
+		t.Fatalf("consuming the request touched the other link: %v", err)
+	}
+	if _, found, _ := s.ReadRequest(); found {
+		t.Fatal("the request is still there after it was consumed")
+	}
+}
+
+func TestHeartbeatWritesAFreshReadyFileAndEveryRunBeats(t *testing.T) {
+	s := diskStore(t)
+	if err := s.Heartbeat(); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(filepath.Join(s.RequestDir, HeartbeatName))
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != publicFileMode {
+		t.Fatalf("heartbeat %v %v", info, err)
+	}
+	w := newWorld(t)
+	if err := apply(t, w); err != nil {
+		t.Fatal(err)
+	}
+	if w.beats != 1 {
+		t.Fatalf("the helper beat %d times in one run", w.beats)
 	}
 }

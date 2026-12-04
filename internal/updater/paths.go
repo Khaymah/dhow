@@ -15,7 +15,7 @@ const (
 
 func IsDeferred(err error) bool {
 	switch CodeOf(err) {
-	case CodeBusy, CodeWindowNotOpen:
+	case CodeBusy, CodeWindowNotOpen, CodePaced:
 		return true
 	}
 	return false
