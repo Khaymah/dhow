@@ -60,11 +60,13 @@ func run(ctx context.Context, args []string) error {
 		return runKeys(ctx, args[1:])
 	case args[0] == commandBackup:
 		return runBackupSignals(ctx, args[1:])
+	case args[0] == app.CommandUpdate:
+		return runUpdate(ctx, args[1:])
 	case installer.IsCommand(args[0]):
 		return runInstaller(ctx, args)
 	default:
-		return fmt.Errorf("unknown command %q; run without arguments to start the server, or use %q, %q, %q, %q, %q, %q, %q or %q",
-			args[0], commandHealthcheck, commandVersion, app.CommandMigrate, app.CommandKeys, commandBackup, installer.CommandInstall, installer.CommandDoctor, installer.CommandUninstall)
+		return fmt.Errorf("unknown command %q; run without arguments to start the server, or use %q, %q, %q, %q, %q, %q, %q, %q or %q",
+			args[0], commandHealthcheck, commandVersion, app.CommandMigrate, app.CommandKeys, commandBackup, app.CommandUpdate, installer.CommandInstall, installer.CommandDoctor, installer.CommandUninstall)
 	}
 }
 

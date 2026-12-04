@@ -1,0 +1,159 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"os/user"
+	"runtime"
+	"strconv"
+
+	"github.com/jackc/pgx/v5"
+
+	app "github.com/Khaymah/dhow/apps/server/internal/App"
+	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	"github.com/Khaymah/dhow/internal/buildinfo"
+	"github.com/Khaymah/dhow/internal/updatefeed"
+	"github.com/Khaymah/dhow/internal/updater"
+)
+
+const updatePgDump = "pg_dump"
+
+var errUpdateNeedsRoot = errors.New("this update command changes the installed binary and the service, so it runs as root")
+
+func runUpdate(ctx context.Context, args []string) error {
+	opts, err := app.ParseUpdateArgs(args)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(ctx, stopSignals()...)
+	defer stop()
+	if opts.Command == app.UpdateStatus {
+		return printUpdateStatus(os.Stdout, newUpdateStore(0))
+	}
+	if os.Geteuid() != updater.RootUID {
+		return errUpdateNeedsRoot
+	}
+	engine, err := newUpdateEngine()
+	if err != nil {
+		return err
+	}
+	switch opts.Command {
+	case app.UpdateApply:
+		err = engine.Apply(ctx)
+	case app.UpdateRollback:
+		err = engine.Rollback(ctx, opts.Confirm)
+	default:
+		err = engine.Recover(ctx, updater.RecoverOptions{Start: !opts.NoStart, Manual: opts.Manual})
+	}
+	if updater.IsDeferred(err) {
+		_, werr := fmt.Fprintln(os.Stdout, err.Error())
+		return werr
+	}
+	return err
+}
+
+func newUpdateStore(requestUID uint32) updater.DiskStore {
+	return updater.DiskStore{
+		RequestPath: updater.PathRequest, StatusPath: updater.PathStatus, StateDir: updater.PathStateDir,
+		RequestUID: requestUID, OwnUID: updater.RootUID,
+	}
+}
+
+func printUpdateStatus(out io.Writer, store updater.DiskStore) error {
+	status, found, err := store.ReadStatus()
+	if err != nil {
+		return err
+	}
+	journal, open, err := store.ReadJournal()
+	if err != nil {
+		return err
+	}
+	doc := struct {
+		Status      *updater.Status  `json:"Status"`
+		OpenJournal *updater.Journal `json:"OpenJournal"`
+	}{}
+	if found {
+		doc.Status = &status
+	}
+	if open {
+		doc.OpenJournal = &journal
+	}
+	enc := json.NewEncoder(out)
+	enc.SetIndent("", "  ")
+	return enc.Encode(doc)
+}
+
+func newUpdateEngine() (*updater.Engine, error) {
+	owner, err := user.Lookup(updater.ServiceUser)
+	if err != nil {
+		return nil, fmt.Errorf("find the service user: %w", err)
+	}
+	uid, err := strconv.ParseUint(owner.Uid, 10, 32)
+	if err != nil {
+		return nil, fmt.Errorf("the service user has no numeric id: %w", err)
+	}
+	migrate, err := config.LoadMigrate(os.Getenv)
+	if err != nil {
+		return nil, fmt.Errorf("invalid configuration:\n%w", err)
+	}
+	listen, err := config.LoadListenAddr(os.Getenv)
+	if err != nil {
+		return nil, fmt.Errorf("invalid configuration: %w", err)
+	}
+	readyURL, err := app.ReadyURL(listen)
+	if err != nil {
+		return nil, err
+	}
+	dbConfig, err := pgx.ParseConfig(migrate.DatabaseURL)
+	if err != nil {
+		return nil, errors.New("the database address is not valid")
+	}
+	client, err := newFeedClient()
+	if err != nil {
+		return nil, err
+	}
+	store := newUpdateStore(uint32(uid))
+	runner := updater.ExecRunner{Stderr: os.Stderr}
+	systemd := updater.Systemd{Runner: runner}
+	return updater.New(updater.Config{
+		Installed: buildinfo.Get().Version, InstalledBinary: updater.PathInstalledBinary, Arch: runtime.GOARCH,
+	}, updater.Deps{
+		Locker: updater.FileLocker{Path: updater.PathLock},
+		Source: updater.FeedSource{Client: client.client, Targets: client.targets, Store: store},
+		Store:  store,
+		Files:  updater.DiskFiles{StageDir: updater.PathStage, PreviousDir: updater.PathPrevious},
+		Tools: updater.CommandTools{
+			Runner: runner, KeyFile: config.BackupKeyCredential(os.Getenv), DatabaseURL: migrate.DatabaseURL, DatabaseName: dbConfig.Database,
+			BackupDir: updater.PathBackups, DumpCommand: updatePgDump, ServiceUser: updater.ServiceUser,
+		},
+		Service:  systemd,
+		Probe:    updater.SystemdProbe{Systemd: systemd, HTTPReady: updater.HTTPReady{URL: readyURL}},
+		Quiescer: updater.NoQuiesce{},
+	})
+}
+
+type feedClients struct {
+	client  *updatefeed.Client
+	targets updatefeed.Source
+}
+
+func newFeedClient() (feedClients, error) {
+	metadata, err := updatefeed.NewHTTPSource(updatefeed.DefaultMetadataURL, updatefeed.MetadataClient(updatefeed.NetworkOptions{}), false)
+	if err != nil {
+		return feedClients{}, err
+	}
+	targets, err := updatefeed.NewHTTPSource(updatefeed.DefaultTargetsURL, updatefeed.TargetsClient(updatefeed.NetworkOptions{}), false)
+	if err != nil {
+		return feedClients{}, err
+	}
+	client, err := updatefeed.New(updatefeed.Options{Metadata: metadata, Targets: targets})
+	if err != nil {
+		return feedClients{}, err
+	}
+	return feedClients{client: client, targets: targets}, nil
+}
