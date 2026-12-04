@@ -622,9 +622,77 @@ jobs:
           docker pull "$IMAGE"
           DHOW_SMOKE_BUNDLE="$PWD/dist/dhow-compose_${VERSION}.tar.gz" deploy/smoke.sh "$IMAGE"
 
+  feed:
+    name: Build the release file and the unsigned targets of the update feed
+    needs: [gates, binaries, sign-binaries, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.binaries.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dhow-signed
+          path: dist
+      - name: Check the archives against SHA256SUMS
+        working-directory: dist
+        run: sha256sum --check --strict SHA256SUMS
+      - name: Fetch the earlier targets
+        id: meta
+        env:
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: deploy/release/fetch-metadata.sh "$REPOSITORY" "$RUNNER_TEMP/tuf-metadata" | tee -a "$GITHUB_OUTPUT"
+      - name: Build dhow-release.json and the unsigned targets
+        env:
+          KIND: ${{ needs.gates.outputs.kind }}
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          IMAGE_REPOSITORY: ${{ env.IMAGE_NAME }}
+          IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
+          META_EXISTS: ${{ steps.meta.outputs.exists }}
+        shell: bash
+        run: |
+          core="${VERSION%%-*}"
+          args=(
+            -tag "$TAG" -kind "$KIND" -dist dist
+            -image-repository "$IMAGE_REPOSITORY" -image-digest "$IMAGE_DIGEST"
+            -notes-ar "docs/releases/${core}.md" -notes-en "docs/en/releases/${core}.md"
+            -date "$(git log -1 --format=%cI "$COMMIT")" -out feed-out
+          )
+          if [[ -f "deploy/release/feed/inputs/${VERSION}.json" ]]; then
+            args+=(-inputs "deploy/release/feed/inputs/${VERSION}.json")
+          fi
+          if [[ "$META_EXISTS" == "true" ]]; then
+            args+=(-meta "$RUNNER_TEMP/tuf-metadata")
+          fi
+          go run ./deploy/release/feed build "${args[@]}" | tee feed-out-summary.txt
+          {
+            echo "### Targets to sign offline"
+            echo
+            echo '```'
+            cat feed-out-summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feed-targets
+          path: feed-out/
+          if-no-files-found: error
+          retention-days: 30
+
   publish-binaries:
     name: Publish the binaries
-    needs: [gates, binaries, verify-install, verify-compose, deploy-ssh-image, deploy-compose-image]
+    needs: [gates, binaries, verify-install, verify-compose, deploy-ssh-image, deploy-compose-image, feed]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -639,6 +707,10 @@ jobs:
         with:
           name: dhow-signed
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: feed-targets
+          path: feed-out
       - name: Check the archives against SHA256SUMS
         working-directory: dist
         run: sha256sum --check --strict SHA256SUMS
@@ -656,7 +728,7 @@ jobs:
             gh release create "$TAG" "${flags[@]}"
           fi
           gh release upload "$TAG" --clobber \
-            dist/*.tar.gz dist/*.tar.gz.spdx.json dist/SHA256SUMS dist/SHA256SUMS.sigstore.json
+            dist/*.tar.gz dist/*.tar.gz.spdx.json dist/SHA256SUMS dist/SHA256SUMS.sigstore.json feed-out/dhow-release.json
 
   mirror-action:
     name: Mirror the GitHub Action to Khaymah/dhow-action

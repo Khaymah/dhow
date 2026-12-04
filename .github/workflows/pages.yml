@@ -7,8 +7,11 @@ on:
       - docs/**
       - deploy/docs-site/**
       - deploy/docs-check/docsmd/**
+      - deploy/release/feed/**
+      - internal/updatefeed/**
       - .github/workflows/pages.yml
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -28,15 +31,30 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - name: Check the docs and test the generator
+      - name: Check the docs and test the generators
         run: |
           make docs-check
-          go test -count=1 ./deploy/docs-site/...
+          go test -count=1 ./deploy/docs-site/... ./deploy/release/feed/...
       - name: Build the site
         run: make docs-site
+      - name: Fetch the signed update metadata
+        id: meta
+        env:
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: deploy/release/fetch-metadata.sh "$REPOSITORY" "$RUNNER_TEMP/tuf-metadata" | tee -a "$GITHUB_OUTPUT"
+      - name: Put the docs and the update metadata in one site
+        env:
+          META_EXISTS: ${{ steps.meta.outputs.exists }}
+        run: |
+          args=(-docs dist/docs-site -out dist/pages)
+          if [[ "$META_EXISTS" == "true" ]]; then
+            args+=(-meta "$RUNNER_TEMP/tuf-metadata")
+          fi
+          go run ./deploy/release/feed site "${args[@]}"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: dist/docs-site
+          path: dist/pages
 
   deploy:
     needs: build

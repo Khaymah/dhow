@@ -81,6 +81,8 @@ jobs:
         run: |
           go run ./deploy/release/gate -tag "$TAG" -sha "$SHA" > "$RUNNER_TEMP/gate.out"
           cat "$RUNNER_TEMP/gate.out" >> "$GITHUB_OUTPUT"
+      - name: Refuse a release built on the test root of the update feed
+        run: go run ./deploy/release/feed check-root
       - name: Build the release notes from the commits
         env:
           TAG: ${{ github.ref_name }}

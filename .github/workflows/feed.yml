@@ -1,0 +1,108 @@
+name: Update feed
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: feed-sign
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    name: Sign the snapshot and the timestamp
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release-feed
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Look for the metadata branch
+        id: branch
+        env:
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: deploy/release/fetch-metadata.sh "$REPOSITORY" "$RUNNER_TEMP/tuf-metadata" | tee -a "$GITHUB_OUTPUT"
+      - name: Sign the snapshot and the timestamp
+        if: steps.branch.outputs.exists == 'true'
+        env:
+          SNAPSHOT_KEY: ${{ secrets.FEED_SNAPSHOT_KEY }}
+          TIMESTAMP_KEY: ${{ secrets.FEED_TIMESTAMP_KEY }}
+        run: |
+          umask 077
+          keys="$RUNNER_TEMP/feed-keys"
+          mkdir "$keys"
+          trap 'rm -rf "$keys"' EXIT
+          printf '%s\n' "$SNAPSHOT_KEY" > "$keys/snapshot.key"
+          printf '%s\n' "$TIMESTAMP_KEY" > "$keys/timestamp.key"
+          go run ./deploy/release/feed sign-online \
+            -meta "$RUNNER_TEMP/tuf-metadata" \
+            -snapshot-key "$keys/snapshot.key" \
+            -timestamp-key "$keys/timestamp.key"
+      - name: Commit the new metadata to the branch
+        if: steps.branch.outputs.exists == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        working-directory: ${{ runner.temp }}/tuf-metadata
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- '*.json'
+          if git diff --cached --quiet; then
+            echo "nothing changed"
+            exit 0
+          fi
+          git commit --quiet --signoff -m "chore(feed): sign the snapshot and the timestamp"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 --wrap=0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push "https://github.com/${REPOSITORY}.git" HEAD:refs/heads/tuf-metadata
+
+  publish:
+    name: Publish the site
+    needs: sign
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+
+  report:
+    name: Open an issue when the feed could not be renewed
+    needs: [sign, publish]
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create feed-expiry --description "The signed update feed is expiring" --color B60205 2> /dev/null || true
+          open=$(gh issue list --label feed-expiry --state open --json number --jq 'length')
+          if [[ "$open" != "0" ]]; then
+            echo "an issue is already open"
+            exit 0
+          fi
+          gh issue create --label feed-expiry \
+            --title "The update feed could not be renewed" \
+            --body "The weekly signing of the snapshot and the timestamp failed: $RUN_URL
+
+          The timestamp expires seven days after it was signed, and the clients warn after three days without a check. Fix the run and sign again with Actions, Update feed, Run workflow. See docs/security/release-keys.md."
