@@ -83,9 +83,11 @@ PUT /api/v1/organizations/{id}/projects/{projectId}/repository
 ```
 
 - `CloneUrl` is not needed with GitHub, and Dhow takes the address from GitHub itself.
+- The list shows the first 500 repositories, and `Truncated` says the installation has more. When linking, Dhow searches all repositories up to 10000.
 - The repository must be in the installation's repository list, and a public repository outside it is refused. Anyone with `project.manage` sees every repository of the installation and can link any of them, so install the app on GitHub only on the repositories Dhow should see.
 - A project has one repository. If it is already linked to another repository, Dhow answers `409 REPOSITORY_ALREADY_LINKED`, and repeating the same request answers `200` with no change. The same repository can be linked to more than one project in the organization.
 - Dhow reads the pipeline definition from GitHub through the API at the requested sha, with no clone.
+- Dhow relies on the repository id, not its name. For each read of the definition, a branch or a pull request, and each check result, it asks for a token limited to that one repository, then reads the current name from GitHub. So a repository removed from the installation or renamed is never read or written by its old name, even if it became public.
 - No checkout token is stored. Dhow mints a fresh token when each run starts, limited to one repository with `contents: read` only, hands it to the runner through secrets, and it expires within an hour.
 
 ## Events and check results
@@ -116,6 +118,8 @@ Dhow writes the result of each run to GitHub as a check run named `Dhow` with a 
 | `GITHUB_INSTALLATION_NOT_YOURS` | The installation is not among the user's installations, or the user does not administer its owner | Sign in to GitHub as the owner of the account, or an admin of the organization, that installed the app |
 | `GITHUB_INSTALLATION_TAKEN` | The installation is bound to another organization | Close the connection in the other organization, or install the app on another account |
 | `GITHUB_REQUEST_FAILED` | GitHub refused the request or did not answer | Check GitHub status and retry, and check that the app is not suspended |
+| `GITHUB_MEMBERS_PERMISSION_MISSING` | The App cannot read organization members, so Dhow cannot confirm you administer the installation | In the App settings on GitHub grant the organization permission "Members: read", accept the new permission request on the installation, then connect again |
+| `GITHUB_REPOSITORIES_TOO_MANY` | The installation has more than 10000 repositories and the wanted one is not in the first 10000 | Install the App only on the repositories you need |
 | `GIT_CONNECTION_UNAVAILABLE` | The connection is suspended or closed | Re-enable the installation on GitHub, or connect the organization again |
 
 When a rate limit is hit, Dhow postpones the request by the `Retry-After` from GitHub and does not retry before it.
