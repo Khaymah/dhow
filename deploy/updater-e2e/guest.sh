@@ -45,7 +45,33 @@ die() {
   systemctl status --no-pager dhow-update.path dhow-update.timer 2>&1 | tail -n 20
   journalctl --no-pager -n 80 -u dhow-update -u dhow-update.path -u dhow-update-recover 2>&1 | tail -n 80
   journalctl --no-pager -n 30 -u dhow 2>&1 | grep -v '"http request"' | tail -n 30
+  sandbox_probe
   finish FAIL
+}
+probe_exec() {
+  local target=$1 args=() p
+  shift
+  for p in "$@"; do args+=(-p "$p"); done
+  systemd-run --quiet --wait --pipe --collect -p User=root "${args[@]}" -- \
+    /usr/bin/setpriv --reuid=dhow --regid=dhow --clear-groups -- "$target" version >/dev/null 2>&1
+}
+sandbox_probe() {
+  local props=() i target=/var/lib/dhow-dryrun/e2e-probe
+  mapfile -t props < <(sed -n '/^NoNewPrivileges=/,$p' /etc/systemd/system/dhow-update.service | grep -v '^$')
+  install -o dhow -g dhow -m 0700 "$bin" "$target" 2>&1
+  printf 'probe: kernel %s, %s\n' "$(uname -r)" "$(systemctl --version | head -n 1)"
+  ls -la /var/lib/dhow-dryrun 2>&1
+  probe_exec "$target" && printf 'probe: exec as dhow works with no sandbox\n'
+  if probe_exec "$target" "${props[@]}"; then
+    printf 'probe: exec as dhow works under the full helper sandbox\n'
+  else
+    printf 'probe: exec as dhow fails under the full helper sandbox\n'
+    for i in "${!props[@]}"; do
+      probe_exec "$target" "${props[@]:0:i}" "${props[@]:i+1}" && printf 'probe: works without %s\n' "${props[$i]}"
+    done
+  fi
+  rm -f "$target"
+  journalctl -k --no-pager -n 200 2>&1 | grep -i -E 'apparmor|audit|denied|seccomp|landlock' | tail -n 20
 }
 phase() { printf '%s\n' "$1" >"$work/phase"; }
 
