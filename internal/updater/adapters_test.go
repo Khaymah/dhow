@@ -373,6 +373,14 @@ func TestExecRunnerNeverInterpretsArguments(t *testing.T) {
 	if err != nil || !strings.Contains(string(env), "DHOW_UPDATER_TEST=1") {
 		t.Fatalf("env %v", err)
 	}
+	home, err := ExecRunner{}.Run(t.Context(), Command{Name: "env", Env: []string{"HOME=/elsewhere"}})
+	if err != nil || !strings.Contains(string(home), "HOME=/elsewhere\n") || strings.Count(string(home), "\nHOME=") > 1 {
+		t.Fatalf("a later HOME must replace the inherited one: %v", err)
+	}
+	wd, err := ExecRunner{}.Run(t.Context(), Command{Name: "pwd", Dir: dir})
+	if err != nil || strings.TrimSpace(string(wd)) != dir {
+		t.Fatalf("the command ran in %q, want %s: %v", wd, dir, err)
+	}
 }
 
 func TestDryRunHandsTheSecretsOverAsDescriptorsAndLeavesNothingOnDisk(t *testing.T) {
@@ -394,7 +402,7 @@ func TestDryRunHandsTheSecretsOverAsDescriptorsAndLeavesNothingOnDisk(t *testing
 		t.Fatal(err)
 	}
 	dry := runner.commands[0]
-	if dry.User != me.Username || dry.Name != stagePath ||
+	if dry.User != me.Username || dry.Name != stagePath || dry.Dir != "/dryrun" ||
 		strings.Join(dry.Args, " ") != "migrate dry-run --against-backup /b/file.dhowbak --key-file /dev/fd/3 --work-dir /dryrun --admin-url-file /dev/fd/5" ||
 		!slices.Equal(dry.Env, []string{"DHOW_DATABASE_URL_FILE=/dev/fd/4", "CREDENTIALS_DIRECTORY=", "HOME=/dryrun"}) {
 		t.Fatalf("dry run %+v", dry)

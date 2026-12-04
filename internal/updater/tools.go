@@ -171,7 +171,7 @@ func (t CommandTools) DryRun(ctx context.Context, binary, backup, workDir string
 		args = append(args, "--admin-url-file", path(2))
 	}
 	_, err = t.Runner.Run(ctx, Command{
-		Name: binary, Args: args, Inherit: inherit, User: t.ServiceUser,
+		Name: binary, Args: args, Inherit: inherit, User: t.ServiceUser, Dir: workDir,
 		Env: []string{databaseURLFileEnv + path(1), credentialsDirEnv, homeEnv + workDir},
 	})
 	return err

@@ -48,6 +48,21 @@ die() {
   sandbox_probe
   finish FAIL
 }
+restore_probe() {
+  local work=/var/lib/dhow-dryrun/work dump cwd args=() p
+  for p in "$@"; do args+=(-p "$p"); done
+  install -d -o dhow -g dhow -m 0700 "$work"
+  dump=$work/e2e-probe.dump
+  runuser -u postgres -- pg_dump --format=custom dhow >"$dump" || return
+  chown dhow:dhow "$dump"
+  for cwd in /var/lib/dhow-update "$work"; do
+    printf 'probe: pg_restore --list as dhow from %s\n' "$cwd"
+    systemd-run --quiet --wait --pipe --collect -p User=root -p WorkingDirectory="$cwd" -p Environment=HOME="$work" "${args[@]}" -- \
+      /usr/bin/setpriv --reuid=dhow --regid=dhow --clear-groups -- pg_restore --list "$dump" 2>&1 >/dev/null | tail -n 5
+    printf 'probe: exit %s\n' "${PIPESTATUS[0]}"
+  done
+  rm -f "$dump"
+}
 probe_exec() {
   local target=$1 args=() p
   shift
@@ -71,6 +86,7 @@ sandbox_probe() {
     done
   fi
   rm -f "$target"
+  restore_probe "${props[@]}"
   journalctl -k --no-pager -n 200 2>&1 | grep -i -E 'apparmor|audit|denied|seccomp|landlock' | tail -n 20
 }
 phase() { printf '%s\n' "$1" >"$work/phase"; }
