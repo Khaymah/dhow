@@ -260,7 +260,7 @@ session=(--header "Cookie: $mfa_session" --header "X-CSRF-Token: $csrf")
 status=$(curl --silent --max-time 5 --output "$work/me3.body" --write-out '%{http_code}' --header "Cookie: $mfa_session" -- "http://127.0.0.1:$port/api/v1/me")
 org_id=$(json_field "$work/me3.body" OrganizationId)
 expect "the organization id is known" test -n "$org_id"
-spare_recovery=$(grep -o '[0-9A-Z]\{4\}-[0-9A-Z]\{4\}-[0-9A-Z]\{4\}-[0-9A-Z]\{4\}' "$work/totp-confirm.body" | sed -n 2p)
+spare_recovery=$(grep -o '[0-9A-Z]\{4\}-[0-9A-Z]\{4\}-[0-9A-Z]\{4\}-[0-9A-Z]\{4\}' "$work/totp-confirm.body" | sed -n 3p)
 expect "a spare recovery code is available" test -n "$spare_recovery"
 status=$(printf '{"Labels":["pool=smoke"],"CurrentFactor":{"Method":"recovery_code","Code":"%s"}}' "$spare_recovery" |
   api_stdin "$work/rrt" POST "/api/v1/organizations/$org_id/runner-registration-tokens" "${origin[@]}" "${session[@]}")
