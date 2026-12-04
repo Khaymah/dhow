@@ -45,7 +45,7 @@ func TestEscape(t *testing.T) {
 		{"[x](https://evil.example)", `\[x\](https://evil.example)`},
 		{"<script>alert(1)</script>", `\<script\>alert(1)\</script\>`},
 		{"![img](u)", `\!\[img\](u)`},
-		{"ping @someone", "ping @​someone"},
+		{"ping @someone", "ping @\u200bsomeone"},
 		{"a `code` | pipe ~ tilde & amp", "a \\`code\\` \\| pipe \\~ tilde \\& amp"},
 		{"line\nbreak\r\n\ttab", "line break tab"},
 		{"\x00\x1b[31mred", `\[31mred`},
@@ -85,7 +85,7 @@ func TestBuildGroupsCommitsSincePreviousTag(t *testing.T) {
 	want := "### Features\n\n- add the \\*feed\\* (#10)\n\n" +
 		"### Fixes\n\n- stop the \\[leak\\](https://evil.example) (#11)\n\n" +
 		"### Performance\n\n- faster logs\n\n" +
-		"### Security\n\n- reject @​everyone replays (#13)\n\n" +
+		"### Security\n\n- reject @\u200beveryone replays (#13)\n\n" +
 		"### Deprecations\n\n- the old flag (#14)\n\n" +
 		"**Full changelog**: https://github.com/Khaymah/dhow/compare/v0.1.0...v0.2.0\n"
 	assert.Equal(t, want, body)

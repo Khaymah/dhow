@@ -80,7 +80,7 @@ func escape(text string) string {
 			out.WriteByte('\\')
 			out.WriteRune(r)
 		case '@':
-			out.WriteString("@​")
+			out.WriteString("@\u200b")
 		default:
 			out.WriteRune(r)
 		}
