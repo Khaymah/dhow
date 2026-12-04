@@ -19,7 +19,7 @@ var navGroups = []navGroup{
 	}},
 	{Ar: "أدلة الاستخدام", En: "Guides", Pages: []string{
 		"guides/home.md", "guides/projects.md", "guides/jobs.md", "guides/environments.md", "guides/secrets.md",
-		"guides/git.md", "guides/deploy-ssh.md", "guides/deploy-compose.md", "guides/ingest.md",
+		"guides/git.md", "guides/github.md", "guides/deploy-ssh.md", "guides/deploy-compose.md", "guides/ingest.md",
 		"guides/ingest-action.md", "guides/oidc.md", "guides/organization.md", "guides/notifications.md",
 		"guides/instance-settings.md", "guides/about-and-doctor.md", "guides/help-and-faq.md",
 		"guides/accessibility.md",
