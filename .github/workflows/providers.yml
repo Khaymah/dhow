@@ -57,7 +57,8 @@ jobs:
         env:
           GITLAB_CE_IMAGE: gitlab/gitlab-ce:17.11.0-ce.0
         run: |
-          export GITLAB_ROOT_PASSWORD="$(openssl rand -hex 24)" # allow-secret
+          GITLAB_ROOT_PASSWORD="$(openssl rand -hex 24)" # allow-secret
+          export GITLAB_ROOT_PASSWORD
           ce_token="glpat-$(openssl rand -hex 16)"
           echo "::add-mask::$GITLAB_ROOT_PASSWORD"
           echo "::add-mask::$ce_token"
