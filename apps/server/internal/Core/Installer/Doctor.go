@@ -121,7 +121,7 @@ func (d Doctor) nativeChecks(ctx context.Context) []Finding {
 	}
 	out = append(out, d.unitDrift(), d.permissions(), d.secrets())
 	out = append(out, d.keyring(ctx)...)
-	out = append(out, d.backupKey(), d.pgDump(ctx))
+	out = append(out, d.backupKey(), d.pgDump(ctx), d.updaterTLS(ctx))
 	out = append(out, d.service(ctx))
 	return append(out, d.health(ctx)...)
 }

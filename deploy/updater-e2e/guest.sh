@@ -239,6 +239,28 @@ converged() {
   expect "no update journal is left open" test -z "$(journal_step)"
 }
 
+attention_journal='{"Schema":1,"RequestId":"0198f0a2-0000-7000-8000-0000000000aa","Reason":"user","Step":"attention","From":"1.0.4","To":"1.0.5","FromSha256":"","ToSha256":"","Backup":"","BinaryPrevious":"","Staged":"","RestoreDatabase":false,"Quiesced":false,"FailureCode":"NEEDS_ATTENTION","StartedAt":"2026-12-04T10:00:00Z"}'
+
+case_gate() {
+  systemctl stop dhow.service
+  printf '%s\n' "$attention_journal" | install -m 0600 /dev/stdin /var/lib/dhow-update/journal.json
+  expect "the gate exits 78 while an update needs the operator" test "$("$bin" update gate >/dev/null 2>&1; echo $?)" = 78
+  phase after-gate
+  systemctl reboot
+  sleep 600
+  die "the guest did not reboot"
+}
+
+after_gate() {
+  sleep "$quiet_seconds"
+  expect "dhow did not start after the reboot while the update needs the operator" test "$(systemctl is-active dhow.service)" != active
+  expect "the update journal still says attention" test "$(journal_step)" = attention
+  rm -f /var/lib/dhow-update/journal.json
+  systemctl reset-failed dhow.service dhow-update-recover.service 2>/dev/null || true
+  systemctl start dhow.service || die "dhow did not start once the journal was cleared"
+  wait_ready || die "dhow did not become ready once the journal was cleared"
+}
+
 case_offline() {
   sed -i 's/^DHOW_UPDATE_CHECK=.*//' "$env_file"
   printf 'DHOW_UPDATE_CHECK=off\n' >>"$env_file"
@@ -277,6 +299,10 @@ resume() {
       converged 1.0.4
       case_kill 1.0.5 swap no
       converged 1.0.5
+      case_gate
+      ;;
+    after-gate)
+      after_gate
       case_offline
       finish
       ;;

@@ -319,7 +319,7 @@ func liveHost(base *fakeSys) *fakeSys {
 			for _, name := range []string{"dhow-update.path", "dhow-update.timer", "dhow-update-recover.service"} {
 				f.ok["systemctl is-enabled --quiet "+name] = true
 			}
-		case s == "systemctl start dhow-update.path dhow-update.timer":
+		case s == "systemctl start dhow-update.path dhow-update.timer dhow-update-recover.service":
 			f.ok["systemctl is-active --quiet dhow-update.path"] = true
 			f.ok["systemctl is-active --quiet dhow-update.timer"] = true
 		case s == "systemctl disable --now dhow-update.path dhow-update.timer dhow-update-recover.service":

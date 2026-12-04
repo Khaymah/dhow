@@ -56,6 +56,22 @@ func (d Doctor) unitDrift() Finding {
 	return Finding{Severity: SeverityWarn, Title: d.M.T(KeyCheckUnit), Detail: d.M.T(KeyUnitDrift, UnitPath), Fix: &fix}
 }
 
+func (d Doctor) updaterTLS(ctx context.Context) Finding {
+	title := d.M.T(KeyCheckUpdaterTLS)
+	raw, err := d.secretContent(UpdateAdminURLPath)
+	if err != nil || !strings.Contains(raw, "//"+UpdaterRole+":") {
+		return ok(title)
+	}
+	password := passwordFromURL(raw)
+	if password == "" {
+		return ok(title)
+	}
+	if _, err = d.Sys.Run(ctx, updaterProbe(d.Det.Distro, password)); err != nil {
+		return Finding{Severity: SeverityFail, Title: title, Detail: err.Error(), Advice: d.M.T(KeyAdviceUpdaterTLS)}
+	}
+	return ok(title)
+}
+
 func (d Doctor) permissions() Finding {
 	return d.permissionsOf([]permCheck{
 		{BinaryPath, modeRootExec.Perm},

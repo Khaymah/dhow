@@ -41,6 +41,8 @@ const (
 	KeyBackupKeyNotFile        Key = "backup.key.not.file"
 	KeyCheckPgDump             Key = "check.backup.pgdump"
 	KeyAdvicePgDump            Key = "advice.backup.pgdump"
+	KeyCheckUpdaterTLS         Key = "check.update.tls"
+	KeyAdviceUpdaterTLS        Key = "advice.update.tls"
 	KeyAdviceBackupKey         Key = "advice.backup.key"
 	KeyAdviceBackupKeyNew      Key = "advice.backup.key.new"
 	KeyStepSecretsDir          Key = "step.secrets.dir"

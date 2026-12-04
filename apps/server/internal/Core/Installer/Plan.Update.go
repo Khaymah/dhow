@@ -3,6 +3,7 @@ package installer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/url"
 	"strconv"
@@ -76,6 +77,14 @@ func (b *Builder) liveDatabaseURL() string {
 	return b.A.DatabaseURL()
 }
 
+func updaterProbe(d Distro, password string) Command {
+	return Command{
+		Name: postgresBin(d, "psql"), Dir: "/",
+		Args: []string{"-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", updaterPostgresHost, "-p", strconv.Itoa(postgresPort), "-U", UpdaterRole, "-d", DatabaseName, "-c", "SELECT 1"},
+		Env:  []string{"PGPASSWORD=" + password, "PGSSLMODE=require", "PGCONNECT_TIMEOUT=10"},
+	}
+}
+
 func (b *Builder) updaterRoleExists(ctx context.Context) bool {
 	out, err := b.Sys.Run(ctx, asPostgres(b.Det.Distro, "", "-tA", "-c", updaterRoleExistsQ))
 	return err == nil && strings.TrimSpace(string(out.Stdout)) == "1"
@@ -122,7 +131,13 @@ func (b *Builder) updateAccessStep() Step {
 			if _, err := run(ctx, b.Sys, asPostgres(b.Det.Distro, "\\set verifier '"+verifier+"'\n"+updaterRoleQ)); err != nil {
 				return err
 			}
-			return write(UpdateAdminURLPath, updaterURL(password))
+			if err := write(UpdateAdminURLPath, updaterURL(password)); err != nil {
+				return err
+			}
+			if _, err := run(ctx, b.Sys, updaterProbe(b.Det.Distro, password)); err != nil {
+				return fmt.Errorf("%s %s: %w", b.M.T(KeyCheckUpdaterTLS), b.M.T(KeyAdviceUpdaterTLS), err)
+			}
+			return nil
 		},
 		Undo: func(context.Context) error {
 			var errs []error
@@ -208,7 +223,7 @@ func (b *Builder) updateUnitsStep() Step {
 
 func (b *Builder) updateEnableStep() Step {
 	enable := Cmd("systemctl", append([]string{"enable"}, updateEnabled...)...)
-	start := Cmd("systemctl", "start", UpdateServiceName+".path", UpdateServiceName+".timer")
+	start := Cmd("systemctl", "start", UpdateServiceName+".path", UpdateServiceName+".timer", UpdateRecoverName+".service")
 	disable := Cmd("systemctl", append([]string{"disable", "--now"}, updateEnabled...)...)
 	return Step{
 		Title:    b.M.T(KeyStepUpdateEnable),

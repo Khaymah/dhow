@@ -40,6 +40,8 @@ var arMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyBackupKeyMissing:        "الملف غير موجود، فلا يمكن أخذ نسخة احتياطية",
 	KeyBackupKeyNotFile:        "يجب أن يكون ملفًا عاديًا، لا مجلدًا ولا رابطًا رمزيًا",
 	KeyCheckPgDump:             "إصدار pg_dump: %s (النسخ الاحتياطي يحتاج 18 أو أحدث)",
+	KeyCheckUpdaterTLS:         "مساعد التحديث يصل إلى PostgreSQL باتصال مشفّر على العنوان المحلي",
+	KeyAdviceUpdaterTLS:        "فعّل ssl في postgresql.conf، وأضف سطر hostssl للدور dhow_updater من 127.0.0.1/32 في pg_hba.conf، ثم أعد تحميل PostgreSQL وشغّل dhow-server doctor مرة أخرى. من دون ذلك لا يستطيع مساعد التحديث أخذ النسخة الاحتياطية قبل التحديث ولا تجربة الـ migrations.",
 	KeyAdvicePgDump:            "ثبّت أدوات عميل PostgreSQL 18، أو مرّر --pg-dump إلى dhow-server backup بأمر يشغّل pg_dump 18، مثل أمر داخل حاوية قاعدة البيانات.",
 	KeyAdviceBackupKey:         "أعد مفتاح النسخ الاحتياطي من نسختك الخاصة. لا يصنع doctor مفتاحًا جديدًا فوق ملف معطوب، لأن المفتاح الجديد لا يفتح النسخ التي أُخذت بالقديم.",
 	KeyAdviceBackupKeyNew:      "نفّذ الإصلاح ليُنشأ المفتاح، ثم انسخه بعيدًا عن هذا الجهاز. النسخة الاحتياطية لا تنفع بدونه.",

@@ -96,6 +96,10 @@ func TestTheUpdateUnitsAreWiredToTheRequestFileAndTheBoot(t *testing.T) {
 	assert.Equal(t, UpdateRequestDir+"/request.json", unitSection(path, "PathChanged"))
 	assert.Equal(t, "dhow-update.service", unitSection(path, "Unit"))
 	assert.Empty(t, unitSection(path, "PathExists"), "PathExists would start the helper again and again while a request waits for its window")
+	assert.Equal(t, "1min", unitSection(path, "TriggerLimitIntervalSec"), "an explicit trigger limit, so a request.json loop cannot use the default")
+	assert.Equal(t, "10", unitSection(path, "TriggerLimitBurst"))
+	assert.Equal(t, "-/usr/bin/systemctl --no-block start dhow-update.path", unitSection(service, "ExecStopPost"), "every run, also a refused one, re-arms a path unit that hit its limit")
+	assert.Equal(t, "0", unitSection(service, "StartLimitIntervalSec"), "the pace of the helper itself is kept by its own gap between requests")
 	assert.Equal(t, "dhow-update.service", unitSection(timer, "Unit"))
 	assert.NotEmpty(t, unitSection(timer, "OnUnitInactiveSec"))
 	assert.Equal(t, BinaryPath+" update recover --no-start", unitSection(recover, "ExecStart"))
@@ -124,7 +128,7 @@ func TestInstallCreatesTheUpdateFoldersUnitsAndAccess(t *testing.T) {
 	assert.Equal(t, string(UpdateServiceFile), f.content(UpdateServicePath))
 	for _, want := range []string{
 		"systemctl daemon-reload", "systemctl enable dhow-update.path dhow-update.timer dhow-update-recover.service",
-		"systemctl start dhow-update.path dhow-update.timer",
+		"systemctl start dhow-update.path dhow-update.timer dhow-update-recover.service",
 	} {
 		assert.True(t, f.ran(want), want)
 	}
@@ -141,6 +145,37 @@ func TestInstallCreatesTheUpdateFoldersUnitsAndAccess(t *testing.T) {
 	assert.Contains(t, script, "ALTER ROLE dhow_updater WITH LOGIN NOSUPERUSER CREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'verifier'")
 	assert.Contains(t, script, "GRANT dhow TO dhow_updater")
 	assert.NotContains(t, script, password)
+}
+
+const updaterProbePrefix = "/usr/lib/postgresql/18/bin/psql -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U dhow_updater"
+
+func TestInstallProvesTheUpdaterRoleReachesPostgresOverEncryptedLoopback(t *testing.T) {
+	f, _ := installedHost(t)
+	assert.True(t, f.ran(updaterProbePrefix))
+	for _, c := range f.commands {
+		assert.NotContains(t, c, passwordFromURL(f.content(UpdateAdminURLPath)), "the probe takes the password from its environment")
+	}
+}
+
+func TestInstallStopsWithAClearMessageWhenPostgresRefusesTheUpdaterOverTLS(t *testing.T) {
+	f := liveHost(debianHost())
+	f.put("/root/answers.yaml", ciAnswers, 0o600)
+	f.fail[updaterProbePrefix] = true
+	app, out := newApp(f, "")
+	err := app.Install(context.Background(), InstallOptions{Answers: "/root/answers.yaml", Yes: true})
+	require.Error(t, err)
+	assert.Contains(t, err.Error()+out.String(), "hostssl line for the role dhow_updater")
+}
+
+func TestDoctorFailsWhenTheUpdaterRoleCannotConnectOverTLS(t *testing.T) {
+	f := liveHost(debianHost())
+	f.put(UpdateAdminURLPath, updaterURL("0123456789abcdef")+"\n", 0o600)
+	d := doctorFor(f, Answers{})
+	assert.Equal(t, SeverityOK, d.updaterTLS(context.Background()).Severity)
+	f.fail[updaterProbePrefix] = true
+	finding := d.updaterTLS(context.Background())
+	assert.Equal(t, SeverityFail, finding.Severity)
+	assert.Contains(t, finding.Advice, "hostssl")
 }
 
 func TestTheUpdateAccessForAnExistingDatabaseReusesItsAddress(t *testing.T) {
