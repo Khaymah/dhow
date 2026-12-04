@@ -51,7 +51,7 @@ cleanup() {
   if [[ -n $qemu_pid ]]; then kill "$qemu_pid" 2>/dev/null || true; fi
   if ((status != 0)) && [[ -s $work/console.log ]]; then
     printf '\n--- the guest test output ---\n' >&2
-    tr -d '\r' <"$work/console.log" | sed -n '/^Guest: /,/DHOW-VM-TEST:/p' |
+    tr -d '\r' <"$work/console.log" | sed -e 's/^\[ *[0-9]*\.[0-9]*\] cloud-init\[[0-9]*\]: //' | sed -n '/^Guest: /,/DHOW-VM-TEST:/p' |
       grep -av -e '  OK  ' -e '^\[ *[0-9]*\.[0-9]*\] ' -e '^ *\(Stopping\|Starting\|Unmounting\) ' >&2 || true
     printf '\n--- last lines of the guest console ---\n' >&2
     tail -n 40 "$work/console.log" >&2 || true
@@ -219,7 +219,7 @@ while ((SECONDS < deadline)); do
 done
 [[ -n $result ]] || fail "no result from the guest within ${timeout}s"
 
-grep -aE '^\s+(ok|FAIL)\s' "$work/console.log" | tr -d '\r' || true
+tr -d '\r' <"$work/console.log" | sed -e 's/^\[ *[0-9]*\.[0-9]*\] cloud-init\[[0-9]*\]: //' | grep -aE '^\s+(ok|FAIL)\s' || true
 if [[ $result != "$marker PASS" ]]; then
   fail "the checks failed on $distro"
 fi
