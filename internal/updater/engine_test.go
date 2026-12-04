@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,7 +51,7 @@ func TestApplyUpgradesAndRunsTheStepsInOrder(t *testing.T) {
 	if w.journal != nil || w.request != nil || len(w.staged) != 0 {
 		t.Fatal("the journal, the request and the stage are not cleaned")
 	}
-	if !bytes.Equal(w.previous["/previous/dhow-server-1.0.0"], oldBinary) || len(w.backups) != 1 {
+	if !bytes.Equal(w.previous["/previous/dhow-server-1.0.0"], oldBinary) || len(w.backups) != 2 {
 		t.Fatal("the old binary or the backup is not kept")
 	}
 	order := []string{
@@ -337,42 +339,158 @@ func TestManualRollbackAndRollbackRequests(t *testing.T) {
 			t.Fatalf("got %v", err)
 		}
 	})
-	t.Run("a request with the rollback reason goes to the version before", func(t *testing.T) {
+	t.Run("a manual rollback does not pin the fixed version out", func(t *testing.T) {
 		w := upgraded(false)
-		w.request = &Request{Schema: RequestSchema, RequestId: testRequestID, Version: oldVersion, Reason: ReasonRollback}
-		if err := w.engine(t, nil).Apply(context.Background()); err != nil {
+		if err := w.engine(t, nil).Rollback(context.Background(), ""); err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.Equal(w.installed, oldBinary) || w.request != nil {
-			t.Fatal("the rollback request did not roll back")
+		if slices.Contains(w.failed, newVersion) {
+			t.Fatal("the owner's rollback marked the version as failed")
+		}
+		w.version = oldVersion
+		w.request = &Request{Schema: RequestSchema, RequestId: testRequestID, Version: newVersion, Reason: ReasonPolicy}
+		if err := w.engine(t, nil).Apply(context.Background()); err != nil {
+			t.Fatalf("the version could not be installed again: %v", err)
 		}
 	})
-	t.Run("a request with the rollback reason never reaches another version or a database restore", func(t *testing.T) {
-		for name, tc := range map[string]struct {
-			contract bool
-			version  string
-			code     string
-		}{
-			"another version":          {false, "0.5.0", CodeRollbackNotAllowed},
-			"needs a database restore": {true, oldVersion, CodeConfirmRequired},
-		} {
-			w := upgraded(tc.contract)
-			w.request = &Request{Schema: RequestSchema, RequestId: testRequestID, Version: tc.version, Reason: ReasonRollback}
-			if err := w.engine(t, nil).Apply(context.Background()); CodeOf(err) != tc.code {
-				t.Fatalf("%s: got %v", name, err)
-			}
-			if !bytes.Equal(w.installed, newBinary) {
-				t.Fatalf("%s: the binary changed", name)
-			}
+	t.Run("the backup of the last update is kept outside the rotation", func(t *testing.T) {
+		w := upgraded(true)
+		if w.last == nil || !strings.HasPrefix(w.last.Backup, "/previous/") || !w.backups[w.last.Backup] {
+			t.Fatalf("last %+v", w.last)
 		}
 	})
 }
 
-func TestAnOlderVersionIsRefusedEvenWithTheRollbackReasonWhenThereIsNoJournalForIt(t *testing.T) {
+func TestACancelledContextAfterTheSwapStillRollsBack(t *testing.T) {
+	for _, contract := range []bool{false, true} {
+		w := newWorld(t)
+		w.release.Contract = contract
+		ctx, cancel := context.WithCancel(context.Background())
+		e := w.engine(t, nil)
+		sleeps := 0
+		e.cfg.Sleep = func(ctx context.Context, d time.Duration) error {
+			w.now = w.now.Add(d)
+			if sleeps++; sleeps == 3 {
+				cancel()
+			}
+			return ctx.Err()
+		}
+		err := e.Apply(ctx)
+		if CodeOf(err) != CodeHealthFailed {
+			t.Fatalf("contract=%v: got %v", contract, err)
+		}
+		if !bytes.Equal(w.installed, oldBinary) || !w.running || w.runningSha != hashBytes(oldBinary) || w.journal != nil {
+			t.Fatalf("contract=%v: the old version is not back, status %+v", contract, w.status)
+		}
+		if w.status.Result != ResultRolledBack || w.databaseV2 == contract {
+			t.Fatalf("contract=%v: status %+v database %v", contract, w.status, w.databaseV2)
+		}
+	}
+}
+
+func TestACancelledContextBeforeTheSwapChangesNothing(t *testing.T) {
 	w := newWorld(t)
-	w.request = &Request{Schema: RequestSchema, RequestId: testRequestID, Version: "0.9.0", Reason: ReasonRollback}
-	if err := apply(t, w); CodeOf(err) != CodeRollbackNotAllowed {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := w.engine(t, nil).Apply(ctx)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	assertUntouched(t, w)
+	if w.dryRunStaged {
+		t.Fatal("the dry run directory was left behind")
+	}
+}
+
+func TestARecoverWithACancelledContextStillRestoresThePreviousVersion(t *testing.T) {
+	w := newWorld(t)
+	w.release.Contract = true
+	w.killAt = indexOfRun(t, "Service.Restart")
+	if err := apply(t, w); !errors.Is(err, errKilled) {
+		t.Fatalf("got %v", err)
+	}
+	w.revive()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := w.engine(t, nil).Recover(ctx, RecoverOptions{Start: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(w.installed, oldBinary) || !w.running || w.journal != nil {
+		t.Fatal("the cancelled recover left the update half done")
+	}
+}
+
+func TestAnUnsafeDirectoryStopsEverythingBeforeTheLock(t *testing.T) {
+	w := newWorld(t)
+	w.verifyErr = ErrUnsafeDir
+	for name, run := range map[string]func(e *Engine) error{
+		"apply":    func(e *Engine) error { return e.Apply(context.Background()) },
+		"recover":  func(e *Engine) error { return e.Recover(context.Background(), RecoverOptions{Start: true}) },
+		"rollback": func(e *Engine) error { return e.Rollback(context.Background(), "") },
+	} {
+		if err := run(w.engine(t, nil)); CodeOf(err) != CodeUnsafeDirectory {
+			t.Fatalf("%s: got %v", name, err)
+		}
+	}
+	if slices.Contains(w.trace, "Locker.Lock") || w.changes != 0 || w.status != nil {
+		t.Fatalf("something ran: %v", w.trace)
+	}
+}
+
+func TestTheStatusCarriesAFixedMessageNeverTheErrorText(t *testing.T) {
+	w := newWorld(t)
+	w.feedErr = fmt.Errorf("connect to postgres://dhow:%s@db.internal:5432/dhow failed", leakCanary)
+	err := apply(t, w)
+	if err == nil || !strings.Contains(err.Error(), leakCanary) {
+		t.Fatalf("the caller must still get the detail: %v", err)
+	}
+	if w.status == nil || strings.Contains(w.status.Message, leakCanary) || strings.Contains(w.status.Message, "db.internal") || w.status.Message == "" {
+		t.Fatalf("status %+v", w.status)
+	}
+	for code := range messages {
+		if strings.ContainsAny(messages[code], "%\n") {
+			t.Fatalf("the message of %s has a format verb or a line break", code)
+		}
+	}
+}
+
+func TestASchemaFloorAboveTheInstalledVersionIsRefused(t *testing.T) {
+	w := newWorld(t)
+	w.release.SchemaFloor = "1.0.5"
+	if err := apply(t, w); CodeOf(err) != CodePreflightFloor {
 		t.Fatalf("got %v", err)
 	}
 	assertUntouched(t, w)
+	w = newWorld(t)
+	w.release.SchemaFloor = "1.0.0"
+	if err := apply(t, w); err != nil {
+		t.Fatalf("a floor at the installed version must pass: %v", err)
+	}
+}
+
+func TestTheDryRunGetsItsOwnDirectoryAndNothingIsLeftBehind(t *testing.T) {
+	w := newWorld(t)
+	if err := apply(t, w); err != nil {
+		t.Fatal(err)
+	}
+	if indexOf(t, w.trace, "Files.PrepareDryRun") > indexOf(t, w.trace, "Tools.DryRun") || w.dryRunStaged {
+		t.Fatalf("dry run staged=%v", w.dryRunStaged)
+	}
+}
+
+func TestANewerRequestWrittenDuringTheRunIsKept(t *testing.T) {
+	w := newWorld(t)
+	w.release.Contract = false
+	e := w.engine(t, nil)
+	e.cfg.Sleep = func(ctx context.Context, d time.Duration) error {
+		w.now = w.now.Add(d)
+		w.request = &Request{Schema: RequestSchema, RequestId: "0193b0c2-6a1e-7c3e-9a51-3f0f6c1d2b7b", Version: "1.2.0", Reason: ReasonUser}
+		return ctx.Err()
+	}
+	if err := e.Apply(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if w.request == nil || w.request.Version != "1.2.0" {
+		t.Fatal("the newer request was consumed with the old one")
+	}
 }

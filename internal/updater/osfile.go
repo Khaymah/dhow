@@ -17,14 +17,29 @@ const (
 	tempNameBytes    = 8
 	tempPrefix       = ".tmp-"
 	fileMode         = 0o600
+	procFdTemplate   = "/proc/self/fd/%d"
 )
 
-func readOwned(path string, limit int64, uid uint32) (data []byte, err error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0) //nolint:gosec // The path is a fixed location chosen by the installer, and the file is only parsed.
-	if errors.Is(err, syscall.ELOOP) {
-		return nil, ErrSymlink
+var ErrUnsafeDir = errors.New("a directory is not safe for the updater")
+
+func openRoot(path string) (*os.Root, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0) //nolint:gosec // The path is one of the fixed update directories, opened without following a link.
+	if errors.Is(err, syscall.ELOOP) || errors.Is(err, syscall.ENOTDIR) {
+		return nil, fmt.Errorf("%w: %s is a link or not a directory", ErrUnsafeDir, path)
 	}
 	if err != nil {
+		return nil, err
+	}
+	root, rerr := os.OpenRoot(fmt.Sprintf(procFdTemplate, f.Fd()))
+	return root, errors.Join(rerr, f.Close())
+}
+
+func readOwned(root *os.Root, name string, limit int64, uid uint32) (data []byte, err error) {
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		if info, lerr := root.Lstat(name); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+			return nil, ErrSymlink
+		}
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
@@ -53,31 +68,53 @@ func readOwned(path string, limit int64, uid uint32) (data []byte, err error) {
 	return data, nil
 }
 
-func writeAtomic(dir, name string, data []byte, perm os.FileMode) error {
-	tmp, err := createTemp(dir, perm)
+func randomName() (string, error) {
+	var suffix [tempNameBytes]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		return "", err
+	}
+	return tempPrefix + hex.EncodeToString(suffix[:]), nil
+}
+
+func writeAtomic(root *os.Root, name string, data []byte, perm os.FileMode) error {
+	tmpName, err := randomName()
+	if err != nil {
+		return err
+	}
+	tmp, err := root.OpenFile(tmpName, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, perm)
 	if err != nil {
 		return err
 	}
 	_, werr := tmp.Write(data)
 	if werr == nil {
+		werr = tmp.Chmod(perm)
+	}
+	if werr == nil {
 		werr = tmp.Sync()
 	}
 	if err := errors.Join(werr, tmp.Close()); err != nil {
-		return errors.Join(err, os.Remove(tmp.Name()))
+		return errors.Join(err, root.Remove(tmpName))
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(dir, name)); err != nil {
-		return errors.Join(err, os.Remove(tmp.Name()))
+	if err := root.Rename(tmpName, name); err != nil {
+		return errors.Join(err, root.Remove(tmpName))
 	}
-	return syncDir(dir)
+	return syncRoot(root)
+}
+
+func syncRoot(root *os.Root) error {
+	d, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
 }
 
 func createTemp(dir string, perm os.FileMode) (*os.File, error) {
-	var suffix [tempNameBytes]byte
-	if _, err := rand.Read(suffix[:]); err != nil {
+	name, err := randomName()
+	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dir, tempPrefix+hex.EncodeToString(suffix[:]))
-	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, perm) //nolint:gosec // The name is random and the file is created exclusively, so it cannot be a link planted in advance.
+	return os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, perm) //nolint:gosec // The name is random and the file is created exclusively, so it cannot be a link planted in advance.
 }
 
 func syncDir(dir string) error {

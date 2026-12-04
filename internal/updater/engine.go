@@ -21,7 +21,6 @@ const (
 	RequiredPostgresMajor    = 18
 	databaseGrowthPercent    = 130
 	percent                  = 100
-	maxMessageBytes          = 512
 )
 
 type Config struct {
@@ -118,7 +117,17 @@ func sleepContext(ctx context.Context, d time.Duration) error {
 	}
 }
 
+func (e *Engine) verify() error {
+	if err := errors.Join(e.store.Verify(), e.files.Verify()); err != nil {
+		return failWith(CodeUnsafeDirectory, err)
+	}
+	return nil
+}
+
 func (e *Engine) Apply(ctx context.Context) error {
+	if err := e.verify(); err != nil {
+		return err
+	}
 	unlock, err := e.locker.Lock(ctx)
 	if err != nil {
 		return err
@@ -144,26 +153,17 @@ func (e *Engine) Apply(ctx context.Context) error {
 		}
 		return err
 	}
-	if req.Reason == ReasonRollback {
-		return e.rollbackTo(ctx, req, "", true)
-	}
 	return e.upgrade(ctx, req)
 }
 
 func (e *Engine) refuse(req Request, cause error) error {
 	st := Status{
 		Schema: StatusSchema, RequestId: req.RequestId, Step: "refused", Result: ResultFailed, Code: CodeOf(cause),
-		Message: shorten(cause.Error()), From: e.cfg.Installed, To: req.Version, Commands: []string{},
+		Message: messageFor(CodeOf(cause)), From: e.cfg.Installed, To: req.Version, Commands: []string{},
 		StartedAt: e.cfg.Now(), FinishedAt: e.cfg.Now(),
 	}
-	return errors.Join(cause, e.store.WriteStatus(st), e.store.ConsumeRequest())
-}
-
-func shorten(text string) string {
-	if len(text) <= maxMessageBytes {
-		return text
-	}
-	return text[:maxMessageBytes]
+	e.cfg.Log.Error("the update request was refused", "code", st.Code, "error", cause)
+	return errors.Join(cause, e.store.WriteStatus(st), e.store.ConsumeRequest(req.RequestId))
 }
 
 func (e *Engine) upgrade(ctx context.Context, req Request) error {
@@ -233,10 +233,18 @@ func (e *Engine) prepare(ctx context.Context, j *Journal) error {
 	if j.Backup, err = e.tools.BackupCreate(ctx, e.cfg.InstalledBinary, e.cfg.BackupKeep); err != nil {
 		return fail(CodeBackupFailed, "%w", err)
 	}
-	if err := e.tools.DryRun(ctx, j.Staged, j.Backup); err != nil {
+	if err := e.dryRun(ctx, *j); err != nil {
 		return fail(CodePreflightMigrate, "%w", err)
 	}
 	return e.store.WriteJournal(*j)
+}
+
+func (e *Engine) dryRun(ctx context.Context, j Journal) error {
+	workDir, binary, backup, err := e.files.PrepareDryRun(j.Staged, j.Backup)
+	if err != nil {
+		return err
+	}
+	return e.tools.DryRun(ctx, binary, backup, workDir)
 }
 
 func (e *Engine) preflight(ctx context.Context, rel updatefeed.Release, artifact updatefeed.Artifact) error {
@@ -247,6 +255,9 @@ func (e *Engine) preflight(ctx context.Context, rel updatefeed.Release, artifact
 		}
 	}
 	if rel.SchemaFloor != "" {
+		if c, err := updatefeed.CompareVersions(e.cfg.Installed, rel.SchemaFloor); err != nil || c < 0 {
+			return fail(CodePreflightFloor, "the schema floor of %s is %s and %s is installed; update to a release in between first", rel.Version, rel.SchemaFloor, e.cfg.Installed)
+		}
 		if c, err := updatefeed.CompareVersions(rel.SchemaFloor, rel.Version); err != nil || c > 0 {
 			return fail(CodePreflightFloor, "the schema floor %s is above the release %s", rel.SchemaFloor, rel.Version)
 		}
@@ -289,11 +300,13 @@ func (e *Engine) postpone(j Journal, cause error) error {
 }
 
 func (e *Engine) close(j Journal, cause error, consume bool) error {
-	st := j.status(ResultFailed, CodeOf(cause), shorten(cause.Error()))
+	code := CodeOf(cause)
+	st := j.status(ResultFailed, code, messageFor(code))
 	st.FinishedAt = e.cfg.Now()
+	e.cfg.Log.Error("the update stopped", "code", code, "error", cause)
 	steps := []func() error{func() error { return e.store.WriteStatus(st) }}
 	if consume {
-		steps = append(steps, e.store.ConsumeRequest)
+		steps = append(steps, func() error { return e.store.ConsumeRequest(j.RequestId) })
 	}
 	steps = append(steps, e.files.ClearStage, e.store.RemoveJournal)
 	for _, step := range steps {
@@ -344,12 +357,16 @@ func (e *Engine) finishCommitted(j Journal) error {
 	done.Step = StepDone
 	steps := []func() error{
 		func() error { return e.store.WriteStatus(st) },
+		func() (err error) {
+			done.Backup, err = e.files.KeepBackup(j.Backup)
+			return err
+		},
 		func() error { return e.store.WriteLast(done) },
 		func() error {
-			return e.files.PrunePrevious(j.FinishedAt.Add(-e.cfg.PreviousRetention), j.BinaryPrevious)
+			return e.files.PrunePrevious(j.FinishedAt.Add(-e.cfg.PreviousRetention), done.BinaryPrevious, done.Backup)
 		},
 		e.files.ClearStage,
-		e.store.ConsumeRequest,
+		func() error { return e.store.ConsumeRequest(j.RequestId) },
 		e.store.RemoveJournal,
 	}
 	for _, step := range steps {

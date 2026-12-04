@@ -19,12 +19,11 @@ const (
 	RequestSchema   = 1
 	ReasonPolicy    = "policy"
 	ReasonUser      = "user"
-	ReasonRollback  = "rollback"
 )
 
 var (
 	requestIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	reasons          = []string{ReasonPolicy, ReasonUser, ReasonRollback}
+	reasons          = []string{ReasonPolicy, ReasonUser}
 )
 
 type Request struct {
@@ -77,7 +76,7 @@ func (r Request) validate() error {
 	case !requestIDPattern.MatchString(r.RequestId):
 		return errors.New("the field RequestId is not a lower case UUID")
 	case !slices.Contains(reasons, r.Reason):
-		return errors.New("the field Reason is not policy, user or rollback")
+		return errors.New("the field Reason is not policy or user")
 	case !r.NotBefore.IsZero() && r.NotBefore.Location() != time.UTC, !r.NotAfter.IsZero() && r.NotAfter.Location() != time.UTC:
 		return errors.New("a time is not in UTC")
 	case !r.NotBefore.IsZero() && !r.NotAfter.IsZero() && !r.NotAfter.After(r.NotBefore):

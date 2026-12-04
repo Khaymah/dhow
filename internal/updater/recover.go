@@ -8,8 +8,10 @@ import (
 )
 
 const (
-	CodeManualRollback = "MANUAL_ROLLBACK"
-	databaseLostNote   = "the database went back to the backup taken before the update, so anything written after the swap is gone"
+	CodeManualRollback   = "MANUAL_ROLLBACK"
+	ReasonManualRollback = "manual-rollback"
+	RollbackTimeout      = 20 * time.Minute
+	databaseLostNote     = "the database went back to the backup taken before the update, so anything written after the swap is gone"
 )
 
 var attentionCommands = []string{"dhow-server update recover", "dhow-server update status", "journalctl -u dhow-update"}
@@ -20,6 +22,9 @@ type RecoverOptions struct {
 }
 
 func (e *Engine) Recover(ctx context.Context, opts RecoverOptions) error {
+	if err := e.verify(); err != nil {
+		return err
+	}
 	unlock, err := e.locker.Lock(ctx)
 	if err != nil {
 		return err
@@ -62,6 +67,8 @@ func (e *Engine) rollbackAfter(ctx context.Context, j Journal, cause error) erro
 }
 
 func (e *Engine) undo(ctx context.Context, j Journal, start bool) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), RollbackTimeout)
+	defer cancel()
 	var journalErr error
 	if j.Step != StepRollback {
 		j.Step = StepRollback
@@ -116,19 +123,19 @@ func (e *Engine) restore(ctx context.Context, j Journal) (bool, error) {
 }
 
 func (e *Engine) finishRolledBack(j Journal, databaseRestored bool) error {
-	message := fmt.Sprintf("%s was rolled back to %s", j.To, j.From)
+	manual := j.Reason == ReasonManualRollback
+	message := fmt.Sprintf("%s was rolled back to %s; %s", j.To, j.From, messageFor(j.FailureCode))
 	if databaseRestored {
 		message += "; " + databaseLostNote
 	}
 	st := j.status(ResultRolledBack, j.FailureCode, message)
 	st.DatabaseRestored, st.FinishedAt = databaseRestored, e.cfg.Now()
-	steps := []func() error{
-		func() error { return e.store.AddFailed(j.To) },
-		func() error { return e.store.WriteStatus(st) },
-		e.files.ClearStage,
-		e.store.ConsumeRequest,
-		e.store.RemoveJournal,
+	steps := []func() error{func() error { return e.store.WriteStatus(st) }}
+	if !manual {
+		steps = append([]func() error{func() error { return e.store.AddFailed(j.To) }}, steps...)
+		steps = append(steps, func() error { return e.store.ConsumeRequest(j.RequestId) })
 	}
+	steps = append(steps, e.files.ClearStage, e.store.RemoveJournal)
 	for _, step := range steps {
 		if err := step(); err != nil {
 			return failWith(CodeInternal, err)
@@ -140,12 +147,16 @@ func (e *Engine) finishRolledBack(j Journal, databaseRestored bool) error {
 func (e *Engine) attention(ctx context.Context, j Journal, cause error) error {
 	stopErr := e.service.Stop(context.WithoutCancel(ctx))
 	j.Step, j.FailureCode = StepAttention, CodeNeedsAttention
-	st := j.status(ResultNeedsAttention, CodeNeedsAttention, shorten(cause.Error()))
+	e.cfg.Log.Error("the rollback failed", "error", cause)
+	st := j.status(ResultNeedsAttention, CodeNeedsAttention, messageFor(CodeNeedsAttention))
 	st.Commands, st.FinishedAt = attentionCommands, e.cfg.Now()
 	return errors.Join(fmt.Errorf("%w: %w", ErrNeedsAttention, cause), stopErr, e.store.WriteJournal(j), e.store.WriteStatus(st))
 }
 
 func (e *Engine) Rollback(ctx context.Context, confirm string) error {
+	if err := e.verify(); err != nil {
+		return err
+	}
 	unlock, err := e.locker.Lock(ctx)
 	if err != nil {
 		return err
@@ -165,18 +176,14 @@ func (e *Engine) Rollback(ctx context.Context, confirm string) error {
 	if !found {
 		return fail(CodeRollbackNotAllowed, "there is no finished update to go back from")
 	}
-	return e.rollbackTo(ctx, Request{Version: last.From}, confirm, false)
+	return e.rollbackTo(ctx, last.From, confirm)
 }
 
-func (e *Engine) rollbackTo(ctx context.Context, req Request, confirm string, viaRequest bool) error {
-	j, err := e.rollbackPlan(req.Version, confirm)
+func (e *Engine) rollbackTo(ctx context.Context, version, confirm string) error {
+	j, err := e.rollbackPlan(version, confirm)
 	if err != nil {
-		if viaRequest {
-			return e.refuse(req, err)
-		}
 		return err
 	}
-	j.RequestId = req.RequestId
 	if err := e.store.WriteJournal(j); err != nil {
 		return failWith(CodeInternal, err)
 	}
@@ -210,6 +217,6 @@ func (e *Engine) rollbackPlan(version, confirm string) (Journal, error) {
 		}
 	}
 	last.Step, last.FailureCode, last.StartedAt, last.FinishedAt = StepRollback, CodeManualRollback, now, time.Time{}
-	last.Reason = ReasonRollback
+	last.Reason = ReasonManualRollback
 	return last, nil
 }

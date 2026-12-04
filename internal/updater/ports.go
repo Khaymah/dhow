@@ -17,8 +17,9 @@ type Source interface {
 }
 
 type Store interface {
+	Verify() error
 	ReadRequest() (Request, bool, error)
-	ConsumeRequest() error
+	ConsumeRequest(requestID string) error
 	ReadJournal() (Journal, bool, error)
 	WriteJournal(j Journal) error
 	RemoveJournal() error
@@ -33,20 +34,23 @@ type Store interface {
 }
 
 type Files interface {
+	Verify() error
 	FreeBytes() (uint64, error)
 	Stage(name string, data []byte) (path string, err error)
 	ClearStage() error
+	PrepareDryRun(binary, backup string) (workDir, binaryOut, backupOut string, err error)
+	KeepBackup(path string) (string, error)
 	Hash(path string) (string, error)
 	SavePrevious(installed, version string) (path string, err error)
 	Install(src, dst string) error
-	PrunePrevious(olderThan time.Time, keep string) error
+	PrunePrevious(olderThan time.Time, keep ...string) error
 }
 
 type Tools interface {
 	Database(ctx context.Context) (DatabaseInfo, error)
 	DumpMajor(ctx context.Context) (int, error)
 	BackupCreate(ctx context.Context, binary string, keep int) (path string, err error)
-	DryRun(ctx context.Context, binary, backup string) error
+	DryRun(ctx context.Context, binary, backup, workDir string) error
 	BackupRestore(ctx context.Context, binary, backup string) error
 }
 

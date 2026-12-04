@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -14,18 +16,38 @@ import (
 )
 
 const (
-	PreviousPrefix = "dhow-server-"
-	binaryMode     = 0o755
-	stageDirMode   = 0o755
+	PreviousPrefix   = "dhow-server-"
+	keptBackupPrefix = "dhow-backup-"
+	DryRunBinary     = "dhow-server"
+	binaryMode       = 0o755
+	dryRunBinaryMode = 0o700
+	backupMode       = 0o600
 )
 
 type DiskFiles struct {
+	StateDir    string
 	StageDir    string
 	PreviousDir string
+	DryRunDir   string
+	BinaryPath  string
+	OwnUID      uint32
+	DryRunUID   uint32
+	DryRunGID   uint32
+	TrustFrom   string
+}
+
+func (d DiskFiles) Verify() error {
+	if err := verifyPrivateDir(d.StateDir, d.OwnUID, d.TrustFrom); err != nil {
+		return err
+	}
+	if err := checkAncestors(d.BinaryPath, d.OwnUID, d.TrustFrom); err != nil {
+		return err
+	}
+	return checkOwnedDir(filepath.Dir(d.BinaryPath), []uint32{d.OwnUID}, writableByOthers)
 }
 
 func (d DiskFiles) FreeBytes() (uint64, error) {
-	if err := os.MkdirAll(d.StageDir, stageDirMode); err != nil {
+	if err := os.MkdirAll(d.StageDir, privateDirMode); err != nil {
 		return 0, err
 	}
 	var st syscall.Statfs_t
@@ -39,20 +61,48 @@ func (d DiskFiles) Stage(name string, data []byte) (string, error) {
 	if name == "" || filepath.Base(name) != name || strings.HasPrefix(name, ".") {
 		return "", fmt.Errorf("%q is not a file name for the stage directory", name)
 	}
-	if err := os.MkdirAll(d.StageDir, stageDirMode); err != nil {
+	if err := os.MkdirAll(d.StageDir, privateDirMode); err != nil {
 		return "", err
 	}
-	if err := writeAtomic(d.StageDir, name, data, binaryMode); err != nil {
+	root, err := openRoot(d.StageDir)
+	if err != nil {
+		return "", err
+	}
+	if err := errors.Join(writeAtomic(root, name, data, binaryMode), root.Close()); err != nil {
 		return "", err
 	}
 	return filepath.Join(d.StageDir, name), nil
 }
 
 func (d DiskFiles) ClearStage() error {
-	if err := os.RemoveAll(d.StageDir); err != nil {
-		return err
+	var errs []error
+	for _, dir := range []string{d.StageDir, d.DryRunDir} {
+		errs = append(errs, os.RemoveAll(dir), syncDir(filepath.Dir(dir)))
 	}
-	return syncDir(filepath.Dir(d.StageDir))
+	return errors.Join(errs...)
+}
+
+func (d DiskFiles) PrepareDryRun(binary, backup string) (workDir, binaryOut, backupOut string, err error) {
+	if err := checkAncestors(d.DryRunDir, d.OwnUID, d.TrustFrom); err != nil {
+		return "", "", "", err
+	}
+	if err := os.RemoveAll(d.DryRunDir); err != nil {
+		return "", "", "", err
+	}
+	if err := os.Mkdir(d.DryRunDir, privateDirMode); err != nil {
+		return "", "", "", err
+	}
+	binaryOut = filepath.Join(d.DryRunDir, DryRunBinary)
+	backupOut = filepath.Join(d.DryRunDir, filepath.Base(backup))
+	if err := errors.Join(copyAtomic(binary, binaryOut, dryRunBinaryMode), copyAtomic(backup, backupOut, backupMode)); err != nil {
+		return "", "", "", err
+	}
+	for _, path := range []string{binaryOut, backupOut, d.DryRunDir} {
+		if err := os.Lchown(path, int(d.DryRunUID), int(d.DryRunGID)); err != nil {
+			return "", "", "", err
+		}
+	}
+	return d.DryRunDir, binaryOut, backupOut, nil
 }
 
 func (d DiskFiles) Hash(path string) (string, error) { return hashFile(path) }
@@ -61,19 +111,37 @@ func (d DiskFiles) SavePrevious(installed, version string) (string, error) {
 	if _, err := updatefeed.CompareVersions(version, version); err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(d.PreviousDir, stateDirMode); err != nil {
+	if err := os.MkdirAll(d.PreviousDir, privateDirMode); err != nil {
 		return "", err
 	}
 	dst := filepath.Join(d.PreviousDir, PreviousPrefix+version)
-	if err := copyAtomic(installed, dst); err != nil {
+	if err := copyAtomic(installed, dst, binaryMode); err != nil {
 		return "", err
 	}
 	return dst, nil
 }
 
-func (d DiskFiles) Install(src, dst string) error { return copyAtomic(src, dst) }
+func (d DiskFiles) KeepBackup(path string) (string, error) {
+	if err := os.MkdirAll(d.PreviousDir, privateDirMode); err != nil {
+		return "", err
+	}
+	dst := filepath.Join(d.PreviousDir, filepath.Base(path))
+	if path == dst {
+		return dst, nil
+	}
+	err := os.Link(path, dst)
+	switch {
+	case err == nil || errors.Is(err, fs.ErrExist):
+		return dst, syncDir(d.PreviousDir)
+	case errors.Is(err, fs.ErrNotExist):
+		return "", err
+	}
+	return dst, copyAtomic(path, dst, backupMode)
+}
 
-func (d DiskFiles) PrunePrevious(olderThan time.Time, keep string) error {
+func (d DiskFiles) Install(src, dst string) error { return copyAtomic(src, dst, binaryMode) }
+
+func (d DiskFiles) PrunePrevious(olderThan time.Time, keep ...string) error {
 	entries, err := os.ReadDir(d.PreviousDir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -84,7 +152,8 @@ func (d DiskFiles) PrunePrevious(olderThan time.Time, keep string) error {
 	for _, e := range entries {
 		path := filepath.Join(d.PreviousDir, e.Name())
 		info, err := e.Info()
-		if err != nil || !e.Type().IsRegular() || !strings.HasPrefix(e.Name(), PreviousPrefix) || path == keep || !info.ModTime().Before(olderThan) {
+		ours := strings.HasPrefix(e.Name(), PreviousPrefix) || strings.HasPrefix(e.Name(), keptBackupPrefix)
+		if err != nil || !e.Type().IsRegular() || !ours || slices.Contains(keep, path) || !info.ModTime().Before(olderThan) {
 			continue
 		}
 		if err := os.Remove(path); err != nil {
@@ -94,20 +163,20 @@ func (d DiskFiles) PrunePrevious(olderThan time.Time, keep string) error {
 	return syncDir(d.PreviousDir)
 }
 
-func copyAtomic(src, dst string) (err error) {
-	in, err := os.Open(src) //nolint:gosec // The source is a binary the updater staged or saved itself.
+func copyAtomic(src, dst string, perm os.FileMode) (err error) {
+	in, err := os.Open(src) //nolint:gosec // The source is a binary or backup the updater staged or saved itself.
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, in.Close()) }()
 	dir := filepath.Dir(dst)
-	tmp, err := createTemp(dir, binaryMode)
+	tmp, err := createTemp(dir, perm)
 	if err != nil {
 		return err
 	}
 	_, err = io.Copy(tmp, in)
 	if err == nil {
-		err = tmp.Chmod(binaryMode)
+		err = tmp.Chmod(perm)
 	}
 	if err == nil {
 		err = tmp.Sync()

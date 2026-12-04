@@ -55,16 +55,19 @@ type world struct {
 	databaseV2 bool
 	snapshot   map[string]bool
 
-	release     updatefeed.Release
-	archive     []byte
-	feedErr     error
-	newBroken   bool
-	dryRunFails bool
-	prevBroken  bool
-	restoreErr  error
-	now         time.Time
-	version     string
-	quiesceErr  error
+	release      updatefeed.Release
+	archive      []byte
+	feedErr      error
+	newBroken    bool
+	dryRunFails  bool
+	prevBroken   bool
+	restoreErr   error
+	now          time.Time
+	version      string
+	dryRunStaged bool
+	verifyErr    error
+	tools        Tools
+	quiesceErr   error
 }
 
 func newWorld(t *testing.T) *world {
@@ -132,11 +135,15 @@ func (w *world) engine(t *testing.T, store Store) *Engine {
 	if store == nil {
 		store = w
 	}
+	var tools Tools = w
+	if w.tools != nil {
+		tools = w.tools
+	}
 	e, err := New(Config{
 		Installed: w.version, InstalledBinary: installedPath, Arch: "amd64", Now: func() time.Time { return w.now },
 		Sleep: func(ctx context.Context, d time.Duration) error { w.now = w.now.Add(d); return ctx.Err() },
 		Log:   slog.New(slog.NewTextHandler(io.Discard, nil)),
-	}, Deps{Locker: w, Source: w, Store: store, Files: w, Tools: w, Service: w, Probe: w, Quiescer: w})
+	}, Deps{Locker: w, Source: w, Store: store, Files: w, Tools: tools, Service: w, Probe: w, Quiescer: w})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,8 +174,11 @@ func (w *world) Release(context.Context, string) (updatefeed.Release, error) {
 	return w.release, w.feedErr
 }
 
-func (w *world) Archive(context.Context, updatefeed.Release, updatefeed.Artifact) ([]byte, error) {
+func (w *world) Archive(ctx context.Context, _ updatefeed.Release, _ updatefeed.Artifact) ([]byte, error) {
 	if err := w.step("Source.Archive", false); err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	return w.archive, nil
@@ -184,9 +194,19 @@ func (w *world) ReadRequest() (Request, bool, error) {
 	return *w.request, true, nil
 }
 
-func (w *world) ConsumeRequest() error {
+func (w *world) Verify() error {
+	if err := w.step("Verify", false); err != nil {
+		return err
+	}
+	return w.verifyErr
+}
+
+func (w *world) ConsumeRequest(requestID string) error {
 	if err := w.step("Store.ConsumeRequest", true); err != nil {
 		return err
+	}
+	if w.request != nil && requestID != "" && w.request.RequestId != requestID {
+		return nil
 	}
 	w.request = nil
 	return nil
@@ -298,6 +318,7 @@ func (w *world) ClearStage() error {
 		return err
 	}
 	w.staged = map[string][]byte{}
+	w.dryRunStaged = false
 	return nil
 }
 
@@ -347,7 +368,24 @@ func (w *world) Install(src, dst string) error {
 	return nil
 }
 
-func (w *world) PrunePrevious(time.Time, string) error { return w.step("Files.PrunePrevious", true) }
+func (w *world) PrunePrevious(time.Time, ...string) error { return w.step("Files.PrunePrevious", true) }
+
+func (w *world) PrepareDryRun(binary, backup string) (string, string, string, error) {
+	if err := w.step("Files.PrepareDryRun", true); err != nil {
+		return "", "", "", err
+	}
+	w.dryRunStaged = true
+	return "/dryrun", "/dryrun/dhow-server", "/dryrun/backup.dhowbak", nil
+}
+
+func (w *world) KeepBackup(path string) (string, error) {
+	if err := w.step("Files.KeepBackup", true); err != nil {
+		return "", err
+	}
+	kept := "/previous/" + path[strings.LastIndex(path, "/")+1:]
+	w.backups[kept], w.snapshot[kept] = true, w.snapshot[path]
+	return kept, nil
+}
 
 func (w *world) Database(context.Context) (DatabaseInfo, error) {
 	return DatabaseInfo{Major: 18, Bytes: 1 << 20}, w.step("Tools.Database", false)
@@ -367,9 +405,12 @@ func (w *world) BackupCreate(context.Context, string, int) (string, error) {
 	return path, nil
 }
 
-func (w *world) DryRun(context.Context, string, string) error {
+func (w *world) DryRun(_ context.Context, _, _, workDir string) error {
 	if err := w.step("Tools.DryRun", false); err != nil {
 		return err
+	}
+	if workDir != "/dryrun" {
+		return errors.New("the dry run did not get its own directory")
 	}
 	if w.dryRunFails {
 		return errors.New("a migration failed on the restored copy")
@@ -377,8 +418,11 @@ func (w *world) DryRun(context.Context, string, string) error {
 	return nil
 }
 
-func (w *world) BackupRestore(_ context.Context, binary, backup string) error {
+func (w *world) BackupRestore(ctx context.Context, binary, backup string) error {
 	if err := w.step("Tools.BackupRestore", true); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if w.restoreErr != nil {
@@ -396,8 +440,11 @@ func (w *world) Stop(context.Context) error {
 	return nil
 }
 
-func (w *world) Restart(context.Context) error {
+func (w *world) Restart(ctx context.Context) error {
 	if err := w.step("Service.Restart", true); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	w.serviceOps++

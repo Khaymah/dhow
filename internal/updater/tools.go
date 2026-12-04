@@ -90,10 +90,10 @@ func (t CommandTools) BackupCreate(ctx context.Context, binary string, keep int)
 	return "", errors.New("the backup command did not say where it wrote the backup")
 }
 
-func (t CommandTools) DryRun(ctx context.Context, binary, backup string) error {
+func (t CommandTools) DryRun(ctx context.Context, binary, backup, workDir string) error {
 	_, err := t.Runner.Run(ctx, Command{
 		Name: binary,
-		Args: []string{"migrate", "dry-run", "--against-backup", backup, "--key-file", t.KeyFile},
+		Args: []string{"migrate", "dry-run", "--against-backup", backup, "--key-file", t.KeyFile, "--work-dir", workDir},
 		User: t.ServiceUser,
 	})
 	return err

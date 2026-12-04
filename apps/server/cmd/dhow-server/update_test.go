@@ -34,9 +34,10 @@ func TestPrintUpdateStatus(t *testing.T) {
 	dir := t.TempDir()
 	uid := uint32(os.Geteuid())
 	store := updater.DiskStore{
-		RequestPath: filepath.Join(dir, "request.json"), StatusPath: filepath.Join(dir, "status.json"),
-		StateDir: filepath.Join(dir, "state"), OwnUID: uid, RequestUID: uid,
+		RequestDir: filepath.Join(dir, "request"), StateDir: filepath.Join(dir, "state"), OwnUID: uid, RequestUID: uid, TrustFrom: dir,
 	}
+	require.NoError(t, os.Mkdir(store.RequestDir, 0o700))
+	require.NoError(t, os.Mkdir(store.StateDir, 0o700))
 	var out bytes.Buffer
 	require.NoError(t, printUpdateStatus(&out, store))
 	var empty map[string]any

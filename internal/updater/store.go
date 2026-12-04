@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 
 	"github.com/Khaymah/dhow/internal/updatefeed"
@@ -16,22 +15,25 @@ import (
 const (
 	MaxStateBytes   = 1 << 20
 	maxFailed       = 64
+	requestName     = "request.json"
+	rejectedName    = "request.json.rejected"
+	statusName      = "status.json"
 	journalName     = "journal.json"
 	lastName        = "last.json"
 	failedName      = "failed.json"
 	feedName        = "feed.json"
 	publicFileMode  = 0o644
 	failedSchema    = 1
-	stateDirMode    = 0o700
 	failedFileLimit = 16 << 10
+	requestDirDeny  = 0o022
 )
 
 type DiskStore struct {
-	RequestPath string
-	StatusPath  string
-	StateDir    string
-	RequestUID  uint32
-	OwnUID      uint32
+	RequestDir string
+	StateDir   string
+	RequestUID uint32
+	OwnUID     uint32
+	TrustFrom  string
 }
 
 type failedDoc struct {
@@ -39,57 +41,106 @@ type failedDoc struct {
 	Versions []string `json:"Versions"`
 }
 
-func (s DiskStore) path(name string) string { return filepath.Join(s.StateDir, name) }
+func (s DiskStore) Verify() error {
+	if err := verifyPrivateDir(s.StateDir, s.OwnUID, s.TrustFrom); err != nil {
+		return err
+	}
+	return checkOwnedDir(s.RequestDir, []uint32{s.RequestUID, s.OwnUID}, requestDirDeny)
+}
+
+func inDir(dir string, fn func(root *os.Root) error) (err error) {
+	root, err := openRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, root.Close()) }()
+	return fn(root)
+}
 
 func (s DiskStore) ReadRequest() (Request, bool, error) {
-	data, err := readOwned(s.RequestPath, MaxRequestBytes, s.RequestUID)
+	var req Request
+	found := false
+	err := inDir(s.RequestDir, func(root *os.Root) error {
+		data, err := readOwned(root, requestName, MaxRequestBytes, s.RequestUID)
+		if err != nil {
+			return err
+		}
+		if req, err = ParseRequest(data); err != nil {
+			return err
+		}
+		found = true
+		return nil
+	})
 	if errors.Is(err, fs.ErrNotExist) {
 		return Request{}, false, nil
 	}
-	if err != nil {
-		return Request{}, false, err
-	}
-	req, err := ParseRequest(data)
-	return req, err == nil, err
+	return req, found, err
 }
 
-func (s DiskStore) ConsumeRequest() error {
-	if err := os.Remove(s.RequestPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+func (s DiskStore) ConsumeRequest(requestID string) error {
+	err := inDir(s.RequestDir, func(root *os.Root) error {
+		info, err := root.Lstat(requestName)
+		if err != nil {
+			return err
+		}
+		if requestID != "" && info.Mode().IsRegular() {
+			if data, err := readOwned(root, requestName, MaxRequestBytes, s.RequestUID); err == nil {
+				if current, err := ParseRequest(data); err == nil && current.RequestId != requestID {
+					return nil
+				}
+			}
+		}
+		if info.IsDir() {
+			if err := errors.Join(root.RemoveAll(rejectedName), root.Rename(requestName, rejectedName)); err != nil {
+				return err
+			}
+		} else if err := root.Remove(requestName); err != nil {
+			return err
+		}
+		return syncRoot(root)
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
 	}
-	return syncDir(filepath.Dir(s.RequestPath))
+	return err
 }
 
-func (s DiskStore) readDoc(path string, limit int64, into any) (bool, error) {
-	data, err := readOwned(path, limit, s.OwnUID)
+func readDoc(root *os.Root, name string, uid uint32, limit int64, into any) (bool, error) {
+	data, err := readOwned(root, name, limit, uid)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("read %s: %w", filepath.Base(path), err)
+		return false, fmt.Errorf("read %s: %w", name, err)
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(into); err != nil {
-		return false, fmt.Errorf("read %s: %w", filepath.Base(path), err)
+		return false, fmt.Errorf("read %s: %w", name, err)
 	}
 	return true, nil
 }
 
-func (s DiskStore) writeDoc(dir, name string, doc any, perm os.FileMode) error {
+func (s DiskStore) read(name string, limit int64, into any) (found bool, err error) {
+	err = inDir(s.StateDir, func(root *os.Root) error {
+		var rerr error
+		found, rerr = readDoc(root, name, s.OwnUID, limit, into)
+		return rerr
+	})
+	return found, err
+}
+
+func (s DiskStore) write(name string, doc any) error {
 	data, err := json.Marshal(doc)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, stateDirMode); err != nil {
-		return err
-	}
-	return writeAtomic(dir, name, data, perm)
+	return inDir(s.StateDir, func(root *os.Root) error { return writeAtomic(root, name, data, fileMode) })
 }
 
 func (s DiskStore) readJournal(name string) (Journal, bool, error) {
 	var j Journal
-	found, err := s.readDoc(s.path(name), MaxStateBytes, &j)
+	found, err := s.read(name, MaxStateBytes, &j)
 	if err != nil || !found {
 		return Journal{}, false, err
 	}
@@ -101,24 +152,32 @@ func (s DiskStore) readJournal(name string) (Journal, bool, error) {
 
 func (s DiskStore) ReadJournal() (Journal, bool, error) { return s.readJournal(journalName) }
 
-func (s DiskStore) WriteJournal(j Journal) error {
-	return s.writeDoc(s.StateDir, journalName, j, fileMode)
-}
+func (s DiskStore) WriteJournal(j Journal) error { return s.write(journalName, j) }
 
 func (s DiskStore) RemoveJournal() error {
-	if err := os.Remove(s.path(journalName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return syncDir(s.StateDir)
+	return inDir(s.StateDir, func(root *os.Root) error {
+		if err := root.Remove(journalName); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return syncRoot(root)
+	})
 }
 
 func (s DiskStore) ReadLast() (Journal, bool, error) { return s.readJournal(lastName) }
 
-func (s DiskStore) WriteLast(j Journal) error { return s.writeDoc(s.StateDir, lastName, j, fileMode) }
+func (s DiskStore) WriteLast(j Journal) error { return s.write(lastName, j) }
 
 func (s DiskStore) ReadStatus() (Status, bool, error) {
 	var st Status
-	found, err := s.readDoc(s.StatusPath, MaxStateBytes, &st)
+	var found bool
+	err := inDir(s.RequestDir, func(root *os.Root) error {
+		var rerr error
+		found, rerr = readDoc(root, statusName, s.OwnUID, MaxStateBytes, &st)
+		return rerr
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return Status{}, false, nil
+	}
 	if err != nil || !found {
 		return Status{}, false, err
 	}
@@ -129,13 +188,16 @@ func (s DiskStore) ReadStatus() (Status, bool, error) {
 }
 
 func (s DiskStore) WriteStatus(st Status) error {
-	dir := filepath.Dir(s.StatusPath)
-	return s.writeDoc(dir, filepath.Base(s.StatusPath), st, publicFileMode)
+	data, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	return inDir(s.RequestDir, func(root *os.Root) error { return writeAtomic(root, statusName, data, publicFileMode) })
 }
 
 func (s DiskStore) ReadFailed() ([]string, error) {
 	var doc failedDoc
-	found, err := s.readDoc(s.path(failedName), failedFileLimit, &doc)
+	found, err := s.read(failedName, failedFileLimit, &doc)
 	if err != nil || !found {
 		return nil, err
 	}
@@ -154,15 +216,13 @@ func (s DiskStore) AddFailed(version string) error {
 	if len(versions) > maxFailed {
 		versions = versions[len(versions)-maxFailed:]
 	}
-	return s.writeDoc(s.StateDir, failedName, failedDoc{Schema: failedSchema, Versions: versions}, fileMode)
+	return s.write(failedName, failedDoc{Schema: failedSchema, Versions: versions})
 }
 
 func (s DiskStore) ReadFeed() (updatefeed.State, bool, error) {
 	var state updatefeed.State
-	found, err := s.readDoc(s.path(feedName), MaxStateBytes, &state)
+	found, err := s.read(feedName, MaxStateBytes, &state)
 	return state, found, err
 }
 
-func (s DiskStore) WriteFeed(state updatefeed.State) error {
-	return s.writeDoc(s.StateDir, feedName, state, fileMode)
-}
+func (s DiskStore) WriteFeed(state updatefeed.State) error { return s.write(feedName, state) }

@@ -29,6 +29,7 @@ const (
 	CodeConfirmRequired    = "ROLLBACK_CONFIRM_REQUIRED"
 	CodeNeedsAttention     = "NEEDS_ATTENTION"
 	CodeInternal           = "UPDATE_INTERNAL"
+	CodeUnsafeDirectory    = "UPDATE_UNSAFE_DIRECTORY"
 )
 
 var (
@@ -93,4 +94,38 @@ func isRequestFileError(err error) bool {
 		}
 	}
 	return false
+}
+
+var messages = map[string]string{
+	CodeRequestInvalid:     "the update request was refused because it does not match the rules for a request",
+	CodeNotNewer:           "the requested version is not newer than the installed one",
+	CodeNotInFeed:          "the requested version is not in the signed update feed",
+	CodeWindowClosed:       "the update window of the request has passed",
+	CodeFailedBefore:       "this version failed on this machine before, so it is not tried again by policy",
+	CodeNoArtifact:         "the release has no archive for this machine",
+	CodeArtifactBad:        "the archive of the release is not valid",
+	CodePreflightSpace:     "there is not enough free disk space for the update",
+	CodePreflightPostgres:  "the PostgreSQL version or the pg_dump version does not match what the update needs",
+	CodePreflightFloor:     "the installed version is too old for a direct update, or the release schema floor is not valid",
+	CodePreflightMigrate:   "a migration of the new version failed on a restored copy of the backup",
+	CodeBackupFailed:       "the backup before the update failed",
+	CodeSwapFailed:         "the new binary could not be installed or started",
+	CodeHealthFailed:       "the new version did not become healthy, so the previous version was restored",
+	CodeInterrupted:        "the update was cut short and the previous version was restored",
+	CodeRollbackNotAllowed: "the rollback is not allowed now",
+	CodeConfirmRequired:    "the rollback needs the version typed as a confirmation",
+	CodeNeedsAttention:     "the update failed and the rollback failed too, so dhow is stopped and needs repair by hand",
+	CodeUnsafeDirectory:    "an update directory is not owned and protected as the updater requires, so nothing was done",
+	CodeManualRollback:     "the previous version was restored by the owner",
+	CodeInternal:           "the update stopped because of an internal error",
+}
+
+func messageFor(code string) string {
+	if text, ok := messages[code]; ok {
+		return text
+	}
+	if len(code) > 5 && code[:5] == "FEED_" {
+		return "the update feed could not be used"
+	}
+	return messages[CodeInternal]
 }

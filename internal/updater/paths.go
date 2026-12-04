@@ -1,8 +1,8 @@
 package updater
 
 const (
-	PathRequest         = "/var/lib/dhow/update/request.json"
-	PathStatus          = "/var/lib/dhow/update/status.json"
+	PathRequestDir      = "/var/lib/dhow/update"
+	PathDryRun          = "/var/lib/dhow-dryrun"
 	PathStateDir        = "/var/lib/dhow-update"
 	PathLock            = "/var/lib/dhow-update/lock"
 	PathStage           = "/var/lib/dhow-update/stage"

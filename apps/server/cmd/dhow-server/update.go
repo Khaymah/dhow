@@ -59,8 +59,7 @@ func runUpdate(ctx context.Context, args []string) error {
 
 func newUpdateStore(requestUID uint32) updater.DiskStore {
 	return updater.DiskStore{
-		RequestPath: updater.PathRequest, StatusPath: updater.PathStatus, StateDir: updater.PathStateDir,
-		RequestUID: requestUID, OwnUID: updater.RootUID,
+		RequestDir: updater.PathRequestDir, StateDir: updater.PathStateDir, RequestUID: requestUID, OwnUID: updater.RootUID,
 	}
 }
 
@@ -93,8 +92,9 @@ func newUpdateEngine() (*updater.Engine, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find the service user: %w", err)
 	}
-	uid, err := strconv.ParseUint(owner.Uid, 10, 32)
-	if err != nil {
+	uid, uidErr := strconv.ParseUint(owner.Uid, 10, 32)
+	gid, gidErr := strconv.ParseUint(owner.Gid, 10, 32)
+	if err := errors.Join(uidErr, gidErr); err != nil {
 		return nil, fmt.Errorf("the service user has no numeric id: %w", err)
 	}
 	migrate, err := config.LoadMigrate(os.Getenv)
@@ -126,7 +126,10 @@ func newUpdateEngine() (*updater.Engine, error) {
 		Locker: updater.FileLocker{Path: updater.PathLock},
 		Source: updater.FeedSource{Client: client.client, Targets: client.targets, Store: store},
 		Store:  store,
-		Files:  updater.DiskFiles{StageDir: updater.PathStage, PreviousDir: updater.PathPrevious},
+		Files: updater.DiskFiles{
+			StateDir: updater.PathStateDir, StageDir: updater.PathStage, PreviousDir: updater.PathPrevious, DryRunDir: updater.PathDryRun,
+			BinaryPath: updater.PathInstalledBinary, OwnUID: updater.RootUID, DryRunUID: uint32(uid), DryRunGID: uint32(gid),
+		},
 		Tools: updater.CommandTools{
 			Runner: runner, KeyFile: config.BackupKeyCredential(os.Getenv), DatabaseURL: migrate.DatabaseURL, DatabaseName: dbConfig.Database,
 			BackupDir: updater.PathBackups, DumpCommand: updatePgDump, ServiceUser: updater.ServiceUser,

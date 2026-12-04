@@ -27,6 +27,7 @@ func TestParseRequest(t *testing.T) {
 		{"a field name in lower case", strings.Replace(validRequest, `"Version"`, `"version"`, 1), ErrRequestInvalid},
 		{"a missing field", `{"Schema":1,"Version":"1.1.0","Reason":"user"}`, ErrRequestInvalid},
 		{"a request id that is not a lower case UUID", strings.Replace(validRequest, "0193b0c2", "0193B0C2", 1), ErrRequestInvalid},
+		{"the rollback reason, which only the root command may use", strings.Replace(validRequest, `"policy"`, `"rollback"`, 1), ErrRequestInvalid},
 		{"a reason that does not exist", strings.Replace(validRequest, `"policy"`, `"root"`, 1), ErrRequestInvalid},
 		{"a version with a v", strings.Replace(validRequest, `"1.1.0"`, `"v1.1.0"`, 1), ErrRequestInvalid},
 		{"a version that is a path", strings.Replace(validRequest, `"1.1.0"`, `"../../etc/passwd"`, 1), ErrRequestInvalid},
@@ -56,18 +57,23 @@ func diskStore(t *testing.T) DiskStore {
 		t.Fatal(err)
 	}
 	uid := uint32(os.Geteuid())
-	return DiskStore{
-		RequestPath: filepath.Join(public, "request.json"), StatusPath: filepath.Join(public, "status.json"),
-		StateDir: filepath.Join(base, "state"), RequestUID: uid, OwnUID: uid,
+	state := filepath.Join(base, "state")
+	if err := os.Mkdir(state, 0o700); err != nil {
+		t.Fatal(err)
 	}
+	return DiskStore{RequestDir: public, StateDir: state, RequestUID: uid, OwnUID: uid, TrustFrom: base}
 }
+
+func (s DiskStore) RequestPath() string { return filepath.Join(s.RequestDir, requestName) }
+
+func (s DiskStore) StatusPath() string { return filepath.Join(s.RequestDir, statusName) }
 
 func writeRequestFile(t *testing.T, s DiskStore, body string, mode os.FileMode) {
 	t.Helper()
-	if err := os.WriteFile(s.RequestPath, []byte(body), mode); err != nil {
+	if err := os.WriteFile(s.RequestPath(), []byte(body), mode); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(s.RequestPath, mode); err != nil {
+	if err := os.Chmod(s.RequestPath(), mode); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -79,11 +85,11 @@ func TestDiskStoreRefusesBadRequestFiles(t *testing.T) {
 		err   error
 	}{
 		{"a symbolic link", func(t *testing.T, s *DiskStore) {
-			target := filepath.Join(filepath.Dir(s.RequestPath), "real.json")
+			target := filepath.Join(s.RequestDir, "real.json")
 			if err := os.WriteFile(target, []byte(validRequest), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink(target, s.RequestPath); err != nil {
+			if err := os.Symlink(target, s.RequestPath()); err != nil {
 				t.Fatal(err)
 			}
 		}, ErrSymlink},
@@ -98,7 +104,7 @@ func TestDiskStoreRefusesBadRequestFiles(t *testing.T) {
 			writeRequestFile(t, *s, validRequest, 0o666)
 		}, ErrWritableByAll},
 		{"a directory", func(t *testing.T, s *DiskStore) {
-			if err := os.Mkdir(s.RequestPath, 0o700); err != nil {
+			if err := os.Mkdir(s.RequestPath(), 0o700); err != nil {
 				t.Fatal(err)
 			}
 		}, ErrNotRegular},
@@ -127,13 +133,13 @@ func TestDiskStoreReadsAGoodRequestAndNoRequest(t *testing.T) {
 	if err != nil || !found || req.Version != newVersion || req.NotAfter.Sub(req.NotBefore) != 2*time.Hour {
 		t.Fatalf("got %+v %v %v", req, found, err)
 	}
-	if err := s.ConsumeRequest(); err != nil {
+	if err := s.ConsumeRequest(testRequestID); err != nil {
 		t.Fatal(err)
 	}
 	if _, found, _ := s.ReadRequest(); found {
 		t.Fatal("the request is still there after it was consumed")
 	}
-	if err := s.ConsumeRequest(); err != nil {
+	if err := s.ConsumeRequest(testRequestID); err != nil {
 		t.Fatalf("consuming nothing must not fail: %v", err)
 	}
 }
@@ -141,11 +147,11 @@ func TestDiskStoreReadsAGoodRequestAndNoRequest(t *testing.T) {
 func TestRefusedRequestFilesChangeNothingAndRemoveOnlyTheLink(t *testing.T) {
 	cases := map[string]func(t *testing.T, s *DiskStore){
 		"symbolic link": func(t *testing.T, s *DiskStore) {
-			target := filepath.Join(filepath.Dir(s.RequestPath), "real.json")
+			target := filepath.Join(s.RequestDir, "real.json")
 			if err := os.WriteFile(target, []byte(validRequest), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink(target, s.RequestPath); err != nil {
+			if err := os.Symlink(target, s.RequestPath()); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -174,10 +180,10 @@ func TestRefusedRequestFilesChangeNothingAndRemoveOnlyTheLink(t *testing.T) {
 			if err != nil || !found || st.Result != ResultFailed || st.Code != CodeRequestInvalid {
 				t.Fatalf("status %+v %v %v", st, found, err)
 			}
-			if _, err := os.Lstat(s.RequestPath); !errors.Is(err, os.ErrNotExist) {
+			if _, err := os.Lstat(s.RequestPath()); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("the refused request is still there: %v", err)
 			}
-			if _, err := os.Stat(filepath.Join(filepath.Dir(s.RequestPath), "real.json")); name == "symbolic link" && err != nil {
+			if _, err := os.Stat(filepath.Join(s.RequestDir, "real.json")); name == "symbolic link" && err != nil {
 				t.Fatalf("the file behind the link was touched: %v", err)
 			}
 		})
@@ -219,11 +225,11 @@ func TestDiskStoreRoundTripsStateAndKeepsFilesPrivate(t *testing.T) {
 	if err := s.WriteStatus(Status{Schema: StatusSchema, Result: ResultOK}); err != nil {
 		t.Fatal(err)
 	}
-	info, err = os.Stat(s.StatusPath)
+	info, err = os.Stat(s.StatusPath())
 	if err != nil || info.Mode().Perm() != 0o644 {
 		t.Fatalf("status mode %v %v", info, err)
 	}
-	entries, err := os.ReadDir(filepath.Dir(s.StatusPath))
+	entries, err := os.ReadDir(s.RequestDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +277,7 @@ func TestEndToEndOnDiskForTheStateAndFakesForTheRest(t *testing.T) {
 	if _, found, _ := s.ReadJournal(); found {
 		t.Fatal("the journal is still open")
 	}
-	raw, err := os.ReadFile(s.StatusPath)
+	raw, err := os.ReadFile(s.StatusPath())
 	if err != nil {
 		t.Fatal(err)
 	}

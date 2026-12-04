@@ -185,7 +185,7 @@ func TestSelectArtifactNeedsExactlyOneServerArchiveForThisMachine(t *testing.T) 
 
 func TestDiskFilesStageInstallSaveAndPrune(t *testing.T) {
 	root := t.TempDir()
-	files := DiskFiles{StageDir: filepath.Join(root, "stage"), PreviousDir: filepath.Join(root, "previous")}
+	files := DiskFiles{StageDir: filepath.Join(root, "stage"), PreviousDir: filepath.Join(root, "previous"), DryRunDir: filepath.Join(root, "dryrun")}
 	for _, bad := range []string{"", "../x", "a/b", ".hidden"} {
 		if _, err := files.Stage(bad, []byte("x")); err == nil {
 			t.Errorf("the stage name %q was accepted", bad)
@@ -298,11 +298,11 @@ func TestCommandToolsBuildArgvAndCheckTheBackupPath(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if err := tools.DryRun(t.Context(), stagePath, "/b/file.dhowbak"); err != nil {
+	if err := tools.DryRun(t.Context(), stagePath, "/b/file.dhowbak", "/dryrun"); err != nil {
 		t.Fatal(err)
 	}
 	dry := runner.commands[len(runner.commands)-1]
-	if dry.User != "dhow" || dry.Name != stagePath || strings.Join(dry.Args[:4], " ") != "migrate dry-run --against-backup /b/file.dhowbak" {
+	if dry.User != "dhow" || dry.Name != stagePath || strings.Join(dry.Args, " ") != "migrate dry-run --against-backup /b/file.dhowbak --key-file /etc/dhow/backup.key --work-dir /dryrun" {
 		t.Fatalf("dry run %+v", dry)
 	}
 	if err := tools.BackupRestore(t.Context(), "/previous/dhow-server-1.0.0", "/b/file.dhowbak"); err != nil {
