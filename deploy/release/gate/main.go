@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	usage             = "usage: gate -tag vX.Y.Z [-dir DIR] [-migrations PATH]\n"
+	usage             = "usage: gate -tag vX.Y.Z [-sha COMMIT] [-dir DIR] [-migrations PATH]\n"
 	defaultMigrations = "apps/server/internal/Database/Migrations"
 )
 
@@ -28,6 +28,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(io.Discard)
 	dir := flags.String("dir", ".", "the git repository")
 	tag := flags.String("tag", "", "the release tag")
+	sha := flags.String("sha", "", "the commit the tag must point at, normally GITHUB_SHA")
 	migrations := flags.String("migrations", defaultMigrations, "the migrations directory, relative to the repository root")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		_, _ = io.WriteString(stderr, usage)
@@ -37,6 +38,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "gate: %v\n", err)
 		return 2
+	}
+	if err = relgit.Resolve(ctx, *dir, to, *sha); err != nil {
+		_, _ = fmt.Fprintf(stderr, "gate: %v\n", err)
+		return 1
 	}
 	kind, previous, failures, err := evaluate(ctx, *dir, *migrations, to)
 	if err != nil {
@@ -73,7 +78,7 @@ func evaluate(ctx context.Context, dir, migrations string, to relgit.Version) (r
 	if hasPrev {
 		from, previous = &prev, prev.Tag()
 	}
-	names, err := addedMigrations(ctx, dir, migrations, from, to)
+	names, changed, err := releasedMigrations(ctx, dir, migrations, from, to)
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -81,7 +86,9 @@ func evaluate(ctx context.Context, dir, migrations string, to relgit.Version) (r
 	if err != nil {
 		return "", "", nil, err
 	}
-	failures := checkPatchPhases(kind, items)
+	failures := checkImmutable(changed)
+	failures = append(failures, checkDirectives(items)...)
+	failures = append(failures, checkPatchPhases(kind, items)...)
 	failures = append(failures, checkFloors(items, tags, to)...)
 	failures = append(failures, checkNotes(ctx, dir, to)...)
 	return kind, previous, failures, nil

@@ -67,7 +67,7 @@ func checkNotes(ctx context.Context, dir string, to relgit.Version) []string {
 	var failures []string
 	for _, locale := range notesLocales {
 		file := fmt.Sprintf("%s/%d.%d.%d.md", locale.Dir, to.Major, to.Minor, to.Patch)
-		text, err := relgit.Git(ctx, dir, "show", "--end-of-options", to.Tag()+":"+file)
+		text, err := relgit.Git(ctx, dir, "show", "--end-of-options", to.Ref()+":"+file)
 		if err != nil {
 			failures = append(failures, fmt.Sprintf("%s is missing in %s", file, to.Tag()))
 			continue

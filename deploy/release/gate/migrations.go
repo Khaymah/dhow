@@ -8,61 +8,101 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Khaymah/dhow/deploy/release/directives"
 	"github.com/Khaymah/dhow/deploy/release/relgit"
 )
 
 const beforeRelease = "0.0.0"
 
-var (
-	phasePattern = regexp.MustCompile(`(?im)^--\s*dhow:phase\s+(\S+)\s*$`)
-	floorPattern = regexp.MustCompile(`(?im)^--\s*dhow:floor\s+(\S+)\s*$`)
-	floorSemver  = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
-)
+var floorSemver = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
 type migration struct {
 	Name   string
 	Phases []string
 	Floors []string
+	Err    error
 }
 
-func addedMigrations(ctx context.Context, dir, migrations string, from *relgit.Version, to relgit.Version) ([]string, error) {
-	var out string
-	var err error
+func releasedMigrations(ctx context.Context, dir, migrations string, from *relgit.Version, to relgit.Version) (added []string, changed []string, err error) {
 	if from == nil {
-		out, err = relgit.Git(ctx, dir, "ls-tree", "-r", "--name-only", "--end-of-options", to.Tag(), "--", migrations)
-	} else {
-		out, err = relgit.Git(ctx, dir, "diff", "--name-only", "--diff-filter=A", "--end-of-options", from.Tag(), to.Tag(), "--", migrations)
+		out, lsErr := relgit.Git(ctx, dir, "ls-tree", "-r", "-z", "--name-only", "--end-of-options", to.Ref(), "--", migrations)
+		if lsErr != nil {
+			return nil, nil, lsErr
+		}
+		return sqlFiles(strings.Split(out, "\x00")), nil, nil
 	}
+	out, err := relgit.Git(ctx, dir, "diff", "-z", "--no-renames", "--name-status", "--end-of-options", from.Ref(), to.Ref(), "--", migrations)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var names []string
-	for _, name := range strings.Split(out, "\n") {
-		if strings.HasSuffix(name, ".sql") {
-			names = append(names, name)
+	fields := strings.Split(out, "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		status, name := fields[i], fields[i+1]
+		if !strings.HasSuffix(name, ".sql") {
+			continue
+		}
+		if status == "A" {
+			added = append(added, name)
+		} else {
+			changed = append(changed, fmt.Sprintf("%s was %s since %s", path.Base(name), describeStatus(status), from.Tag()))
 		}
 	}
-	sort.Strings(names)
-	return names, nil
+	sort.Strings(added)
+	sort.Strings(changed)
+	return added, changed, nil
+}
+
+func describeStatus(status string) string {
+	switch status {
+	case "M":
+		return "modified"
+	case "D":
+		return "deleted"
+	default:
+		return "changed (" + status + ")"
+	}
+}
+
+func sqlFiles(names []string) []string {
+	var out []string
+	for _, name := range names {
+		if strings.HasSuffix(name, ".sql") {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func readMigrations(ctx context.Context, dir string, names []string, to relgit.Version) ([]migration, error) {
 	found := make([]migration, 0, len(names))
 	for _, name := range names {
-		text, err := relgit.Git(ctx, dir, "show", "--end-of-options", to.Tag()+":"+name)
+		text, err := relgit.Git(ctx, dir, "show", "--end-of-options", to.Ref()+":"+name)
 		if err != nil {
 			return nil, err
 		}
-		item := migration{Name: path.Base(name)}
-		for _, m := range phasePattern.FindAllStringSubmatch(text, -1) {
-			item.Phases = append(item.Phases, strings.ToLower(m[1]))
-		}
-		for _, m := range floorPattern.FindAllStringSubmatch(text, -1) {
-			item.Floors = append(item.Floors, m[1])
-		}
-		found = append(found, item)
+		parsed, parseErr := directives.Parse(text)
+		found = append(found, migration{Name: path.Base(name), Phases: parsed.Phases, Floors: parsed.Floors, Err: parseErr})
 	}
 	return found, nil
+}
+
+func checkImmutable(changed []string) []string {
+	failures := make([]string, 0, len(changed))
+	for _, item := range changed {
+		failures = append(failures, "a released migration is immutable: "+item)
+	}
+	return failures
+}
+
+func checkDirectives(items []migration) []string {
+	var failures []string
+	for _, item := range items {
+		if item.Err != nil {
+			failures = append(failures, fmt.Sprintf("%s: %v", item.Name, item.Err))
+		}
+	}
+	return failures
 }
 
 func checkPatchPhases(kind relgit.Kind, items []migration) []string {

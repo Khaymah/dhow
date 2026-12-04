@@ -11,7 +11,7 @@ import (
 	"github.com/Khaymah/dhow/deploy/release/relgit"
 )
 
-const usage = "usage: changelog -tag vX.Y.Z [-from vA.B.C] [-dir DIR] [-repo OWNER/NAME]\n"
+const usage = "usage: changelog -tag vX.Y.Z [-from vA.B.C] [-dir DIR] [-sha COMMIT] [-repo OWNER/NAME]\n"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -26,12 +26,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	dir := flags.String("dir", ".", "the git repository")
 	tag := flags.String("tag", "", "the release tag")
 	fromTag := flags.String("from", "", "the tag to start after; default is the previous stable tag")
+	sha := flags.String("sha", "", "the commit the tag must point at, normally GITHUB_SHA")
 	repo := flags.String("repo", "Khaymah/dhow", "the GitHub repository for the links")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		_, _ = io.WriteString(stderr, usage)
 		return 2
 	}
-	body, err := build(ctx, *dir, *tag, *fromTag, *repo)
+	body, err := build(ctx, *dir, *tag, *fromTag, *repo, *sha)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "changelog: %v\n", err)
 		return 1
@@ -40,12 +41,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func build(ctx context.Context, dir, tag, fromTag, repo string) (string, error) {
+func build(ctx context.Context, dir, tag, fromTag, repo, sha string) (string, error) {
 	if !repoPattern.MatchString(repo) {
 		return "", fmt.Errorf("the repository must look like owner/name, got %q", repo)
 	}
 	to, err := relgit.ParseTag(tag)
 	if err != nil {
+		return "", err
+	}
+	if err = relgit.Resolve(ctx, dir, to, sha); err != nil {
 		return "", err
 	}
 	var from *relgit.Version

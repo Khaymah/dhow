@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -42,7 +43,7 @@ func TestEscape(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"plain text", "plain text"},
 		{"*bold* and _it_", `\*bold\* and \_it\_`},
-		{"[x](https://evil.example)", `\[x\](https://evil.example)`},
+		{"[x](https://evil.example)", "\\[x\\](https:\u200b//evil.example)"},
 		{"<script>alert(1)</script>", `\<script\>alert(1)\</script\>`},
 		{"![img](u)", `\!\[img\](u)`},
 		{"ping @someone", "ping @\u200bsomeone"},
@@ -50,6 +51,10 @@ func TestEscape(t *testing.T) {
 		{"line\nbreak\r\n\ttab", "line break tab"},
 		{"\x00\x1b[31mred", `\[31mred`},
 		{"  padded  ", "padded"},
+		{"see https://evil.example/x and www.evil.example", "see https:\u200b//evil.example/x and www\u200b.evil.example"},
+		{"WWW.Evil.example", "WWW\u200b.Evil.example"},
+		{"fixes #123 and org/repo#45 but not #x", "fixes #\u200b123 and org/repo#\u200b45 but not #x"},
+		{"rtl\u202eoverride\u200bzero", "rtloverridezero"},
 	}
 	for _, c := range cases {
 		assert.Equal(t, c.want, escape(c.in), c.in)
@@ -80,10 +85,10 @@ func releaseRepo(t *testing.T) *repotest.Repo {
 
 func TestBuildGroupsCommitsSincePreviousTag(t *testing.T) {
 	repo := releaseRepo(t)
-	body, err := build(context.Background(), repo.Dir, "v0.2.0", "", "Khaymah/dhow")
+	body, err := build(context.Background(), repo.Dir, "v0.2.0", "", "Khaymah/dhow", "")
 	require.NoError(t, err)
 	want := "### Features\n\n- add the \\*feed\\* (#10)\n\n" +
-		"### Fixes\n\n- stop the \\[leak\\](https://evil.example) (#11)\n\n" +
+		"### Fixes\n\n- stop the \\[leak\\](https:\u200b//evil.example) (#11)\n\n" +
 		"### Performance\n\n- faster logs\n\n" +
 		"### Security\n\n- reject @\u200beveryone replays (#13)\n\n" +
 		"### Deprecations\n\n- the old flag (#14)\n\n" +
@@ -91,9 +96,18 @@ func TestBuildGroupsCommitsSincePreviousTag(t *testing.T) {
 	assert.Equal(t, want, body)
 }
 
+func TestRecordSeparatorInASubjectDoesNotFakeEntries(t *testing.T) {
+	repo := repotest.New(t)
+	repo.Commit("feat: real\x1efeat: fake (#9)", map[string]string{"a.txt": "a"})
+	repo.Tag("v0.1.0")
+	body, err := build(context.Background(), repo.Dir, "v0.1.0", "", "Khaymah/dhow", "")
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(body, "\n- "))
+}
+
 func TestBuildFirstReleaseListsEverything(t *testing.T) {
 	repo := releaseRepo(t)
-	body, err := build(context.Background(), repo.Dir, "v0.1.0", "", "Khaymah/dhow")
+	body, err := build(context.Background(), repo.Dir, "v0.1.0", "", "Khaymah/dhow", "")
 	require.NoError(t, err)
 	assert.Equal(t, "### Features\n\n- before the first tag (#1)\n\n**Full changelog**: https://github.com/Khaymah/dhow/commits/v0.1.0\n", body)
 }
@@ -102,7 +116,7 @@ func TestBuildExplicitFromAndEmptyRelease(t *testing.T) {
 	repo := releaseRepo(t)
 	repo.Commit("docs: only docs (#20)", nil)
 	repo.Tag("v0.2.1")
-	body, err := build(context.Background(), repo.Dir, "v0.2.1", "v0.2.0", "Khaymah/dhow")
+	body, err := build(context.Background(), repo.Dir, "v0.2.1", "v0.2.0", "Khaymah/dhow", "")
 	require.NoError(t, err)
 	assert.Equal(t, "No user-facing changes in this release.\n\n**Full changelog**: https://github.com/Khaymah/dhow/compare/v0.2.0...v0.2.1\n", body)
 }
@@ -118,7 +132,7 @@ func TestBuildRejectsBadInput(t *testing.T) {
 		{"a repository with a quote", "v0.2.0", "", `x"/y`},
 	}
 	for _, c := range cases {
-		_, err := build(context.Background(), repo.Dir, c.tag, c.from, c.repo)
+		_, err := build(context.Background(), repo.Dir, c.tag, c.from, c.repo, "")
 		assert.Error(t, err, c.name)
 	}
 }

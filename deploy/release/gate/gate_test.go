@@ -187,6 +187,62 @@ func TestShippedNotesFollowTheTemplate(t *testing.T) {
 	}
 }
 
+func TestReleasedMigrationsAreImmutableAndRenamesCount(t *testing.T) {
+	old := fmt.Sprintf("%s/%05d_change.sql", migrationsDir, 1)
+	cases := []struct {
+		name    string
+		act     func(*repotest.Repo)
+		failure string
+	}{
+		{"a modified migration", func(r *repotest.Repo) {
+			r.Commit("fix: edit (#2)", merge(map[string]string{old: "-- dhow:phase expand\n-- +goose Up\nSELECT 2;\n"}, notes("0.1.1")))
+		}, "00001_change.sql was modified"},
+		{"a deleted migration", func(r *repotest.Repo) {
+			r.Git("rm", "--quiet", old)
+			r.Commit("fix: drop (#2)", notes("0.1.1"))
+		}, "00001_change.sql was deleted"},
+		{"a renamed contract migration is still new", func(r *repotest.Repo) {
+			r.Git("mv", migrationsDir+"/00002_change.sql", migrationsDir+"/00009_other.sql")
+			r.Commit("fix: rename (#2)", notes("0.1.1"))
+		}, "00002_change.sql was deleted"},
+		{"a non-ASCII name is read", func(r *repotest.Repo) {
+			r.Commit("fix: add (#2)", merge(map[string]string{migrationsDir + "/00003_\u00e9t\u00e9.sql": "-- dhow:phase contract\n-- +goose Up\nSELECT 1;\n"}, notes("0.1.1")))
+		}, "00003_\u00e9t\u00e9.sql has the phase contract"},
+		{"a malformed directive", func(r *repotest.Repo) {
+			r.Commit("fix: add (#2)", merge(migrationFile(3, "-- dhow:phase expand\n-- dhow:floor 0.1.0 x\n"), notes("0.1.1")))
+		}, "bad dhow directive"},
+	}
+	for _, c := range cases {
+		repo := baseRepo(t)
+		c.act(repo)
+		repo.Tag("v0.1.1")
+		_, _, failures := evaluateTag(t, repo, "v0.1.1")
+		require.NotEmpty(t, failures, c.name)
+		assert.Contains(t, strings.Join(failures, "\n"), c.failure, c.name)
+	}
+}
+
+func TestTheTagMustPointAtTheExpectedCommitAndNotAtABranch(t *testing.T) {
+	repo := baseRepo(t)
+	repo.Commit("fix: next (#2)", notes("0.1.1"))
+	repo.Tag("v0.1.1")
+	head := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+	repo.Git("branch", "v0.1.2")
+	repo.Tag("v0.1.2")
+	repo.Commit("fix: later (#3)", nil)
+	repo.Git("branch", "-f", "v0.1.2", "HEAD")
+	var stdout, stderr bytes.Buffer
+	args := []string{"-dir", repo.Dir, "-migrations", migrationsDir}
+	assert.Equal(t, 0, run(context.Background(), append(args, "-tag", "v0.1.1", "-sha", head), &stdout, &stderr))
+	stderr.Reset()
+	assert.Equal(t, 1, run(context.Background(), append(args, "-tag", "v0.1.1", "-sha", strings.Repeat("a", 40)), &stdout, &stderr))
+	assert.Contains(t, stderr.String(), "points at")
+	assert.Equal(t, 1, run(context.Background(), append(args, "-tag", "v0.1.1", "-sha", "main"), &stdout, &stderr))
+	stderr.Reset()
+	assert.Equal(t, 1, run(context.Background(), append(args, "-tag", "v0.1.2", "-sha", strings.TrimSpace(repo.Git("rev-parse", "HEAD"))), &stdout, &stderr))
+	assert.Contains(t, stderr.String(), "points at")
+}
+
 func TestEvaluateRejectsAMissingTag(t *testing.T) {
 	repo := baseRepo(t)
 	to, err := relgit.ParseTag("v9.9.9")

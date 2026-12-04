@@ -16,6 +16,7 @@ var (
 	subjectPattern = regexp.MustCompile(`^([a-z]+)(?:\([^()]*\))?!?: (.+)$`)
 	prPattern      = regexp.MustCompile(`\s*\(#([0-9]{1,9})\)$`)
 	repoPattern    = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	wwwPattern     = regexp.MustCompile(`(?i)(^|[^A-Za-z0-9])(www)\.`)
 )
 
 var sections = []struct{ Type, Title string }{
@@ -57,10 +58,14 @@ func parseSubject(subject string) (entry, bool) {
 }
 
 func escape(text string) string {
+	runes := []rune(text)
 	var out strings.Builder
 	count := 0
 	space := false
-	for _, r := range text {
+	for i, r := range runes {
+		if unicode.Is(unicode.Cf, r) {
+			continue
+		}
 		if unicode.IsControl(r) || unicode.IsSpace(r) {
 			space = true
 			continue
@@ -75,30 +80,37 @@ func escape(text string) string {
 			break
 		}
 		count++
-		switch r {
-		case '\\', '`', '*', '_', '[', ']', '<', '>', '|', '~', '&', '!':
+		switch {
+		case strings.ContainsRune("\\`*_[]<>|~&!", r):
 			out.WriteByte('\\')
 			out.WriteRune(r)
-		case '@':
+		case r == '@':
 			out.WriteString("@\u200b")
+		case r == '#' && i+1 < len(runes) && runes[i+1] >= '0' && runes[i+1] <= '9':
+			out.WriteString("#\u200b")
 		default:
 			out.WriteRune(r)
 		}
 	}
-	return out.String()
+	return breakLinks(out.String())
+}
+
+func breakLinks(text string) string {
+	text = strings.ReplaceAll(text, "://", ":\u200b//")
+	return wwwPattern.ReplaceAllString(text, "${1}${2}\u200b.")
 }
 
 func collect(ctx context.Context, dir string, from *relgit.Version, to relgit.Version) ([]entry, error) {
-	revisions := to.Tag()
+	revisions := to.Ref()
 	if from != nil {
-		revisions = from.Tag() + ".." + to.Tag()
+		revisions = from.Ref() + ".." + to.Ref()
 	}
-	out, err := relgit.Git(ctx, dir, "log", "--no-merges", "--format=%s%x1e", "--end-of-options", revisions, "--")
+	out, err := relgit.Git(ctx, dir, "log", "-z", "--no-merges", "--format=%s", "--end-of-options", revisions, "--")
 	if err != nil {
 		return nil, err
 	}
 	var entries []entry
-	for _, subject := range strings.Split(out, "\x1e") {
+	for _, subject := range strings.Split(out, "\x00") {
 		if parsed, ok := parseSubject(subject); ok {
 			entries = append(entries, parsed)
 		}

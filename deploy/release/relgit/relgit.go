@@ -55,6 +55,8 @@ func (v Version) String() string {
 
 func (v Version) Tag() string { return "v" + v.String() }
 
+func (v Version) Ref() string { return "refs/tags/" + v.Tag() }
+
 func (v Version) Stable() bool { return v.Pre == "" }
 
 func CompareCore(a, b Version) int {
@@ -119,4 +121,24 @@ func Tags(ctx context.Context, dir string) ([]Version, error) {
 		}
 	}
 	return tags, nil
+}
+
+var shaPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+func Resolve(ctx context.Context, dir string, v Version, want string) error {
+	out, err := Git(ctx, dir, "rev-parse", "--verify", "--end-of-options", v.Ref()+"^{commit}")
+	if err != nil {
+		return err
+	}
+	got := strings.TrimSpace(out)
+	if want == "" {
+		return nil
+	}
+	if !shaPattern.MatchString(want) {
+		return fmt.Errorf("the expected commit %q is not a full SHA-1", want)
+	}
+	if got != want {
+		return fmt.Errorf("the tag %s points at %s, but the run is for %s", v.Tag(), got, want)
+	}
+	return nil
 }
