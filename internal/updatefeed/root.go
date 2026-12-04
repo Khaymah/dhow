@@ -21,13 +21,15 @@ func EmbeddedRoot() []byte {
 }
 
 func IsTestRoot(root []byte) (bool, error) {
-	var doc struct {
-		Signed map[string]json.RawMessage `json:"signed"`
-	}
+	var doc map[string]json.RawMessage
 	if err := json.Unmarshal(root, &doc); err != nil {
 		return false, fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
-	raw, ok := doc.Signed[TestRootMarker]
+	var signed map[string]json.RawMessage
+	if err := json.Unmarshal(doc["signed"], &signed); err != nil {
+		return false, fmt.Errorf("%w: %w", ErrMalformed, err)
+	}
+	raw, ok := signed[TestRootMarker]
 	if !ok {
 		return false, nil
 	}
