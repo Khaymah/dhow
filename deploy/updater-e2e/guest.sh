@@ -60,7 +60,7 @@ restore_probe() {
   install -o dhow -g dhow -m 0400 "$cred/dhow-update-admin-url" "$work/admin"
   printf '#!/bin/sh\npg_restore "$@" 2>>%s/pgr.err\n' "$work" | install -o dhow -g dhow -m 0700 /dev/stdin "$work/pgr"
   printf 'probe: migrate dry-run as dhow on %s\n' "$backup"
-  systemd-run --quiet --wait --pipe --collect -p User=root -p WorkingDirectory="$work" -p Environment=HOME="$work" \
+  systemd-run --quiet --wait --pipe --collect -p User=root -p WorkingDirectory="$work" -p Environment=HOME="$work" -p ReadWritePaths=/var/lib/dhow-dryrun \
     -p EnvironmentFile="$env_file" -p Environment=DHOW_DATABASE_URL_FILE="$work/db" "${args[@]}" -- \
     /usr/bin/setpriv --reuid=dhow --regid=dhow --clear-groups -- "$bin" migrate dry-run --against-backup "$work/probe.dhowbak" \
     --key-file "$work/key" --work-dir "$work/w" --pg-restore "$work/pgr" --admin-url-file "$work/admin" 2>&1 | tail -n 8
