@@ -45,7 +45,7 @@ export const UpdatesAr = {
   'updates.notice.notifyOnly': 'السيرفر ينبّه فقط',
   'updates.notice.notifyOnly.body': 'مهما كانت السياسة المحفوظة، لا يثبّت السيرفر أي نسخة بنفسه في هذا الإصدار.',
   'updates.error.kept': 'بقيت آخر بيانات موثقة كما هي.',
-  'updates.error.FEED_UNREACHABLE': 'تعذر الوصول إلى مصدر التحديثات',
+  'updates.error.FEED_UNREACHABLE': 'لا يمكن الوصول إلى مصدر التحديثات',
   'updates.error.FEED_SIGNATURE_INVALID': 'توقيع بيانات المصدر غير صحيح',
   'updates.error.FEED_EXPIRED': 'بيانات المصدر منتهية الصلاحية',
   'updates.error.FEED_ROLLBACK': 'المصدر رجع إلى نسخة أقدم من بياناته',
