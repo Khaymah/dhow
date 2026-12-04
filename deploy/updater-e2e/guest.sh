@@ -233,6 +233,7 @@ ExecStart=$work/guest.sh resume
 WantedBy=multi-user.target
 EOF
   systemctl enable dhow-e2e.service
+  systemctl mask serial-getty@ttyS0.service
 }
 
 enroll() {
