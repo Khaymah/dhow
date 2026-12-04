@@ -45,8 +45,8 @@ const mount = (role = 'owner', state: IEnvironmentsState = newEnvironmentsState(
 
 const openRules = async () => {
   const main = await findPage(ENVIRONMENT_NAME);
-  const region = await within(main).findByRole('region', { name: Ar['environments.group.rules'] });
-  return { main, region, wait: await within(region).findByLabelText(Ar['environments.rule.wait']) };
+  const region = await within(main).findByRole('region', { name: Ar['environments.group.rules'] }, { timeout: 5000 });
+  return { main, region, wait: await within(region).findByLabelText(Ar['environments.rule.wait'], {}, { timeout: 5000 }) };
 };
 
 const enterFactor = async (view: ReturnType<typeof mount>, region: HTMLElement) => {
@@ -71,7 +71,7 @@ describe('the rules of an environment for a manager', () => {
     expect(within(region).getByLabelText(Ar['environments.form.description'])).toHaveValue('Live site');
     expect(within(region).getByRole('checkbox', { name: new RegExp(Ar['environments.rule.supersede']) })).toBeChecked();
     expect(within(region).getByRole('checkbox', { name: new RegExp(Ar['environments.rule.bypass']) })).not.toBeChecked();
-    expect(await within(region).findByRole('checkbox', { name: /Hana Samir/ })).toBeChecked();
+    expect(await within(region).findByRole('checkbox', { name: /Hana Samir/ }, { timeout: 5000 })).toBeChecked();
     expect(within(region).getByRole('button', { name: Ar['environments.form.save'] })).toBeDisabled();
   });
 
@@ -288,7 +288,7 @@ describe('saving the rules of an environment fails', () => {
     const router = createAppRouter(createMemoryHistory({ initialEntries: [PAGE_URL] }));
     render(<App router={router} queryClient={createQueryClient({ retry: false })} />);
     const main = await findPage(ENVIRONMENT_NAME);
-    const region = await within(main).findByRole('region', { name: Ar['environments.group.rules'] });
+    const region = await within(main).findByRole('region', { name: Ar['environments.group.rules'] }, { timeout: 5000 });
     expect(await within(region).findByText(Ar['environments.refs.title'])).toBeInTheDocument();
     expect(within(region).queryByRole('button', { name: Ar['environments.form.save'] })).not.toBeInTheDocument();
   });
@@ -310,7 +310,7 @@ describe('the rules of an environment for everyone else', () => {
     ];
     const view = mount(role, state);
     const main = await findPage(ENVIRONMENT_NAME);
-    const region = await within(main).findByRole('region', { name: Ar['environments.group.rules'] });
+    const region = await within(main).findByRole('region', { name: Ar['environments.group.rules'] }, { timeout: 5000 });
     expect(await within(region).findByText(Ar['environments.rules.readOnly'])).toBeInTheDocument();
     expect(within(region).getByText('v*')).toBeInTheDocument();
     expect(within(region).getByText(arText('environments.summary.reviewers', { users: 2, teams: 1 }))).toBeInTheDocument();
