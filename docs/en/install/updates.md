@@ -6,7 +6,7 @@ This page is for whoever runs a Dhow server. It explains how the server learns t
 
 ## What Dhow does
 
-The server checks the official update feed about every 6 hours, plus a random delay of up to 30 minutes so that servers do not all check at the same moment. It reads signed files, verifies their signatures, and stores the latest announced version. In this release Dhow downloads no binary and installs nothing. It only shows the instance owner the new version on the **Updates** page, and sends an email when a security update is released.
+The server checks the official update feed about every 6 hours, plus a random delay of up to 30 minutes so that servers do not all check at the same moment. It reads signed files, verifies their signatures, and stores the latest announced version. The server downloads no binary and installs nothing by itself. It shows the instance owner the new version on the **Updates** page, and sends an email when a security update is released. Installation starts only when the owner presses **Update now**, and a separate service runs it, as in [Upgrading with the update button](upgrades.md#upgrading-with-the-update-button).
 
 When a check fails the server waits one hour, then doubles the wait up to 12 hours. The instance owner can press **Check now**, limited to one check per minute. If you ask before a minute has passed since the last check, or while another server instance is checking, the server answers `429 RATE_LIMITED` with a `Retry-After` header, makes no connection, and writes no check request to the audit log.
 
@@ -49,10 +49,10 @@ If any check fails the server rejects the whole file, what is stored stays as it
 | Policy | What happens in this release |
 |---|---|
 | `notify` | Notification only, and it is the default |
-| `security` | Stored, and the server installs nothing, so it only notifies |
-| `all` | Stored, and the server installs nothing, so it only notifies |
+| `security` | Stored, and the server installs nothing by itself, so it only notifies |
+| `all` | Stored, and the server installs nothing by itself, so it only notifies |
 
-The page shows the stored policy and the effective policy together. The effective one is always `notify` in this release. We store the other values so the owner's choices are not lost when automatic installation becomes available in a later release.
+The page shows the stored policy and the effective policy together. The effective one is always `notify` in this release, so nothing installs automatically. We store the other values so the owner's choices are not lost when automatic installation becomes available in a later release. The **Update now** button works whatever the policy is.
 
 ## Settings
 
@@ -81,7 +81,7 @@ DHOW_UPDATE_URL=https://updates.internal.example.com/dhow/
 
 ## Turning the check off
 
-Set `DHOW_UPDATE_CHECK=off` in the environment file, or change it in the dashboard. The server then opens no connection for this purpose, the **Check now** button does nothing, and the request is answered with the code `UPDATE_CHECK_OFF`. The interactive installer asks: can this server reach the internet? If you answer no, it writes this variable for you.
+Set `DHOW_UPDATE_CHECK=off` in the environment file, or change it in the dashboard. The server then opens no connection for this purpose, the **Check now** and **Update now** buttons do nothing, and the request is answered with the code `UPDATE_CHECK_OFF`. If there is no request, the update service ends at once without any connection. The interactive installer asks: can this server reach the internet? If you answer no, it writes this variable for you.
 
 While it is off the last stored data stays, and the missing check is not counted as an error by `dhow-server doctor`. Look for new versions yourself on the [releases page](https://github.com/Khaymah/dhow/releases).
 

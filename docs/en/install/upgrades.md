@@ -93,6 +93,56 @@ What the `dry-run` output means:
 
 In every other case the database does not change.
 
+## Upgrading with the update button
+
+On an install made by the installer (systemd) the instance owner can press **Update now** on the **Updates** page. The server installs nothing by itself, and the server account (`dhow`) cannot write to `/usr/local/bin` or `/etc/systemd`. A separate service that runs as root swaps the binary. The decision and its details are in [ADR-0143](../../../Plan/ADR/0143-updater-engine.md).
+
+| Unit | What it does |
+|---|---|
+| `dhow-update.path` | Watches `/var/lib/dhow/update/request.json` and starts the service when a request is written |
+| `dhow-update.service` | Runs the update as root, with limited access to `/usr/local/bin`, its own state and that folder only |
+| `dhow-update.timer` | Tries again if a request is still waiting for the update window |
+| `dhow-update-recover.service` | Runs at boot before `dhow.service` and rolls back any update that stopped halfway |
+
+What happens when you press the button:
+
+1. The server checks that you are the instance owner, that the session is a user session and not an API token, and asks for a fresh second factor.
+2. The server accepts only the newest version, taken from the signed feed data it verified itself. It does not accept a number typed in the browser unless it matches.
+3. The server writes the request to `/var/lib/dhow/update/request.json` with the reason `user`, and records the event `system.updates.apply_requested`. It accepts only one waiting request, and at most 5 attempts in 10 minutes.
+4. The service checks the signature and digest of the release, tries the migrations on a backup in a temporary database, then takes a new backup.
+5. If the new release changes the database in a way the old release cannot work with, the service stops Dhow completely before the backup, so no write is lost between the backup and the swap. If a step fails before the swap, it starts Dhow again and postpones the update to the next window.
+6. It swaps the binary, restarts the service, and runs a health check that must stay green for several seconds.
+7. If the check fails, the service goes back to the previous binary on its own, restores the database from the backup if the update changed it, and records the event `system.updates.rolled_back` with the failure reason in the `Reason` field.
+
+The page shows progress and the result and refreshes itself. It reads them from `status.json` in the request folder. The server reads this file read-only, with a size cap and a strict schema, so it does not trust a file that has an unknown field. The server mails the owners when an update fails or rolls back, and records the event once per request.
+
+On a Compose install there is no button. The page shows the upgrade commands pinned by digest for you to copy and run yourself, as in [Install with Compose](compose.md).
+
+To follow an update from the terminal:
+
+```bash
+sudo dhow-server update status
+sudo systemctl status dhow-update.path dhow-update.timer
+sudo journalctl -u dhow-update.service -u dhow-update-recover.service
+```
+
+The units, their state and their permissions are created when you install with the installer. If you installed Dhow by hand, copy the units from `deploy/systemd/` and enable them as in [Install on systemd](binary-systemd.md).
+
+## Rolling back after an update with a root command
+
+Rolling back is not a button and not a request file. The `dhow` account writes the request, so if rolling back were accepted there, a compromised process could put the server back on a release that has a vulnerability. So the rollback is a command you run on the server as root:
+
+```bash
+sudo dhow-server update rollback
+```
+
+- The command goes back to the version that was installed before the last upgrade, which is kept for 7 days only.
+- It refuses if the installed binary changed after the upgrade, or if the saved file is damaged.
+- If going back needs the database restored, run it with `--confirm` and the version you go back to. **Everything saved in Dhow after the update is lost** when the database is restored, because it returns to the backup taken before the update.
+- A manual rollback does not mark the version as failed, so you can upgrade to it again later.
+
+The **Updates** page shows this command with a copy button and a short explanation.
+
 ## Roll back
 
 1. Run `dhow-server migrate status` with the release you go back to, as in the examples above.
