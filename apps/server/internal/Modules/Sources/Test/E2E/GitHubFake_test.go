@@ -79,25 +79,30 @@ type fakeGitHub struct {
 	clientSecret  string
 	webhookSecret string
 
-	mu         sync.Mutex
-	calls      []fakeCall
-	installs   map[int64]*fakeInstall
-	userGrants map[string][]int64
-	userIDs    map[string]int64
-	members    map[string]map[string]fakeMember
-	revoked    []string
-	repoName   string
-	repoIDs    []int64
-	tokens     map[string]int64
-	issued     int
-	heads      map[string]string
-	files      map[string]string
-	pulls      map[int]map[string]any
-	runs       []*fakeRun
-	nextRun    int64
-	widen      bool
-	limited    bool
-	down       bool
+	mu           sync.Mutex
+	calls        []fakeCall
+	installs     map[int64]*fakeInstall
+	userGrants   map[string][]int64
+	userIDs      map[string]int64
+	members      map[string]map[string]fakeMember
+	revoked      []string
+	repoName     string
+	repoIDs      []int64
+	extraRepos   int
+	userStatus   int
+	memberStatus int
+	zeroUserID   bool
+	revokeFails  bool
+	tokens       map[string]int64
+	issued       int
+	heads        map[string]string
+	files        map[string]string
+	pulls        map[int]map[string]any
+	runs         []*fakeRun
+	nextRun      int64
+	widen        bool
+	limited      bool
+	down         bool
 }
 
 func randomHex(t *testing.T, n int) string {
@@ -404,7 +409,15 @@ func (f *fakeGitHub) currentUser(w http.ResponseWriter, c fakeCall) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": f.userIDs[c.Bearer], "login": "someone"})
+	if f.userStatus != 0 {
+		w.WriteHeader(f.userStatus)
+		return
+	}
+	id := f.userIDs[c.Bearer]
+	if f.zeroUserID {
+		id = 0
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "login": "someone"})
 }
 
 func (f *fakeGitHub) membership(w http.ResponseWriter, c fakeCall, org string) {
@@ -414,7 +427,14 @@ func (f *fakeGitHub) membership(w http.ResponseWriter, c fakeCall, org string) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	m, ok := f.members[c.Bearer][org]
+	if f.memberStatus != 0 {
+		if f.memberStatus == http.StatusTooManyRequests {
+			w.Header().Set("Retry-After", "9")
+		}
+		w.WriteHeader(f.memberStatus)
+		return
+	}
+	m, ok := f.members[c.Bearer][strings.ToLower(org)]
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
 		return
@@ -431,6 +451,11 @@ func (f *fakeGitHub) revoke(w http.ResponseWriter, r *http.Request, c fakeCall) 
 		return
 	}
 	f.mu.Lock()
+	if f.revokeFails {
+		f.mu.Unlock()
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
 	delete(f.userGrants, in["access_token"])
 	f.revoked = append(f.revoked, in["access_token"])
 	f.mu.Unlock()

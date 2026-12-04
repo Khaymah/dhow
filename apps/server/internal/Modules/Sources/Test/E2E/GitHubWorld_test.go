@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -144,7 +145,7 @@ func (w ghWorld) grant(code string, installations ...int64) {
 		f.members[token] = map[string]fakeMember{}
 		for _, id := range installations {
 			if in := f.installs[id]; in != nil {
-				f.members[token][in.Login] = fakeMember{State: "active", Role: "admin"}
+				f.members[token][strings.ToLower(in.Login)] = fakeMember{State: "active", Role: "admin"}
 			}
 		}
 	})

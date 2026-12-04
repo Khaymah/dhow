@@ -3,6 +3,7 @@ package e2e_test
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -31,13 +32,7 @@ func (f *fakeGitHub) repoRoute(w http.ResponseWriter, r *http.Request, c fakeCal
 	case strings.HasPrefix(path, "/repositories/"):
 		w.WriteHeader(http.StatusNotFound)
 	case path == "/installation/repositories":
-		list := []any{}
-		for _, id := range listed {
-			if id == fakeRepoID {
-				list = append(list, repo)
-			}
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"total_count": len(list), "repositories": list})
+		f.pageOfRepositories(w, r, repo, listed)
 	case strings.HasPrefix(path, "/repos/"+name+"/"):
 		f.repoContent(w, r, c, strings.TrimPrefix(path, "/repos/"+name+"/"))
 	default:
@@ -119,4 +114,28 @@ func (f *fakeGitHub) patchRun(w http.ResponseWriter, c fakeCall, idText string) 
 		}
 	}
 	w.WriteHeader(http.StatusNotFound)
+}
+
+func (f *fakeGitHub) pageOfRepositories(w http.ResponseWriter, r *http.Request, repo map[string]any, listed []int64) {
+	f.mu.Lock()
+	extras := f.extraRepos
+	f.mu.Unlock()
+	total := extras
+	if slices.Contains(listed, fakeRepoID) {
+		total++
+	}
+	size, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	if size <= 0 || page <= 0 {
+		size, page = 30, 1
+	}
+	items := []any{}
+	for i := (page - 1) * size; i < min(page*size, total); i++ {
+		if i < extras {
+			items = append(items, map[string]any{"id": 100000 + i, "full_name": "bulk/r" + strconv.Itoa(i), "default_branch": "main", "private": true})
+			continue
+		}
+		items = append(items, repo)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"total_count": total, "repositories": items})
 }

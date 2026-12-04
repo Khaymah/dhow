@@ -202,11 +202,14 @@ func TestTheCallsToGitHubCarryTheVersionHeaderAndTheAppTokenIsASignedJWT(t *test
 	assert.NotEmpty(t, c.Id)
 	list := w.owner.Get(w.connectionsPath("/" + c.Id + "/repositories"))
 	require.Equal(t, http.StatusOK, list.Status, string(list.Raw))
-	var repos []struct {
-		ExternalId, FullName, DefaultBranch string
-		Private                             bool
+	var page struct {
+		Repositories []struct {
+			ExternalId, FullName, DefaultBranch string
+			Private                             bool
+		}
 	}
-	list.Decode(t, &repos)
+	list.Decode(t, &page)
+	repos := page.Repositories
 	require.Len(t, repos, 1)
 	assert.Equal(t, "7001", repos[0].ExternalId)
 	assert.Equal(t, fakeRepoName, repos[0].FullName)
