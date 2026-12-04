@@ -145,6 +145,10 @@
 | M46-7 | GitLab: الـ project token بـ `api` ودور Developer (أقل حاجة تكتب commit status)، فيقدر يدفع على الفروع غير المحمية | Info | في الـ backlog: يتكتب نطاق الضرر في الدليل. الـ token مختوم لكل مشروع | — | — |
 | M46-8 | GitLab: فحص `application.uid` كان بيتخطّى لو GitLab مارجّعوش، والـ limiter كان اختياري | Info | اتقفل: uid ناقص أو مختلف بيترفض بـ `GITLAB_FLOW_INVALID`، و`NewService` بيفشل من غير limiter | #174 | `GitLabHardening_test.go` |
 | M46-9 | GitLab: أي مدير مشروع (وPAT) يقدر يعرض عناوين الـ instances المسجّلة والـ redirect URI | Info | في الـ backlog: يتكتب في الدليل. مقبول | — | — |
+| M45-10 | GitHub App (جولة 2): القراية والكتابة بالاسم المخزّن أو بـ token مش محدود بالمستودع | Low | اتقفل: كل نداء بـ token محدود بـ `repository_ids` للمستودع ده، والاسم بيتجاب بالـ id ويتحدّث، والمستودع اللي اتشال من الـ installation بيترفض | #174 | `TestRefsPullRequestsAndCheckRunsFollowARenameByIdAndNeverTouchTheOldName` و`TestARepositoryRemovedFromTheInstallationIsNeitherReadNorReportedNorRunEvenWhenPublic` |
+| M45-11 | GitHub App (جولة 2): `403` من نداء العضوية (الـ App ناقصه `members: read`) كان بيطلع `NOT_YOURS` | Low | اتقفل: كود `GITHUB_MEMBERS_PERMISSION_MISSING` (409) برسالة وحل بالنسختين، ولسه بيفشل مقفول | #174 | `TestFailuresOfTheUserAndMembershipCallsRefuseTheBindingWithTheRightCode` |
+| M45-12 | GitHub App (جولة 2): قايمة المستودعات بتقف عند 500 من غير ما تقول | Low | اتقفل: البحث لحد 100 صفحة، وبعدها `GITHUB_REPOSITORIES_TOO_MANY`، والرد فيه `Truncated` | #174 | `TestARepositoryBeyondTheFirstFiveHundredIsLinkedAndTheListSaysItIsCut` و`TestAnInstallationTooBigToSearchFailsClosedWithAClearCode` |
+| M45-13 و M45-14 | GitHub App (جولة 2): ملاحظتين Info | Info | مكتوبين في ADR-0135 من غير تغيير كود | #174 | — |
 
 ## المراجعات
 
@@ -174,6 +178,11 @@
 | حملة الـ fuzz بـ 60 دقيقة (تشغيل يدوي، مش مراجعة) | 2026-12-03 و2026-12-04 | 101 target، كل واحد 60 دقيقة، job يدوي على الـ branch | 4 crashers: واحد Medium (M95-6) و3 Low (M95-5 وM95-7 وM95-8)، وكلهم اتقفلوا بـ seed في `testdata/fuzz/` و120 ثانية fuzz بعد الإصلاح من غير crasher جديد |
 | M4.5: GitHub App (جولة واحدة) | 2026-12-03 | الـ commits التسعة وADR-0135، قراية بس بسياق نضيف | مفيش Critical ولا High. 2 Medium (M45-1 وM45-2) اتقفلوا، و3 Low و4 Info. ماتجرّبش على GitHub حقيقي |
 | M4.6: GitLab (جولة واحدة) | 2026-12-03 | الـ commits العشرة وADR-0136، قراية بس بسياق نضيف | مفيش Critical ولا High. 2 Medium (M46-1 وM46-2) اتقفلوا، و4 Low و3 Info. ماتجرّبش على GitLab حقيقي |
+| M4.5: GitHub App (جولة 2) | 2026-12-04 | إصلاحات M45-1 وM45-2، قراية بس | الـ 2 Medium اتقفلوا. 3 Low (M45-10 لـ M45-12) اتقفلوا، و2 Info في الـ ADR |
+| M4.6: GitLab (جولة 2) | 2026-12-04 | الشجرة المضمومة بعد الـ rebase فوق M4.5، قراية بس | M46-1 اتقفل في الأغلب وM46-2 لـ M46-5 وM46-8 اتقفلوا. مفيش Critical ولا High ولا Medium جديد. 5 Low (token بيتعلّم ضايع بعد سباق مع التدوير، و`403` بيقفل الـ token، والـ lease أقصر من دورة التدوير، وGitLab قديم من غير self-rotate، وتراجع بعد commit) و6 Info. بيتصلّحوا |
+| M10.2: هندسة الـ releases | 2026-12-04 | `deploy/release` و`release-gates.yml` وحزمة Compose، قراية بس | واحد High (خطوة الـ gates بتعدّي لو الأداة فشلت) وواحد Medium (فحص الـ CI بيقبل أي branch) و9 أقل. كلهم اتقفلوا ما عدا واحد مقبول في ADR-0140 |
+| M10.3: الـ feed الموقّع (جولة 1) | 2026-12-04 | `internal/updatefeed` و`deploy/release/feed` والـ workflows، قراية بس | 3 High (تسميم أرقام النسخ والانتهاء، والموقّع الأونلاين بيثق في metadata مش متحقّق منها، والـ client بيثق في root مخزّن) و5 Medium و6 Low وواحد Info. الإصلاحات دخلت، والجولة التانية شغّالة |
+| M10.5أ: محرك التحديث | 2026-12-04 | `internal/updater` وأمر `dhow-server update`، قراية بس | مفيش Critical ولا High. 4 Medium (طلب rollback من ملف بيكتبه `dhow`، وrollback بـ context ملغي، وملكية المجلدات، والـ dry run مش هيقدر يقرا النسخة) و7 Low وواحد Info. بيتصلّحوا قبل الضم |
 
 ## التفاصيل
 
