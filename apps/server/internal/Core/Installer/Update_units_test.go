@@ -73,7 +73,7 @@ func TestTheUpdateHelperUnitIsHardenedAndOpensOnlyWhatTheSwapNeeds(t *testing.T)
 			assert.Equal(t, "AF_INET AF_INET6 AF_UNIX", unitSection(unit, "RestrictAddressFamilies"))
 			assert.Equal(t, "@system-service", unitSection(unit, "SystemCallFilter"))
 			for _, want := range []string{
-				"NoNewPrivileges=yes\n", "ProtectHome=yes\n", "PrivateTmp=yes\n", "PrivateDevices=yes\n", "ProtectKernelTunables=yes\n",
+				"ProtectHome=yes\n", "PrivateTmp=yes\n", "PrivateDevices=yes\n", "ProtectKernelTunables=yes\n",
 				"ProtectKernelModules=yes\n", "ProtectControlGroups=yes\n", "RestrictNamespaces=yes\n", "RestrictSUIDSGID=yes\n",
 				"LockPersonality=yes\n", "MemoryDenyWriteExecute=yes\n", "ProcSubset=pid\n", "UMask=0077\n",
 				"LoadCredential=dhow-backup-key:" + BackupKeyPath + "\n",
@@ -88,6 +88,13 @@ func TestTheUpdateHelperUnitIsHardenedAndOpensOnlyWhatTheSwapNeeds(t *testing.T)
 			assert.NotContains(t, unit, "ReadWritePaths=/etc/dhow", "the helper never writes the configuration")
 		})
 	}
+}
+
+func TestOnlyTheApplyUnitLeavesNoNewPrivilegesOffForTheDryRun(t *testing.T) {
+	assert.Equal(t, "no", unitSection(string(UpdateServiceFile), "NoNewPrivileges"), "with no_new_privs and a seccomp filter the kernel refuses the dry run exec as dhow")
+	assert.Equal(t, "@system-service", unitSection(string(UpdateServiceFile), "SystemCallFilter"), "the syscall filter stays on")
+	assert.Equal(t, "yes", unitSection(string(UpdateRecoverFile), "NoNewPrivileges"), "recover never switches users")
+	assert.Equal(t, "yes", unitSection(string(BackupUnitFile), "NoNewPrivileges"))
 }
 
 func TestTheUpdateUnitsAreWiredToTheRequestFileAndTheBoot(t *testing.T) {

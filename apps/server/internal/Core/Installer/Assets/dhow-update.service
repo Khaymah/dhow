@@ -27,7 +27,7 @@ UMask=0077
 Nice=10
 IOSchedulingClass=idle
 
-NoNewPrivileges=yes
+NoNewPrivileges=no
 CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID CAP_SYS_PTRACE
 AmbientCapabilities=
 ProtectSystem=strict
