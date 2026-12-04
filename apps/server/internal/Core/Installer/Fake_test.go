@@ -348,6 +348,7 @@ type fakeDB struct {
 	providers int64
 	stranded  Stranded
 	active    *[]string
+	feed      StoredFeed
 }
 
 func (d fakeDB) ServerMajor(context.Context, string) (int, error) { return d.major, d.err }
@@ -364,6 +365,8 @@ func (d fakeDB) StrandedIdentities(_ context.Context, _ string, active []string)
 	}
 	return d.stranded, d.err
 }
+
+func (d fakeDB) StoredFeed(context.Context, string) (StoredFeed, error) { return d.feed, d.err }
 
 func fsMode(p uint32) fs.FileMode { return fs.FileMode(p) }
 

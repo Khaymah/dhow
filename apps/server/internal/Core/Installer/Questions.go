@@ -58,6 +58,11 @@ func (iv Interview) Run(ctx context.Context, prev Answers) (Answers, error) {
 		return a, err
 	}
 	a.BreachedPasswordCheck = &breached
+	reachable, err := iv.P.Confirm(iv.M.T(KeyAskInternet), a.UpdateCheckEnabled())
+	if err != nil {
+		return a, err
+	}
+	a.UpdateCheck = &reachable
 	if err := iv.askFirewall(&a); err != nil {
 		return a, err
 	}

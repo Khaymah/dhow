@@ -72,12 +72,19 @@ type ServerInputs struct {
 	Sys          System
 	Now          func() time.Time
 	DatabaseTime func(ctx context.Context) (time.Time, error)
+	Feed         *FeedFacts
 }
 
 func ServerChecks(ctx context.Context, in ServerInputs, m Messages) []ServerCheck {
 	out := make([]ServerCheck, 0, len(in.Readiness)+3)
 	for _, r := range in.Readiness {
 		out = append(out, serverCheck(r.Name, ReadinessFinding(m, r.Name, r.Ok)))
+	}
+	if in.Feed != nil {
+		out = append(out, serverCheck(CheckUpdateFeed, FeedFinding(m, *in.Feed)))
+		if f, found := FeedClockFinding(m, *in.Feed); found {
+			out = append(out, serverCheck(CheckUpdateClock, f))
+		}
 	}
 	if in.Sys == nil {
 		return out

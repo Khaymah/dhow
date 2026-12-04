@@ -1,6 +1,16 @@
 package installer
 
 var arMessages = map[Key]string{ //nolint:gosec // User-facing text that names settings, not credentials.
+	KeyCheckUpdateFeed:         "التحقق من موجز التحديثات",
+	KeyCheckUpdateOff:          "فحص التحديثات متوقف",
+	KeyCheckUpdateNever:        "لم يفحص السيرفر التحديثات بعد",
+	KeyCheckUpdateError:        "فشل التحقق من موجز التحديثات: %s",
+	KeyCheckUpdateStale:        "لم نتمكن من التأكد من التحديثات منذ أكثر من 3 أيام",
+	KeyCheckUpdateExpired:      "انتهت صلاحية موجز التحديثات الموثوق، فلا يمكن الوثوق بأي معلومة عن التحديثات",
+	KeyCheckUpdateClock:        "ساعة السيرفر مقارنة بساعة موجز التحديثات",
+	KeyAdviceUpdateFeed:        "تأكد أن السيرفر يصل إلى khaymah.github.io، أو اضبط HTTPS_PROXY أو DHOW_UPDATE_URL. وإن كان السيرفر معزولًا عن الإنترنت فأوقف الفحص بـ DHOW_UPDATE_CHECK=off.",
+	KeyAdviceUpdateTrust:       "لم نقبل الموجز لأن توقيعه أو ترتيب نسخه غير سليم. لا تثبّت شيئًا بناءً عليه، وراجع صفحة التحديثات في الوثائق ثم أبلغ عن المشكلة.",
+	KeyAdviceUpdateClock:       "ساعة السيرفر تختلف عن ساعة موجز التحديثات بأكثر من 5 دقائق. فعّل مزامنة الوقت: timedatectl set-ntp true",
 	KeyAborted:                 "توقفنا كما طلبت، ولم يتغير شيء.",
 	KeyAdviceClock:             "بين ساعة السيرفر وساعة قاعدة البيانات فرق أكبر من بضع ثوانٍ. هذا يفسد الرموز المؤقتة ومواعيد الانتهاء. فعّل مزامنة الوقت على الجهازين: timedatectl set-ntp true",
 	KeyAdviceDisk:              "وفّر بعض المساحة: احذف سجلات journal القديمة (journalctl --vacuum-size=200M) أو ذاكرة packages المؤقتة، أو كبّر القرص.",
@@ -37,6 +47,7 @@ var arMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyAdviceStranded:          "احذف DHOW_OIDC_PROVIDERS من ملف env لتعود القائمة المحفوظة في لوحة التحكم، أو أضف هؤلاء المزوّدين إليه بنفس المعرّف. القائمة تأتي كلها من مصدر واحد.",
 	KeyAdviceSettings:          "لم نتمكن من إعادة تحميل إعدادات السيرفر، ونعيد المحاولة تلقائيًا. ابحث في سجل الخدمة عن instance settings were not reloaded لتعرف السبب: journalctl -u dhow -n 100",
 	KeyAfterInstall:            "إجاباتك (دون الأسرار) في %s. شغّل dhow-server doctor في أي وقت لتفحص التثبيت، وشغّل installer من إصدار أحدث لتجري ترقية.",
+	KeyAskInternet:             "هل يصل هذا السيرفر إلى الإنترنت؟ عندها يفحص السيرفر من وقت لآخر إن كانت هناك نسخة جديدة. لا يخرج إلا طلب لملفات عامة موقّعة، دون أي بيانات عنك أو عن السيرفر. اختر «لا» إذا كان السيرفر غير متصل بالإنترنت، فيتوقف الفحص.",
 	KeyAskBreached:             "هل نفحص كلمات السر الجديدة في قائمة الكلمات المسرّبة عبر Have I Been Pwned؟ لا يخرج من السيرفر إلا أول 5 حروف من SHA-1 لكلمة السر. اختر «لا» إذا كان السيرفر غير متصل بالإنترنت.",
 	KeyAskDatabase:             "PostgreSQL 18:",
 	KeyAskDatabaseURL:          "رابط قاعدة البيانات (postgres://user:password@host:5432/dhow?sslmode=verify-full)، ولن يظهر أثناء الكتابة",
@@ -123,6 +134,7 @@ var arMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyModeNative:              "مباشر: binary + systemd (الأفضل والأكثر أمانًا)",
 	KeyNeedRoot:                "هذا الأمر يغيّر في النظام، فشغّله بصلاحيات root، مثلًا عبر sudo. الأمر install --dry-run وحده يعمل دون root.",
 	KeyNotReady:                "لم يصبح dhow جاهزًا في الوقت المحدد",
+	KeyNoteUpdateCheckOff:      "فحص التحديثات متوقف (DHOW_UPDATE_CHECK=off). السيرفر لا يتصل بأي عنوان خارجي لهذا الغرض.",
 	KeyNoteBreachedOff:         "فحص كلمات السر المسرّبة متوقف (DHOW_BREACHED_PASSWORD_CHECK=false).",
 	KeyNoteBackupUnitsKept:     "الملف %s ليس من الملفات التي يكتبها هذا المثبّت، فتركنا وحدات النسخ اليومي كما هي. احذفها بنفسك إن لم تكن تريدها.",
 	KeyNoteExistingProxy:       "اضبط الـ proxy الخاص بك ليخدم %s ويحوّل الطلبات إلى داو بهذا الشكل:",

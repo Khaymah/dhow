@@ -1,6 +1,16 @@
 package installer
 
 var enMessages = map[Key]string{ //nolint:gosec // User-facing text that names settings, not credentials.
+	KeyCheckUpdateFeed:         "Update feed verification",
+	KeyCheckUpdateOff:          "The update check is off",
+	KeyCheckUpdateNever:        "The server has not checked for updates yet",
+	KeyCheckUpdateError:        "The update feed was not accepted: %s",
+	KeyCheckUpdateStale:        "The updates could not be confirmed for more than 3 days",
+	KeyCheckUpdateExpired:      "The trusted update feed has run out, so nothing about updates can be trusted",
+	KeyCheckUpdateClock:        "Server clock against the update feed clock",
+	KeyAdviceUpdateFeed:        "Make sure the server can reach khaymah.github.io, or set HTTPS_PROXY or DHOW_UPDATE_URL. On a server with no internet, turn the check off with DHOW_UPDATE_CHECK=off.",
+	KeyAdviceUpdateTrust:       "The feed was refused because its signature or its version order is wrong. Do not install anything based on it, read the updates page in the docs, and report the problem.",
+	KeyAdviceUpdateClock:       "The server clock differs from the update feed clock by more than 5 minutes. Turn on time sync: timedatectl set-ntp true",
 	KeyAborted:                 "Stopped at your request. Nothing was changed.",
 	KeyAdviceClock:             "The clock of the server and the clock of the database differ by more than a few seconds. That breaks one-time codes and expiry times. Turn on time sync on both hosts: timedatectl set-ntp true",
 	KeyAdviceDisk:              "Free some space: old journal entries (journalctl --vacuum-size=200M), package caches, or grow the disk.",
@@ -37,6 +47,7 @@ var enMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyAdviceStranded:          "Remove DHOW_OIDC_PROVIDERS from the env file to use the list saved in the dashboard again, or add those providers to it with the same id. The whole list comes from one source.",
 	KeyAdviceSettings:          "The server could not reload its instance settings and keeps retrying. Look for \"instance settings were not reloaded\" in the service log to see why: journalctl -u dhow -n 100",
 	KeyAfterInstall:            "Your answers (without secrets) are in %s. Run dhow-server doctor at any time to check the install, and run the installer of a newer release to upgrade.",
+	KeyAskInternet:             "Can this server reach the internet? The server then checks once in a while whether a new version exists. Only a request for public signed files goes out, with no data about you or the server. Answer no on hosts without internet access: the check is turned off.",
 	KeyAskBreached:             "Check new passwords against known breaches with the Have I Been Pwned range API? Only the first 5 characters of the password's SHA-1 leave this server. Answer no on hosts without internet access.",
 	KeyAskDatabase:             "PostgreSQL 18:",
 	KeyAskDatabaseURL:          "Database URL (postgres://user:password@host:5432/dhow?sslmode=verify-full), hidden while you type",
@@ -123,6 +134,7 @@ var enMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyModeNative:              "Native: binary + systemd (recommended, most secure)",
 	KeyNeedRoot:                "This command changes the system, so run it as root, for example with sudo. Only install --dry-run works without root.",
 	KeyNotReady:                "dhow did not become ready in time",
+	KeyNoteUpdateCheckOff:      "The update check is off (DHOW_UPDATE_CHECK=off). The server connects to no outside address for it.",
 	KeyNoteBreachedOff:         "The breached-password check is off (DHOW_BREACHED_PASSWORD_CHECK=false).",
 	KeyNoteBackupUnitsKept:     "%s is not the file this installer writes, so the daily backup units were left as they are. Remove them yourself if you do not want them.",
 	KeyNoteExistingProxy:       "Configure your proxy to serve %s and forward to Dhow like this:",

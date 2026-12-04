@@ -62,16 +62,18 @@ type Answers struct {
 	InstallPackages       bool            `yaml:"install_packages"`
 	DailyBackup           bool            `yaml:"daily_backup,omitempty"`
 	BreachedPasswordCheck *bool           `yaml:"breached_password_check,omitempty"`
+	UpdateCheck           *bool           `yaml:"update_check,omitempty"`
 }
 
 func DefaultAnswers() Answers {
-	on := true
+	breached, update := true, true
 	return Answers{
 		Mode:                  ModeNative,
 		ListenAddr:            DefaultListen,
 		Database:              DatabaseAnswers{Mode: DatabaseInstall},
 		Proxy:                 ProxyAnswers{Kind: ProxyCaddy},
-		BreachedPasswordCheck: &on,
+		BreachedPasswordCheck: &breached,
+		UpdateCheck:           &update,
 	}
 }
 
@@ -110,6 +112,10 @@ func (a *Answers) normalize() {
 	if a.BreachedPasswordCheck == nil {
 		on := true
 		a.BreachedPasswordCheck = &on
+	}
+	if a.UpdateCheck == nil {
+		on := true
+		a.UpdateCheck = &on
 	}
 }
 
@@ -219,6 +225,10 @@ func (a Answers) TrustedProxies() string {
 
 func (a Answers) BreachedCheck() bool {
 	return a.BreachedPasswordCheck == nil || *a.BreachedPasswordCheck
+}
+
+func (a Answers) UpdateCheckEnabled() bool {
+	return a.UpdateCheck == nil || *a.UpdateCheck
 }
 
 func (a Answers) Marshal() ([]byte, error) {

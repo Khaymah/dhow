@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	settingspec "github.com/Khaymah/dhow/apps/server/internal/Config/Settings"
 	engine "github.com/Khaymah/dhow/internal/installer"
 )
 
@@ -38,6 +39,19 @@ func breachedEntry(a Answers, managed, existing []EnvEntry) ([]EnvEntry, []EnvEn
 	return append(managed, EnvEntry{Key: config.EnvBreachedPasswordCheck, Value: strconv.FormatBool(false)}), kept
 }
 
+func updateCheckEntry(a Answers, managed, existing []EnvEntry) ([]EnvEntry, []EnvEntry) {
+	kept := make([]EnvEntry, 0, len(existing))
+	for _, e := range existing {
+		if e.Key != settingspec.EnvUpdateCheck {
+			kept = append(kept, e)
+		}
+	}
+	if a.UpdateCheckEnabled() {
+		return managed, kept
+	}
+	return append(managed, EnvEntry{Key: settingspec.EnvUpdateCheck, Value: settingspec.UpdateCheckOff}), kept
+}
+
 func nativeEnv(a Answers, existing []EnvEntry) []byte {
 	managed := []EnvEntry{
 		{Key: config.EnvPublicURL, Value: a.EffectivePublicURL()},
@@ -45,6 +59,7 @@ func nativeEnv(a Answers, existing []EnvEntry) []byte {
 		{Key: config.EnvTrustedProxies, Value: a.TrustedProxies()},
 	}
 	managed, existing = breachedEntry(a, managed, existing)
+	managed, existing = updateCheckEntry(a, managed, existing)
 	if EnvValue(existing, envLogLevel) == "" {
 		managed = append(managed, EnvEntry{Key: envLogLevel, Value: "info"})
 	}
@@ -64,6 +79,7 @@ func composeEnv(a Answers, existing []EnvEntry, secretKey, pgPassword, image, tr
 		{Key: config.EnvTrustedProxies, Value: trusted},
 	}
 	managed, existing = breachedEntry(a, managed, existing)
+	managed, existing = updateCheckEntry(a, managed, existing)
 	if EnvValue(existing, envLogLevel) == "" {
 		managed = append(managed, EnvEntry{Key: envLogLevel, Value: "info"})
 	}

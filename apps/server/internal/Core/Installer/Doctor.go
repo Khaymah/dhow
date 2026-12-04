@@ -107,6 +107,7 @@ func (d Doctor) Run(ctx context.Context) []Finding {
 	out = append(out, d.resources()...)
 	out = append(out, d.disk()...)
 	out = append(out, d.settingSources(ctx)...)
+	out = append(out, d.feedFindings(ctx)...)
 	return append(out, engine.KernelMPTCP(d.Sys, d.M))
 }
 

@@ -117,6 +117,8 @@ func TestInteractiveInstallThroughAPseudoTerminal(t *testing.T) {
 	p.send(t, "")
 	p.expect(t, "Have I Been Pwned")
 	p.send(t, "n")
+	p.expect(t, "reach the internet")
+	p.send(t, "n")
 	p.expect(t, "every day at about 03:00")
 	p.send(t, "")
 	p.expect(t, "Plan:")
