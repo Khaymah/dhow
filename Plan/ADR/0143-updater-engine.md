@@ -45,3 +45,37 @@
 - **الـ installer:** `get.sh --version` ومسار `dhow-server install` هيستخدموا `Engine` نفسه (U9).
 - **Compose:** تبديل `DHOW_IMAGE` مش في M10.5أ، والـ interfaces بتسمح بـ `Files` و`Service` تانيين.
 - **اختبارات الـ updater بتتشغّل كـ root في الـ sandbox:** اختبار «مالك غلط» بيتعامل مع uid مختلف عن مالك الملف، فبيشتغل بأي مستخدم.
+
+## إضافة M10.5ب: الزر والـ units وقفل الـ quiesce
+
+**اتقفل:**
+1. **الـ quiesce (S10) بقى حقيقي.** لما الإصدار `Contract`، الـ engine بيكتب الـ journal بـ `Quiesced=true` وبعدين بيوقّف `dhow.service` (`StopQuiesce`) **قبل** النسخة الاحتياطية، فمفيش كتابة بتضيع بين النسخة والـ swap. لو أي خطوة قبل الـ swap فشلت، أو اتأجّلت لنافذة تانية، الـ `close` بيرجّع الخدمة قبل ما يمسح الـ journal. الإصدارات غير `Contract` بتفضل شغّالة زي ما هي (بتتحمل نسخة قديمة مع القاعدة الجديدة، ADR-0077). و`update recover` وقت الإقلاع مابيوقّفش ولا بيشغّل الخدمة أبدًا (`--no-start`)، لأن `Before=dhow.service` والـ stop هيعمل deadlock أو يلغي الـ start job. القرار ده بدل ما نستنى drain API من M10.4: الإيقاف الكامل أبسط وأأمن، وتكلفته نافذة توقف قصيرة بس لإصدار `Contract`.
+2. **الـ dry-run بقى شغّال من `dhow`.** الـ helper بيشتغل root ومفيش peer auth بيخلّيه يدخل بدور `dhow`، فبيستخدم بيانات TCP على `127.0.0.1` في `dhow-update-database-url`، ودور `dhow_updater` (`CREATEDB`، عضو في `dhow`) في `dhow-update-admin-url` عشان يبني قاعدة الـ dry-run. المثبّت بيعمل الاتنين. بيانات الاعتماد بتتنسخ لمجلد `/var/lib/dhow-dryrun` (`dhow`، `0700`) وبيتفضّى بعد كل تشغيل (S4). **التبعات:** `sslmode=require` على الـ loopback لازم يشتغل، فـ PostgreSQL محتاج TLS على `127.0.0.1` (Debian وUbuntu بيجوا بشهادة snakeoil. على RHEL محتاج ضبط).
+3. **الـ helper بيحترم `DHOW_UPDATE_URL` والـ proxy** بنفس `LoadUpdateNetwork` اللي بيستخدمه السيرفر، فالمرآة الداخلية بتشتغل للزر كمان.
+
+**الـ units (`deploy/systemd/`، ومعاها نسخة في `Core/Installer/Assets` بيتأكد منها اختبار إنهم متطابقين):**
+- `dhow-update.path` بيراقب `PathChanged=/var/lib/dhow/update/request.json` ويشغّل `dhow-update.service`. ماستخدمناش `PathExists` عشان الطلب اللي مستني نافذة كان هيشغّل الـ helper في لوب. و`StartLimitIntervalSec=0` على الخدمة عشان كتابة `status.json` ما تعدّش ضمن حد التشغيل.
+- `dhow-update.timer` (`OnBootSec=5min` و`OnUnitInactiveSec=10min`) بيعيد المحاولة لطلب مستني نافذة أو انقطع.
+- `dhow-update-recover.service` بيشتغل `Before=dhow.service` بـ `update recover --no-start`.
+- `dhow.service` بقى `ReadOnlyPaths=/usr/local/bin /etc/systemd` وبلا `CapabilityBoundingSet`، فمفيش مسار كتابة للـ binary ولا للـ units حتى بـ `CAP_DAC_OVERRIDE`. الاختبار بيثبّت ده في `Update_units_test.go` وعلى VM حقيقي بـ `nsenter` في `updater-e2e`.
+- الـ helper بيشتغل root بـ `CapabilityBoundingSet` محدود (`CHOWN` و`DAC_OVERRIDE` و`FOWNER` و`SETUID` و`SETGID` و`SYS_PTRACE`)، بلا `PrivateUsers`، و`ReadWritePaths` للـ binary ومجلد الطلب والـ dry-run والـ motd بس. `CAP_SYS_PTRACE` و`ProtectProc=default` عشان يقرا `/proc/<pid>/exe` بتاع `dhow` في فحص الصحة.
+- المثبّت بينشئ المجلدات بمالكها وصلاحياتها (`/var/lib/dhow-update` root `0700`، و`/var/lib/dhow-dryrun` لـ `dhow` `0700`، و`/etc/motd.d`)، وبيفعّل الـ units، وبيتحمل إعادة التشغيل (idempotent، واختباره في `Update_units_test.go`). والـ uninstall بيشيلهم.
+
+**الزر (`POST /system/updates/apply`):**
+- المالك بس (`policy.InstanceSettingsManage`)، وجلسة مش API token، وعامل ثانٍ جديد (`CurrentFactor`)، وحد 5 محاولات كل 10 دقايق للمالك، ومسجّل في الـ audit (`system.updates.apply_requested`).
+- النسخة لازم تطابق `LatestVersion` في حالة الـ feed اللي السيرفر **تحقق منها بنفسه** (مش منتهية، ومش `FEED_EXPIRED`، وأحدث من المثبّتة)، وإلا `UPDATE_NOT_AVAILABLE`. الـ helper بيتحقق تاني من الـ feed ومش بيثق في الرقم.
+- الكتابة: ملف مؤقت في `staging/` (`O_EXCL|O_NOFOLLOW`، `0600`) وبعدين `link` لـ `request.json`، فمفيش كتابة فوق طلب مستني (`UPDATE_IN_PROGRESS`). كل الأسماء عبر `os.Root`.
+- **الرجوع مش طلب ومش زر (S1).** الواجهة بتعرض `sudo dhow-server update rollback` بزر نسخ وشرح (7 أيام، وتحذير استرجاع القاعدة).
+- السيرفر بيقرا `status.json` قراءة بس: ملف عادي مش symlink، مفيش group/other يكتب فيه، ≤64 KiB، ومخطط صارم (حقل مجهول أو نسخة مش semver أو خطوة مش بالشكل = يتجاهله). والنتيجة (`applied` و`failed` و`rolled_back` و`needs_attention`) بتتسجّل في الـ audit وبتتبعت بالإيميل **مرة واحدة لكل `RequestId`**: migration `00096` (expand، عمود `ReportedRequestId`) وجملة `UPDATE ... WHERE "ReportedRequestId" <> $1` بتحجز الطلب بشكل ذري بين السيرفرات.
+- حقول جديدة في الـ audit: `RequestId` و`DatabaseRestored` (القايمة البيضا في `Audit.Data.go`).
+
+**اختبار الـ VM (`make updater-e2e`):** بيبني 6 نسخ سيرفر (1.0.0 لـ 1.0.5) بـ `go build -overlay` بتثق في root مولَّد للتشغيلة دي (مش الـ root المضمّن)، وبيخدم feed موقّع بيه على HTTPS لـ `10.0.2.2:8443` بشهادة CA تجريبية، والـ guest بيثبّت زي `binary-systemd.md` بالـ units الحقيقية. الحالات: زر ينجح، وإصدار بيفشل في فحص الصحة (بـ `ExecStartPre` مؤقت) فيرجع وبـ `Reason` في الـ audit، و`SIGKILL` للـ helper عند `prepared` وعند `swap` مع إعادة تشغيل، و`SIGKILL` من غير إعادة تشغيل، و`dhow` مابيقدرش يكتب في `/usr/local/bin` ولا `/etc/systemd`، و`DHOW_UPDATE_CHECK=off` من غير أي طلب للـ feed (عداد على السيرفر التجريبي). **الـ installer مابيدعمش Debian 13 ولا Ubuntu 26.04** (`Distro.go`)، فالـ guest بيثبّت يدوي زي صفحة `binary-systemd.md` ومش بالمثبّت. فالـ units مثبّتة بالمثبّت متغطّية بالاختبارات بس، مش بالـ VM.
+
+**لسه مؤجّل (بعد M10.5ب):**
+- **S6:** الـ helper لسه بيبدأ من feed بلا baseline. التزريع وقت التنصيب مش مفيد لأن السيرفر ماشفش أي metadata لسه، والحل الصح إن الـ helper يقرا حالة الـ feed المختومة من السيرفر. الخطر محدود: التوقيع والانتهاء متحقق منهم، والمتبقي بس إن مهاجم عنده metadata قديم موقّع صح يقدر يجمّد الـ helper على نسخة أقدم.
+- **`get.sh --version`** مابيستخدمش `Engine` (U9): هو سكربت بيشتغل قبل وجود أي binary. بيفضل زي ما هو، ومحتاج `dhow-server update` على التنصيب الموجود.
+- **Compose:** إشعار بأوامر مثبّتة بـ digest بس (الواجهة بتعرضها من `Image` في الـ release). التبديل بالزر مش مدعوم.
+- لو السيرفر وقع والـ helper قال `NEEDS_ATTENTION` وعمل المستخدم reboot، `dhow` هيشتغل على الحالة اللي الـ helper سابها. الـ motd والواجهة بيقولوا الأوامر، لكن الإقلاع نفسه مابيتوقفش.
+- `dhow-backup.service` على `pg_hba.conf` افتراضي ممكن يحتاج نفس بيانات TCP. ماتجرّبش.
+- تحديث ملفات الـ units نفسها عند الترقية بيحتاج إعادة تشغيل المثبّت (`dhow-server install`)، الـ helper مابيلمسش `/etc/systemd`.
+- سلوك الـ sandbox (`CAP_SYS_PTRACE` و`ProtectProc=default` و`PathChanged` مع الـ link والـ rename) اتكتب على مرجع الـ systemd وماتجرّبش على VM لأن مفيش KVM في بيئة التنفيذ. تشغيل `updater-e2e` أول مرة هو اللي هيأكدهم.
