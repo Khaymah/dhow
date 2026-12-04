@@ -87,7 +87,7 @@ export const UpdatesAr = {
   'updates.apply.state.succeeded.body': 'النسخة الجديدة تعمل وقد اجتازت فحص السلامة.',
   'updates.apply.state.failed.body': 'توقف التحديث قبل أي تغيير. ما زالت النسخة القديمة تعمل.',
   'updates.apply.state.rolled_back.body': 'فشلت النسخة الجديدة في فحص السلامة، فأُعيدت النسخة القديمة.',
-  'updates.apply.state.needs_attention.body': 'تعذّر إكمال التحديث تلقائيًا.',
+  'updates.apply.state.needs_attention.body': 'لم نتمكن من إكمال التحديث تلقائيًا.',
   'updates.apply.versions': 'من نسخة إلى نسخة',
   'updates.apply.step': 'الخطوة',
   'updates.apply.code': 'رمز السبب',
