@@ -53,6 +53,10 @@ func keysRotateRoot(_ context.Context, args []string, e env) error {
 	threshold := flags.Int("root-threshold", tufrepo.MinRootThreshold, "how many new root keys must sign a root change")
 	factor := flags.Int("work-factor", tufrepo.DefaultWorkFactor, "the scrypt work factor of the new passphrases")
 	out := flags.String("out", "", "an empty directory for the new root file")
+	newTimestamp := flags.String("new-timestamp-key", "", "make a new timestamp key and write it to this file")
+	newSnapshot := flags.String("new-snapshot-key", "", "make a new snapshot key and write it to this file")
+	newTargets := flags.String("new-targets-key", "", "make a new targets key and write it, sealed, to this file")
+	targetsFile := flags.String("new-targets-passphrase-file", "", "read the passphrase of the new targets key from this file")
 	if err := parse(flags, args, map[string]*string{"key-files": keyFiles, "out": out}); err != nil {
 		return err
 	}
@@ -73,9 +77,16 @@ func keysRotateRoot(_ context.Context, args []string, e env) error {
 	if err != nil {
 		return err
 	}
+	targetsSecret := ""
+	if *newTargets != "" {
+		if targetsSecret, err = passphrase(e, "New targets key", *targetsFile, *targetsFile == ""); err != nil {
+			return err
+		}
+	}
 	result, err := tufrepo.RotateRootKeys(tufrepo.RotateOptions{
 		CurrentRoot: root, OldKeys: signers, NewDirs: dirs, NewPassphrases: secrets,
 		Threshold: *threshold, WorkFactor: *factor, Out: *out, Now: e.now(),
+		NewTimestampKey: *newTimestamp, NewSnapshotKey: *newSnapshot, NewTargetsKey: *newTargets, TargetsPassphrase: targetsSecret,
 	})
 	if err != nil {
 		return err
@@ -83,6 +94,23 @@ func keysRotateRoot(_ context.Context, args []string, e env) error {
 	for _, name := range result.Files {
 		_, _ = fmt.Fprintln(e.stdout, name)
 	}
+	return nil
+}
+
+func keysPassphrase(_ context.Context, args []string, e env) error {
+	flags := newFlags("keys passphrase")
+	words := flags.Int("words", tufrepo.MinPassphraseWords+3, "how many words to make")
+	if err := parse(flags, args, nil); err != nil {
+		return err
+	}
+	if *words < tufrepo.MinPassphraseWords {
+		return usageError{"-words must be at least 7"}
+	}
+	phrase, err := tufrepo.GeneratePassphrase(*words)
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintln(e.stdout, phrase)
 	return nil
 }
 

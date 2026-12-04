@@ -53,7 +53,7 @@ type previous struct {
 	targets   int64
 }
 
-func verifiedSnapshot(dir string, final *metadata.Metadata[metadata.RootType], version int64, ref *metadata.MetaFiles) (*metadata.Metadata[metadata.SnapshotType], error) {
+func verifiedSnapshot(dir string, chain []*metadata.Metadata[metadata.RootType], version int64, ref *metadata.MetaFiles) (*metadata.Metadata[metadata.SnapshotType], error) {
 	data, err := ReadMeta(dir, VersionedName(version, "snapshot"))
 	if err != nil {
 		return nil, err
@@ -67,19 +67,28 @@ func verifiedSnapshot(dir string, final *metadata.Metadata[metadata.RootType], v
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUntrustedPrevious, err)
 	}
-	if err := final.VerifyDelegate(metadata.SNAPSHOT, snap); err != nil || snap.Signed.Version != version {
+	if !verifiesUnderChain(chain, metadata.SNAPSHOT, snap) || snap.Signed.Version != version {
 		return nil, fmt.Errorf("%w: the snapshot %d is not signed by the snapshot key of the root", ErrUntrustedPrevious, version)
 	}
 	return snap, nil
 }
 
-func scanSnapshots(dir string, final *metadata.Metadata[metadata.RootType]) (int64, int64) {
+func verifiesUnderChain[T metadata.Roles](chain []*metadata.Metadata[metadata.RootType], role string, meta *metadata.Metadata[T]) bool {
+	for _, root := range chain {
+		if root.VerifyDelegate(role, meta) == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func scanSnapshots(dir string, chain []*metadata.Metadata[metadata.RootType]) (int64, int64) {
 	versions, err := Versions(dir, "snapshot")
 	if err != nil {
 		return 0, 0
 	}
 	for i := len(versions) - 1; i >= 0 && i >= len(versions)-scanSnapshot; i-- {
-		snap, err := verifiedSnapshot(dir, final, versions[i], nil)
+		snap, err := verifiedSnapshot(dir, chain[len(chain)-1:], versions[i], nil)
 		if err != nil {
 			continue
 		}
@@ -94,7 +103,7 @@ func readPrevious(dir string, chain []*metadata.Metadata[metadata.RootType]) (pr
 	final := chain[len(chain)-1]
 	data, err := ReadMeta(dir, TimestampFile)
 	if errors.Is(err, ErrNoMetadata) {
-		snap, targets := scanSnapshots(dir, final)
+		snap, targets := scanSnapshots(dir, chain)
 		return previous{snapshot: snap, targets: targets}, nil
 	}
 	if err != nil {
@@ -108,23 +117,23 @@ func readPrevious(dir string, chain []*metadata.Metadata[metadata.RootType]) (pr
 		return previous{}, fmt.Errorf("%w: the timestamp version is out of range", ErrUntrustedPrevious)
 	}
 	if final.VerifyDelegate(metadata.TIMESTAMP, ts) == nil {
-		return previousFromTimestamp(dir, final, ts)
+		return previousFromTimestamp(dir, chain, ts)
 	}
 	for _, earlier := range chain[:len(chain)-1] {
 		if earlier.VerifyDelegate(metadata.TIMESTAMP, ts) == nil {
-			snap, targets := scanSnapshots(dir, final)
+			snap, targets := scanSnapshots(dir, chain)
 			return previous{snapshot: snap, targets: targets}, nil
 		}
 	}
 	return previous{}, fmt.Errorf("%w: the timestamp is not signed by any timestamp key of the root chain", ErrUntrustedPrevious)
 }
 
-func previousFromTimestamp(dir string, final *metadata.Metadata[metadata.RootType], ts *metadata.Metadata[metadata.TimestampType]) (previous, error) {
+func previousFromTimestamp(dir string, chain []*metadata.Metadata[metadata.RootType], ts *metadata.Metadata[metadata.TimestampType]) (previous, error) {
 	ref := ts.Signed.Meta["snapshot.json"]
 	if ref == nil || ref.Version < 1 || ref.Version >= updatefeed.MaxVersion-1 {
 		return previous{}, fmt.Errorf("%w: the timestamp names no usable snapshot", ErrUntrustedPrevious)
 	}
-	snap, err := verifiedSnapshot(dir, final, ref.Version, ref)
+	snap, err := verifiedSnapshot(dir, chain, ref.Version, ref)
 	if err != nil {
 		return previous{}, err
 	}
@@ -146,7 +155,7 @@ func SignOnline(ctx context.Context, dir string, root []byte, keys OnlineKeys, n
 	if err != nil {
 		return OnlineResult{}, err
 	}
-	targetsVersion, targets, err := latestTargets(dir, final)
+	targetsVersion, targets, err := latestTargets(dir, []*metadata.Metadata[metadata.RootType]{final})
 	if err != nil {
 		return OnlineResult{}, err
 	}
@@ -187,7 +196,7 @@ func SignOnline(ctx context.Context, dir string, root []byte, keys OnlineKeys, n
 	return OnlineResult{SnapshotVersion: snapVersion, TimestampVersion: tsVersion, TargetsVersion: targetsVersion, Expires: expires}, nil
 }
 
-func latestTargets(dir string, final *metadata.Metadata[metadata.RootType]) (int64, []byte, error) {
+func latestTargets(dir string, chain []*metadata.Metadata[metadata.RootType]) (int64, []byte, error) {
 	version, err := Latest(dir, "targets")
 	if err != nil {
 		return 0, nil, err
@@ -203,7 +212,7 @@ func latestTargets(dir string, final *metadata.Metadata[metadata.RootType]) (int
 	if err != nil {
 		return 0, nil, fmt.Errorf("%w: %w", ErrUntrustedPrevious, err)
 	}
-	if err := final.VerifyDelegate(metadata.TARGETS, targets); err != nil || targets.Signed.Version != version {
+	if !verifiesUnderChain(chain, metadata.TARGETS, targets) || targets.Signed.Version != version {
 		return 0, nil, fmt.Errorf("%w: the targets file %d is not signed by the targets key of the root", ErrUntrustedPrevious, version)
 	}
 	return version, data, nil

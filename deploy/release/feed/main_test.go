@@ -112,7 +112,7 @@ func TestTheCeremonyAndTheWholeReleaseFlow(t *testing.T) {
 	assert.Contains(t, got.stdout, "v1.0.0/dhow-release.json")
 	assert.FileExists(t, filepath.Join(out, "dhow-release.json"))
 
-	signArgs := []string{"sign-targets", "-in", filepath.Join(out, unsignedName), "-release", filepath.Join(out, "dhow-release.json"), "-previous", meta, "-key", filepath.Join(usb, tufrepo.TargetsKey), "-root", root, "-out", meta, "-passphrase-file", phrase}
+	signArgs := []string{"sign-targets", "-expect-version", "0", "-in", filepath.Join(out, unsignedName), "-release", filepath.Join(out, "dhow-release.json"), "-previous", meta, "-key", filepath.Join(usb, tufrepo.TargetsKey), "-root", root, "-out", meta, "-passphrase-file", phrase}
 	declined := execute(t, "no\n", start, signArgs...)
 	assert.Equal(t, 1, declined.code)
 	assert.NoFileExists(t, filepath.Join(meta, "1.targets.json"))
@@ -179,7 +179,7 @@ func TestTheCeremonyAndTheWholeReleaseFlow(t *testing.T) {
 	assert.Contains(t, readFile(t, issue), "does not agree")
 	writeFile(t, sums, "v1.0.0/SHA256SUMS", readFile(t, filepath.Join(dist, "SHA256SUMS")))
 
-	renewed := execute(t, "yes\n", start.Add(100*24*time.Hour), "sign-targets", "-renew-from", meta, "-key", filepath.Join(usb, tufrepo.TargetsKey), "-root", root, "-out", meta, "-passphrase-file", phrase)
+	renewed := execute(t, "yes\n", start.Add(100*24*time.Hour), "sign-targets", "-expect-version", "1", "-renew-from", meta, "-key", filepath.Join(usb, tufrepo.TargetsKey), "-root", root, "-out", meta, "-passphrase-file", phrase)
 	require.Equal(t, 0, renewed.code, renewed.stderr)
 	assert.FileExists(t, filepath.Join(meta, "2.targets.json"))
 }
@@ -245,4 +245,24 @@ func TestBuildRefusesBadInputs(t *testing.T) {
 	badDate := append([]string(nil), withClean...)
 	badDate[len(badDate)-3] = "yesterday"
 	assert.Equal(t, 2, execute(t, "", start, badDate...).code)
+}
+
+func TestPassphraseAndOnlineKeyRotationCommands(t *testing.T) {
+	work := t.TempDir()
+	got := execute(t, "", start, "keys", "passphrase")
+	require.Equal(t, 0, got.code, got.stderr)
+	assert.Len(t, strings.Fields(got.stdout), 10)
+	assert.Equal(t, 2, execute(t, "", start, "keys", "passphrase", "-words", "3").code)
+
+	usb := filepath.Join(work, "usb")
+	phrases := phraseFiles(t, work)
+	require.Equal(t, 0, execute(t, "", start, "keys", "init", "-out", usb, "-root-dirs", sticks(work, "stick"), "-passphrase-files", phrases, "-work-factor", "15").code)
+	keyFiles := filepath.Join(work, "stick-a", "root-1.key.age") + "," + filepath.Join(work, "stick-c", "root-3.key.age")
+	oldPhrases := filepath.Join(work, "phrase1.txt") + "," + filepath.Join(work, "phrase3.txt")
+	timestamp := filepath.Join(work, "new", "timestamp.key")
+	got = execute(t, "", start, "keys", "rotate-root", "-root", filepath.Join(usb, "1.root.json"), "-key-files", keyFiles, "-passphrase-files", oldPhrases,
+		"-new-timestamp-key", timestamp, "-out", filepath.Join(work, "rotated"))
+	require.Equal(t, 0, got.code, got.stderr)
+	assert.FileExists(t, timestamp)
+	assert.FileExists(t, filepath.Join(work, "rotated", "2.root.json"))
 }

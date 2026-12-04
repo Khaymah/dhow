@@ -108,6 +108,14 @@ func parseTargets(data []byte) (*metadata.Metadata[metadata.TargetsType], error)
 	return targets, nil
 }
 
+func TargetsVersion(data []byte) (int64, error) {
+	targets, err := parseTargets(data)
+	if err != nil {
+		return 0, err
+	}
+	return targets.Signed.Version, nil
+}
+
 func sameTarget(a, b *metadata.TargetFiles) bool {
 	return a.Length == b.Length && a.Hashes.Equal(b.Hashes)
 }
@@ -200,6 +208,14 @@ func CheckRelease(releaseJSON, unsigned []byte) (updatefeed.Release, string, err
 	return rel, out.String(), nil
 }
 
+func FinalRoot(root []byte, dir string) ([]byte, error) {
+	chain, err := RootChain(root, dir)
+	if err != nil || len(chain) == 1 {
+		return root, err
+	}
+	return ReadMeta(dir, VersionedName(chain[len(chain)-1].Signed.Version, "root"))
+}
+
 func PreviousTargets(dir string, root []byte) ([]byte, error) {
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -212,7 +228,7 @@ func PreviousTargets(dir string, root []byte) ([]byte, error) {
 	if err != nil || version == 0 {
 		return nil, err
 	}
-	_, data, err := latestTargets(dir, chain[len(chain)-1])
+	_, data, err := latestTargets(dir, chain)
 	return data, err
 }
 

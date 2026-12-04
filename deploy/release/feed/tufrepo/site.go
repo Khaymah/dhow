@@ -16,8 +16,7 @@ import (
 )
 
 const (
-	UpdatesDir  = "updates"
-	keepVersion = 3
+	UpdatesDir = "updates"
 )
 
 var (
@@ -151,27 +150,15 @@ func selectMeta(dir string, state updatefeed.State) ([]string, []string, error) 
 		skipped = append(skipped, name)
 	}
 	names := []string{TimestampFile}
-	limits := map[string]struct{ newest, keep int64 }{
-		"root":     {state.RootVersion, 0},
-		"targets":  {state.TargetsVersion, keepVersion},
-		"snapshot": {state.SnapshotVersion, keepVersion},
-	}
-	for role, limit := range limits {
+	for role, newest := range map[string]int64{"root": state.RootVersion, "targets": state.TargetsVersion, "snapshot": state.SnapshotVersion} {
 		versions, err := Versions(dir, role)
 		if err != nil {
 			return nil, nil, err
 		}
-		var kept []int64
 		for _, v := range versions {
-			if v <= limit.newest {
-				kept = append(kept, v)
+			if v == newest || (role == "root" && v <= newest) {
+				names = append(names, VersionedName(v, role))
 			}
-		}
-		if limit.keep > 0 && int64(len(kept)) > limit.keep {
-			kept = kept[int64(len(kept))-limit.keep:]
-		}
-		for _, v := range kept {
-			names = append(names, VersionedName(v, role))
 		}
 	}
 	sort.Strings(names)

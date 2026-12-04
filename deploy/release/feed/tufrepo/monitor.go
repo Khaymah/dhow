@@ -77,18 +77,18 @@ func Compare(targets map[string]updatefeed.Target, sums map[string]map[string]st
 }
 
 func compareRelease(tag string, signed, listed map[string]string, releaseJSON []byte) []string {
+	problems := listedProblems(tag, signed, listed)
 	if releaseJSON == nil {
-		return []string{fmt.Sprintf("%s has no %s to compare", tag, updatefeed.ReleaseTargetName)}
+		return append(problems, fmt.Sprintf("%s has no %s to compare", tag, updatefeed.ReleaseTargetName))
 	}
 	sum := sha256.Sum256(releaseJSON)
 	if want, ok := signed[updatefeed.ReleaseTargetName]; !ok || want != hex.EncodeToString(sum[:]) {
-		return []string{fmt.Sprintf("%s: the %s that was downloaded is not the signed one", tag, updatefeed.ReleaseTargetName)}
+		return append(problems, fmt.Sprintf("%s: the %s that was downloaded is not the signed one", tag, updatefeed.ReleaseTargetName))
 	}
 	rel, err := updatefeed.ParseRelease(releaseJSON)
 	if err != nil {
-		return []string{fmt.Sprintf("%s: the signed %s is not valid: %v", tag, updatefeed.ReleaseTargetName, err)}
+		return append(problems, fmt.Sprintf("%s: the signed %s is not valid: %v", tag, updatefeed.ReleaseTargetName, err))
 	}
-	var problems []string
 	if rel.Image.Repository != updatefeed.DefaultImageRepository {
 		problems = append(problems, fmt.Sprintf("%s: the image repository is %s", tag, rel.Image.Repository))
 	}
@@ -108,6 +108,21 @@ func compareRelease(tag string, signed, listed map[string]string, releaseJSON []
 	for name := range signed {
 		if name != updatefeed.ReleaseTargetName && !named[name] {
 			problems = append(problems, fmt.Sprintf("%s: %s is in the signed targets but not in the release file", tag, name))
+		}
+	}
+	return problems
+}
+
+func listedProblems(tag string, signed, listed map[string]string) []string {
+	var problems []string
+	names := make([]string, 0, len(listed))
+	for name := range listed {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if _, ok := signed[name]; !ok {
+			problems = append(problems, fmt.Sprintf("%s: %s is in the signed SHA256SUMS but not in the signed targets", tag, name))
 		}
 	}
 	return problems
@@ -151,6 +166,9 @@ func Images(ctx context.Context, meta, dir string, root []byte, now time.Time) (
 		rel, err := updatefeed.ParseRelease(data)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", tag, err)
+		}
+		if rel.Image.Repository != updatefeed.DefaultImageRepository {
+			return nil, fmt.Errorf("%s: the image repository is %s", tag, rel.Image.Repository)
 		}
 		out = append(out, tag+" "+rel.Image.Repository+"@"+rel.Image.IndexDigest)
 	}

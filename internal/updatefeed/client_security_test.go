@@ -2,6 +2,8 @@ package updatefeed_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -229,4 +231,48 @@ func TestARootThatIsNotSelfSignedFailsTheReleaseCheck(t *testing.T) {
 	r := newRig(t, nil)
 	broken := []byte(strings.Replace(string(r.feed.Root), "\"version\": 1", "\"version\": 7", 1))
 	require.Error(t, updatefeed.CheckReleaseRoot(broken))
+}
+
+func rotateOnlineKeys(t *testing.T, r *rig) {
+	t.Helper()
+	r.feed.Timestamp = newKey(t)
+	r.feed.Snapshot = newKey(t)
+	r.feed.Write("2.root.json", r.feed.SignRoot(2, start.Add(tufrepo.RootLifetime), r.feed.RootKeys...))
+	r.feed.Online(start.Add(time.Hour))
+}
+
+func TestWithholdingTheRootAfterARotationIsARollback(t *testing.T) {
+	r := newRig(t, nil)
+	first, err := r.refresh(t, updatefeed.State{})
+	require.NoError(t, err)
+	rotateOnlineKeys(t, r)
+	rotated, err := r.refresh(t, first.State)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), rotated.State.RootVersion)
+
+	require.NoError(t, os.Remove(filepath.Join(r.feed.Dir, "2.root.json")))
+	r.refuse(t, rotated.State, updatefeed.CodeRollback)
+}
+
+func TestTheOldTimestampKeyIsRefusedRightAfterARecovery(t *testing.T) {
+	r := newRig(t, nil)
+	first, err := r.refresh(t, updatefeed.State{})
+	require.NoError(t, err)
+	oldKey := r.feed.Timestamp
+	rotateOnlineKeys(t, r)
+	recovered, err := r.refresh(t, first.State)
+	require.NoError(t, err)
+
+	forged, err := tufrepo.SignTimestamp(oldKey, 5, start.Add(24*time.Hour), 1, r.feed.Read("1.snapshot.json"))
+	require.NoError(t, err)
+	r.feed.Write(tufrepo.TimestampFile, forged)
+	r.refuse(t, recovered.State, updatefeed.CodeSignatureInvalid)
+}
+
+func TestAStateWithoutAVersionButWithDataIsRefused(t *testing.T) {
+	r := newRig(t, nil)
+	first, err := r.refresh(t, updatefeed.State{})
+	require.NoError(t, err)
+	first.State.Version = 0
+	r.refuse(t, first.State, updatefeed.CodeMalformed)
 }

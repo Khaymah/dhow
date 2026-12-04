@@ -74,6 +74,23 @@ func writePrivate(path string, data []byte) error {
 	return nil
 }
 
+func canonDir(path string) string {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return filepath.Clean(path)
+	}
+	rest := ""
+	for current := abs; ; current = filepath.Dir(current) {
+		if resolved, err := filepath.EvalSymlinks(current); err == nil {
+			return filepath.Join(resolved, rest)
+		}
+		rest = filepath.Join(filepath.Base(current), rest)
+		if filepath.Dir(current) == current {
+			return abs
+		}
+	}
+}
+
 func (o InitOptions) validate() error {
 	keys := len(o.RootDirs)
 	switch {
@@ -84,9 +101,9 @@ func (o InitOptions) validate() error {
 	case !o.Test && o.Threshold < MinRootThreshold:
 		return fmt.Errorf("%w: a real root needs a threshold of at least %d", ErrCeremony, MinRootThreshold)
 	}
-	dirs := map[string]bool{filepath.Clean(o.Dir): true}
+	dirs := map[string]bool{canonDir(o.Dir): true}
 	for _, dir := range o.RootDirs {
-		clean := filepath.Clean(dir)
+		clean := canonDir(dir)
 		if dirs[clean] {
 			return fmt.Errorf("%w: every root key goes to its own directory, one for each USB stick", ErrCeremony)
 		}

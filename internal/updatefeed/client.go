@@ -112,7 +112,7 @@ type session struct {
 }
 
 func (c *Client) Refresh(ctx context.Context, state State) (Result, error) {
-	if state.Version != 0 && state.Version != StateVersion {
+	if state.Version != StateVersion && !state.isZero() {
 		return Result{}, fmt.Errorf("%w: the stored state has version %d", ErrMalformed, state.Version)
 	}
 	now := c.now().UTC()
@@ -131,6 +131,9 @@ func (c *Client) Refresh(ctx context.Context, state State) (Result, error) {
 	if err := s.advanceRoot(ctx); err != nil {
 		return Result{}, err
 	}
+	if s.trusted.Root.Signed.Version < s.state.RootVersion {
+		return Result{}, fmt.Errorf("%w: the feed serves root %d after root %d was seen", ErrRollback, s.trusted.Root.Signed.Version, s.state.RootVersion)
+	}
 	s.resetForRoot()
 	doc, unchanged, err := s.timestamp(ctx)
 	if err != nil {
@@ -147,6 +150,11 @@ func (c *Client) Refresh(ctx context.Context, state State) (Result, error) {
 		return Result{}, err
 	}
 	return s.result(targets, doc), nil
+}
+
+func (s State) isZero() bool {
+	return s.Version == 0 && s.Anchor == "" && s.RootVersion == 0 && s.TimestampVersion == 0 && s.SnapshotVersion == 0 &&
+		s.TargetsVersion == 0 && len(s.RoleKeys) == 0 && s.TimestampExpires.IsZero() && s.ETag == "" && s.VerifiedAt.IsZero()
 }
 
 func roleFingerprint(root *metadata.Metadata[metadata.RootType], role string) string {

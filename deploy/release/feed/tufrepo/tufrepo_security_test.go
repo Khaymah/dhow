@@ -268,3 +268,191 @@ func TestTheLiveCheckComparesThePagesCopyWithTheBranch(t *testing.T) {
 	require.NotNil(t, issue)
 	assert.Contains(t, issue.Body, "does not verify")
 }
+
+func TestSigningContinuesAfterASnapshotOnlyRotation(t *testing.T) {
+	feed := feedtest.New(t, start)
+	feed.Release("1.0.0")
+	feed.Snapshot = mustKey(t)
+	feed.Write("2.root.json", feed.SignRoot(2, start.Add(tufrepo.RootLifetime), feed.RootKeys...))
+	result, err := signOnline(t, feed, start.Add(time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), result.TimestampVersion)
+	verified, err := tufrepo.Verify(context.Background(), tufrepo.DirSource{Dir: feed.Dir}, feed.Embedded, start.Add(time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), verified.State.RootVersion)
+}
+
+func TestRenewingContinuesAfterATargetsKeyRotation(t *testing.T) {
+	feed := feedtest.New(t, start)
+	feed.Release("1.0.0")
+	feed.Targets = mustKey(t)
+	root2 := feed.SignRoot(2, start.Add(tufrepo.RootLifetime), feed.RootKeys...)
+	feed.Write("2.root.json", root2)
+
+	previous, err := tufrepo.PreviousTargets(feed.Dir, feed.Embedded)
+	require.NoError(t, err)
+	assert.Equal(t, feed.Read("1.targets.json"), previous)
+	final, err := tufrepo.FinalRoot(feed.Embedded, feed.Dir)
+	require.NoError(t, err)
+	assert.Equal(t, root2, final)
+
+	unsigned, err := tufrepo.RenewTargets(previous, start.Add(time.Hour))
+	require.NoError(t, err)
+	signed, version, err := tufrepo.SignTargets(unsigned, feed.Targets, final, start.Add(time.Hour))
+	require.NoError(t, err)
+	feed.Write(tufrepo.VersionedName(version, "targets"), signed)
+	_, err = signOnline(t, feed, start.Add(time.Hour))
+	require.NoError(t, err)
+	verified, err := tufrepo.Verify(context.Background(), tufrepo.DirSource{Dir: feed.Dir}, feed.Embedded, start.Add(time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), verified.State.TargetsVersion)
+}
+
+func TestTheSignerRefusesTargetsStillSignedByTheOldTargetsKey(t *testing.T) {
+	feed := feedtest.New(t, start)
+	feed.Release("1.0.0")
+	feed.Targets = mustKey(t)
+	feed.Write("2.root.json", feed.SignRoot(2, start.Add(tufrepo.RootLifetime), feed.RootKeys...))
+	_, err := signOnline(t, feed, start.Add(time.Hour))
+	require.ErrorIs(t, err, tufrepo.ErrUntrustedPrevious)
+}
+
+func TestImagesRefusesAForeignRepository(t *testing.T) {
+	feed := feedtest.New(t, start)
+	feed.Release("1.0.0")
+	sums := t.TempDir()
+	foreign := strings.Replace(string(feed.Asset("v1.0.0/dhow-release.json")), "ghcr.io/khaymah/dhow", "ghcr.io/example/other", 1)
+	require.NoError(t, os.MkdirAll(filepath.Join(sums, "v1.0.0"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(sums, "v1.0.0", "dhow-release.json"), []byte(foreign), 0o600))
+	_, err := tufrepo.Images(context.Background(), feed.Dir, sums, feed.Embedded, start)
+	require.Error(t, err)
+}
+
+func TestSHA256SUMSEntriesMissingFromTheTargetsAreReported(t *testing.T) {
+	targets := map[string]updatefeed.Target{"v1.0.0/dhow-release.json": {Sha256: "x"}}
+	sums := map[string]map[string]string{"v1.0.0": {"extra_1.0.0.tar.gz": strings.Repeat("a", 64)}}
+	problems := tufrepo.Compare(targets, sums, map[string][]byte{"v1.0.0": []byte("x")})
+	assert.Contains(t, strings.Join(problems, ";"), "extra_1.0.0.tar.gz is in the signed SHA256SUMS but not in the signed targets")
+}
+
+func TestRotatingTheOnlineKeysEndToEnd(t *testing.T) {
+	feed := feedtest.New(t, start)
+	feed.Release("1.0.0")
+	clock := start
+	client, err := updatefeed.New(updatefeed.Options{Root: feed.Embedded, Metadata: tufrepo.DirSource{Dir: feed.Dir}, Now: func() time.Time { return clock }})
+	require.NoError(t, err)
+	first, err := client.Refresh(context.Background(), updatefeed.State{})
+	require.NoError(t, err)
+
+	forged, err := tufrepo.SignTimestamp(feed.Timestamp, 999_999, start.Add(24*time.Hour), 1, feed.Read("1.snapshot.json"))
+	require.NoError(t, err)
+	feed.Write(tufrepo.TimestampFile, forged)
+	frozen, err := client.Refresh(context.Background(), first.State)
+	require.NoError(t, err)
+	require.Equal(t, int64(999_999), frozen.State.TimestampVersion)
+
+	out := t.TempDir()
+	keyPath := filepath.Join(t.TempDir(), "online", "timestamp.key")
+	result, err := tufrepo.RotateRootKeys(tufrepo.RotateOptions{
+		CurrentRoot: feed.Root, OldKeys: feed.RootKeys[:1], Out: filepath.Join(out, "signed"), Now: start, NewTimestampKey: keyPath,
+	})
+	require.NoError(t, err)
+	assert.Contains(t, result.Files, keyPath)
+	seed, err := os.ReadFile(keyPath)
+	require.NoError(t, err)
+	feed.Timestamp, err = tufrepo.ParseSeed(string(seed))
+	require.NoError(t, err)
+	next, err := os.ReadFile(filepath.Join(out, "signed", "2.root.json"))
+	require.NoError(t, err)
+	feed.Write("2.root.json", next)
+
+	clock = start.Add(time.Hour)
+	feed.Online(clock)
+	recovered, err := client.Refresh(context.Background(), frozen.State)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), recovered.State.TimestampVersion)
+	assert.Equal(t, int64(2), recovered.State.RootVersion)
+}
+
+func TestRotatingTheTargetsKeySealsItAndNeedsAPassphrase(t *testing.T) {
+	feed := feedtest.New(t, start)
+	feed.Release("1.0.0")
+	keyPath := filepath.Join(t.TempDir(), "targets.key.age")
+	_, err := tufrepo.RotateRootKeys(tufrepo.RotateOptions{
+		CurrentRoot: feed.Root, OldKeys: feed.RootKeys[:1], Out: t.TempDir(), Now: start, NewTargetsKey: keyPath, TargetsPassphrase: "weak", WorkFactor: tufrepo.MinWorkFactor,
+	})
+	require.ErrorIs(t, err, tufrepo.ErrPassphrase)
+	_, err = tufrepo.RotateRootKeys(tufrepo.RotateOptions{
+		CurrentRoot: feed.Root, OldKeys: feed.RootKeys[:1], Out: t.TempDir(), Now: start, NewTargetsKey: keyPath, TargetsPassphrase: feedtest.Passphrase(9), WorkFactor: tufrepo.MinWorkFactor,
+	})
+	require.NoError(t, err)
+	sealed, err := os.ReadFile(keyPath)
+	require.NoError(t, err)
+	_, err = tufrepo.Open(sealed, feedtest.Passphrase(9))
+	require.NoError(t, err)
+}
+
+func TestRotatingToASingleRootKeyIsRefusedForARealRoot(t *testing.T) {
+	dir, roots, _, err := ceremony(t, false, 2)
+	require.NoError(t, err)
+	rootJSON, err := os.ReadFile(filepath.Join(dir, tufrepo.RootFile))
+	require.NoError(t, err)
+	sealed, err := os.ReadFile(filepath.Join(roots[0], tufrepo.RootKeyFile(1)))
+	require.NoError(t, err)
+	k1, err := tufrepo.Open(sealed, feedtest.Passphrase(1))
+	require.NoError(t, err)
+	sealed, err = os.ReadFile(filepath.Join(roots[1], tufrepo.RootKeyFile(2)))
+	require.NoError(t, err)
+	k2, err := tufrepo.Open(sealed, feedtest.Passphrase(2))
+	require.NoError(t, err)
+	base := t.TempDir()
+	_, err = tufrepo.RotateRootKeys(tufrepo.RotateOptions{
+		CurrentRoot: rootJSON, OldKeys: []ed25519.PrivateKey{k1, k2}, NewDirs: []string{filepath.Join(base, "n")}, NewPassphrases: []string{feedtest.Passphrase(5)},
+		Threshold: 1, WorkFactor: tufrepo.MinWorkFactor, Out: filepath.Join(base, "out"), Now: start,
+	})
+	require.ErrorIs(t, err, tufrepo.ErrCeremony)
+}
+
+func TestKeyDirectoriesThatAreAliasesOfEachOtherAreRefused(t *testing.T) {
+	base := t.TempDir()
+	real := filepath.Join(base, "stick")
+	require.NoError(t, os.MkdirAll(real, 0o755))
+	alias := filepath.Join(base, "alias")
+	require.NoError(t, os.Symlink(real, alias))
+	_, err := tufrepo.InitKeys(tufrepo.InitOptions{
+		Dir: filepath.Join(base, "usb"), RootDirs: []string{real, alias, filepath.Join(base, "c")},
+		RootPassphrases:   []string{feedtest.Passphrase(1), feedtest.Passphrase(2), feedtest.Passphrase(3)},
+		TargetsPassphrase: feedtest.Passphrase(4), Threshold: 2, WorkFactor: tufrepo.MinWorkFactor, Now: start,
+	})
+	require.ErrorIs(t, err, tufrepo.ErrCeremony)
+	_, err = tufrepo.InitKeys(tufrepo.InitOptions{
+		Dir: filepath.Join(base, "stick", "..", "stick", "sub"), RootDirs: []string{real, filepath.Join(base, "b"), filepath.Join(base, "c")},
+		RootPassphrases:   []string{feedtest.Passphrase(1), feedtest.Passphrase(2), feedtest.Passphrase(3)},
+		TargetsPassphrase: feedtest.Passphrase(4), Threshold: 2, WorkFactor: tufrepo.MinWorkFactor, Now: start,
+	})
+	require.NoError(t, err)
+}
+
+func TestPassphrasesMustComeFromTheWordList(t *testing.T) {
+	assert.ErrorIs(t, tufrepo.CheckPassphrase("alpha bravo charlie delta echo foxtrot golf hotel"), tufrepo.ErrPassphrase)
+	generated, err := tufrepo.GeneratePassphrase(10)
+	require.NoError(t, err)
+	assert.NoError(t, tufrepo.CheckPassphrase(generated))
+	assert.Len(t, tufrepo.Words(), 2048)
+}
+
+func TestTheBaseMustMatchThePublishedFeed(t *testing.T) {
+	feed := feedtest.New(t, start)
+	feed.Release("1.0.0")
+	srv := feed.Serve()
+	source, err := updatefeed.NewHTTPSource(srv.URL+feedtest.MetadataPrefix, updatefeed.MetadataClient(loopback()), true)
+	require.NoError(t, err)
+	current := feed.Read("1.targets.json")
+	require.NoError(t, tufrepo.CheckBase(context.Background(), source, current, feed.Embedded, start))
+	require.ErrorIs(t, tufrepo.CheckBase(context.Background(), source, nil, feed.Embedded, start), tufrepo.ErrAppendOnly)
+
+	empty, err := updatefeed.NewHTTPSource(srv.URL+"/nowhere/", updatefeed.MetadataClient(loopback()), true)
+	require.NoError(t, err)
+	require.NoError(t, tufrepo.CheckBase(context.Background(), empty, nil, feed.Embedded, start))
+	require.ErrorIs(t, tufrepo.CheckBase(context.Background(), empty, current, feed.Embedded, start), tufrepo.ErrAppendOnly)
+}

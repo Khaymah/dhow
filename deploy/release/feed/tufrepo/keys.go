@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	_ "embed"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"strings"
 
 	"filippo.io/age"
@@ -24,7 +26,7 @@ const (
 )
 
 var (
-	ErrPassphrase = errors.New("the passphrase needs at least 7 different words")
+	ErrPassphrase = errors.New("the passphrase needs at least 7 different words, all from the word list: run keys passphrase to make one")
 	ErrKeyFile    = errors.New("the key file is not valid")
 )
 
@@ -48,9 +50,36 @@ func ParseSeed(text string) (ed25519.PrivateKey, error) {
 	return ed25519.NewKeyFromSeed(seed), nil
 }
 
+//go:embed wordlist.txt
+var wordlistText string
+
+func Words() []string {
+	return strings.Fields(wordlistText)
+}
+
+func GeneratePassphrase(words int) (string, error) {
+	list := Words()
+	out := make([]string, 0, words)
+	for range words {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(list))))
+		if err != nil {
+			return "", fmt.Errorf("pick a word: %w", err)
+		}
+		out = append(out, list[n.Int64()])
+	}
+	return strings.Join(out, " "), nil
+}
+
 func CheckPassphrase(passphrase string) error {
+	allowed := make(map[string]bool, len(wordlistText)/6)
+	for _, word := range Words() {
+		allowed[word] = true
+	}
 	distinct := map[string]bool{}
 	for _, word := range strings.Fields(strings.ToLower(passphrase)) {
+		if !allowed[word] {
+			return ErrPassphrase
+		}
 		distinct[word] = true
 	}
 	if len(distinct) < MinPassphraseWords {

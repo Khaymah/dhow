@@ -67,7 +67,7 @@ func TestPublishingDocsKeepsTheUpdatesAndRefreshingTheTimestampKeepsTheDocs(t *t
 	assert.FileExists(t, filepath.Join(site, "updates", "2.snapshot.json"))
 }
 
-func TestTheSiteKeepsOnlyTheLastVersionsOfEachRole(t *testing.T) {
+func TestTheSiteKeepsOnlyTheVersionsTheTimestampPointsTo(t *testing.T) {
 	feed := feedtest.New(t, start)
 	feed.Release("1.0.0")
 	for week := 1; week <= 5; week++ {
@@ -77,7 +77,7 @@ func TestTheSiteKeepsOnlyTheLastVersionsOfEachRole(t *testing.T) {
 	require.NoError(t, err)
 	assert.NoFileExists(t, filepath.Join(site, "updates", "1.snapshot.json"))
 	assert.NoFileExists(t, filepath.Join(site, "updates", "3.snapshot.json"))
-	assert.FileExists(t, filepath.Join(site, "updates", "4.snapshot.json"))
+	assert.NoFileExists(t, filepath.Join(site, "updates", "4.snapshot.json"))
 	assert.FileExists(t, filepath.Join(site, "updates", "6.snapshot.json"))
 	assert.Contains(t, report.MetaFiles, "timestamp.json")
 }

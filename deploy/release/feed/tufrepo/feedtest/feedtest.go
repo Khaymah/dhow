@@ -23,11 +23,12 @@ import (
 const (
 	MetadataPrefix = "/updates/"
 	TargetsPrefix  = "/download/"
-	PassphraseText = "alpha bravo charlie delta echo foxtrot golf hotel"
+	PassphraseText = "abandon ability able about above absent absorb abstract"
 )
 
 func Passphrase(n int) string {
-	return fmt.Sprintf("%s number%d", PassphraseText, n)
+	words := tufrepo.Words()
+	return strings.Join(words[n*10:n*10+9], " ")
 }
 
 type Feed struct {

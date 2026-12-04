@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -25,7 +26,7 @@ func previousTargets(meta string, root []byte) ([]byte, error) {
 	return tufrepo.PreviousTargets(meta, root)
 }
 
-func build(_ context.Context, args []string, e env) error {
+func build(ctx context.Context, args []string, e env) error {
 	flags := newFlags("build")
 	tag := flags.String("tag", "", "the release tag, such as v1.2.3")
 	kind := flags.String("kind", "", "patch, minor, major or initial, from the release gate")
@@ -36,6 +37,7 @@ func build(_ context.Context, args []string, e env) error {
 	notesEn := flags.String("notes-en", "", "the English release notes page")
 	inputs := flags.String("inputs", "", "an optional JSON file with the security, upgrade and action fields")
 	meta := flags.String("meta", "", "the metadata directory with the earlier targets, which are verified against the root")
+	liveURL := flags.String("live-url", "", "also compare the earlier targets with the feed published at this address")
 	rootPath := flags.String("root", "", "the root file, the embedded root by default")
 	date := flags.String("date", "", "the release date, RFC 3339")
 	out := flags.String("out", "", "the output directory")
@@ -68,6 +70,9 @@ func build(_ context.Context, args []string, e env) error {
 	}
 	previous, err := previousTargets(*meta, root)
 	if err != nil {
+		return err
+	}
+	if err := checkBase(ctx, *liveURL, previous, root, e.now()); err != nil {
 		return err
 	}
 	unsigned, err := tufrepo.BuildTargets(previous, add, e.now())
@@ -121,6 +126,7 @@ func signTargets(_ context.Context, args []string, e env) error {
 	out := flags.String("out", "", "the output directory")
 	file := flags.String("passphrase-file", "", "read the passphrase from this file instead of asking")
 	yes := flags.Bool("yes", false, "skip the confirmation of the list")
+	expect := flags.Int64("expect-version", -1, "the targets version published now, read from the live feed on another device, 0 for the first release")
 	if err := parse(flags, args, map[string]*string{"key": keyFile, "out": out}); err != nil {
 		return err
 	}
@@ -138,6 +144,12 @@ func signTargets(_ context.Context, args []string, e env) error {
 	if err != nil {
 		return err
 	}
+	if *expect < 0 {
+		return usageError{"-expect-version is required"}
+	}
+	if err := checkExpected(previous, *expect); err != nil {
+		return err
+	}
 	summary, err := tufrepo.Summary(unsigned, previous)
 	if err != nil {
 		return err
@@ -151,7 +163,11 @@ func signTargets(_ context.Context, args []string, e env) error {
 	if err != nil {
 		return err
 	}
-	signed, version, err := tufrepo.SignTargets(unsigned, key, root, e.now())
+	signRoot, err := finalRoot(root, *previousDir, *renew)
+	if err != nil {
+		return err
+	}
+	signed, version, err := tufrepo.SignTargets(unsigned, key, signRoot, e.now())
 	if err != nil {
 		return err
 	}
@@ -161,6 +177,45 @@ func signTargets(_ context.Context, args []string, e env) error {
 	}
 	_, _ = fmt.Fprintln(e.stdout, filepath.Join(*out, name))
 	return nil
+}
+
+func checkBase(ctx context.Context, liveURL string, previous, root []byte, now time.Time) error {
+	if liveURL == "" {
+		return nil
+	}
+	source, err := tufrepo.LiveSource(liveURL)
+	if err != nil {
+		return err
+	}
+	return tufrepo.CheckBase(ctx, source, previous, root, now)
+}
+
+func checkExpected(previous []byte, expect int64) error {
+	have := int64(0)
+	if len(previous) > 0 {
+		base, err := tufrepo.TargetsVersion(previous)
+		if err != nil {
+			return err
+		}
+		have = base
+	}
+	if have != expect {
+		return fmt.Errorf("the earlier targets are version %d but -expect-version says the published feed has %d: the base is stale, truncated or empty", have, expect)
+	}
+	return nil
+}
+
+func finalRoot(root []byte, dirs ...string) ([]byte, error) {
+	for _, dir := range dirs {
+		if dir == "" {
+			continue
+		}
+		if _, err := os.Stat(dir); err != nil {
+			continue
+		}
+		return tufrepo.FinalRoot(root, dir)
+	}
+	return root, nil
 }
 
 func prepareSigning(in, releasePath, previousDir, renew string, root []byte, now time.Time) ([]byte, []byte, string, error) {
