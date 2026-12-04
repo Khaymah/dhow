@@ -94,6 +94,12 @@ vm-test: build build-runner ## Install, check and uninstall the runner in a clou
 	@test -n "$(DISTRO)" || { echo "vm-test: set DISTRO=debian-13, fedora or rocky-10" >&2; exit 2; }
 	deploy/test-vm/run.sh $(DISTRO) bin/dhow-server bin/dhow-runner
 
+UPDATER_E2E_DISTROS ?= debian-13 ubuntu-26.04
+
+.PHONY: updater-e2e
+updater-e2e: ## Run the update button, rollback and crash checks with real systemd under QEMU/KVM (UPDATER_E2E_DISTROS="debian-13 ubuntu-26.04")
+	@for distro in $(UPDATER_E2E_DISTROS); do deploy/updater-e2e/run.sh "$$distro" || exit 1; done
+
 .PHONY: image
 image: ## Build the container image (IMAGE=dhow:dev)
 	docker buildx build --load $(DOCKER_BUILD_FLAGS) -f $(IMAGE_DOCKERFILE) \

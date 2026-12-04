@@ -8,8 +8,11 @@ on:
         type: choice
         options: [debian-13]
         default: debian-13
+  push:
+    branches: [main]
   schedule:
     - cron: "17 3 * * 1"
+    - cron: "41 2 * * *"
 
 permissions:
   contents: read
@@ -20,7 +23,7 @@ concurrency:
 
 jobs:
   vm:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 3 * * 1'
     name: dhow-runner install on ${{ matrix.distro }} under QEMU/KVM
     strategy:
       fail-fast: false
@@ -49,3 +52,34 @@ jobs:
         env:
           DISTRO: ${{ matrix.distro }}
         run: make vm-test DISTRO="$DISTRO"
+
+  updater:
+    if: github.event_name != 'schedule' || github.event.schedule == '41 2 * * *'
+    name: update button on ${{ matrix.distro }} with real systemd under QEMU/KVM
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [debian-13, ubuntu-26.04]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Give the runner user access to /dev/kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -w /dev/kvm
+      - name: Install QEMU and the seed image tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 qemu-utils genisoimage gnupg
+      - name: Boot the cloud image and run the update checks in it
+        env:
+          DISTRO: ${{ matrix.distro }}
+        run: make updater-e2e UPDATER_E2E_DISTROS="$DISTRO"

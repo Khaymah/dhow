@@ -4,8 +4,9 @@ set -euo pipefail
 usage() {
   cat >&2 <<'USAGE'
 usage: deploy/test-vm/run.sh DISTRO PATH_TO_DHOW_SERVER PATH_TO_DHOW_RUNNER
+       VM_SEED_DIR=DIR deploy/test-vm/run.sh DISTRO
 
-Boots a cloud image of DISTRO (debian-13, fedora or rocky-10) under QEMU/KVM. cloud-init starts
+Boots a cloud image of DISTRO (debian-13, ubuntu-26.04, fedora or rocky-10) under QEMU/KVM. cloud-init starts
 PostgreSQL 18 in a container, and the guest runs deploy/systemd/smoke-install.sh with real Podman:
 dhow-runner install --answers, doctor, a job, rotate-keys, a second install and uninstall.
 
@@ -16,14 +17,20 @@ Environment:
   VM_CPUS         guest CPUs (default: 2)
   VM_TIMEOUT      seconds to wait for the result (default: 2700)
   FEDORA_VERSION  the Fedora release to test (default: 43)
+  VM_SEED_DIR     boot with this folder as the cloud-init seed (it holds user-data and guest.sh) instead of the runner install check
+  VM_ALLOW_REBOOT 1 lets the guest reboot without QEMU exiting, for tests that continue after a reboot
 USAGE
   exit 2
 }
 
-[[ $# -eq 3 && -x "$2" && -x "$3" ]] || usage
+if [[ -n ${VM_SEED_DIR:-} ]]; then
+  [[ $# -eq 1 && -f $VM_SEED_DIR/user-data && -f $VM_SEED_DIR/guest.sh ]] || usage
+else
+  [[ $# -eq 3 && -x "$2" && -x "$3" ]] || usage
+fi
 distro=$1
-server_bin=$2
-runner_bin=$3
+server_bin=${2:-}
+runner_bin=${3:-}
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cache=${VM_CACHE:-$HOME/.cache/dhow-vm}
 accel=${VM_ACCEL:-kvm}
@@ -77,6 +84,15 @@ case $distro in
     sums_re='SHA512SUMS'
     signature=none
     ;;
+  ubuntu-26.04)
+    dir=https://cloud-images.ubuntu.com/releases/resolute/release
+    image_re='ubuntu-26\.04-server-cloudimg-amd64\.img'
+    sums_re='SHA256SUMS'
+    signature=detached
+    sig_suffix=.gpg
+    key_url='https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0xD2EB44626FDDC30B513D5BB71A5D6C4C7DB87C81'
+    key_fpr=D2EB44626FDDC30B513D5BB71A5D6C4C7DB87C81
+    ;;
   fedora)
     dir=https://download.fedoraproject.org/pub/fedora/linux/releases/$fedora_version/Cloud/x86_64/images
     image_re='Fedora-Cloud-Base-Generic-[0-9.-]+\.x86_64\.qcow2'
@@ -94,8 +110,9 @@ case $distro in
     signature=detached
     key_url=https://dl.rockylinux.org/pub/rocky/RPM-GPG-KEY-Rocky-10
     key_fpr=FC226859C0860BF0DDB95B085B106C736FEDFC85
+    sig_suffix=.asc
     ;;
-  *) fail "DISTRO must be debian-13, fedora or rocky-10, got: $distro" ;;
+  *) fail "DISTRO must be debian-13, ubuntu-26.04, fedora or rocky-10, got: $distro" ;;
 esac
 
 fetch() { curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' "$@"; }
@@ -107,7 +124,7 @@ verify_sums() {
   fetch -o "$work/key.asc" "$key_url"
   gpg --batch --quiet --import "$work/key.asc" 2>/dev/null
   if [[ $signature == detached ]]; then
-    fetch -o "$work/sums.asc" "$dir/$sums.asc"
+    fetch -o "$work/sums.asc" "$dir/$sums$sig_suffix"
     gpg --batch --status-fd 3 --verify "$work/sums.asc" "$work/sums" 3>"$work/gpg.status" 2>/dev/null || return 1
   else
     gpg --batch --status-fd 3 --output "$work/sums.signed" --decrypt "$work/sums" 3>"$work/gpg.status" 2>/dev/null || return 1
@@ -161,12 +178,16 @@ qemu-img create -q -f qcow2 -F qcow2 -b "$cached" "$work/disk.qcow2" 20G
 
 seed=$work/seed
 mkdir -p "$seed"
-install -m 0755 "$server_bin" "$seed/dhow-server"
-install -m 0755 "$runner_bin" "$seed/dhow-runner"
-install -m 0755 "$here/../systemd/smoke-install.sh" "$seed/smoke-install.sh"
-install -m 0755 "$here/guest.sh" "$seed/guest.sh"
+if [[ -n ${VM_SEED_DIR:-} ]]; then
+  cp -a -- "$VM_SEED_DIR/." "$seed/"
+else
+  install -m 0755 "$server_bin" "$seed/dhow-server"
+  install -m 0755 "$runner_bin" "$seed/dhow-runner"
+  install -m 0755 "$here/../systemd/smoke-install.sh" "$seed/smoke-install.sh"
+  install -m 0755 "$here/guest.sh" "$seed/guest.sh"
+  cp -- "$here/user-data.yaml" "$seed/user-data"
+fi
 printf 'instance-id: dhow-vm-%s\nlocal-hostname: dhow-vm\n' "$distro" >"$seed/meta-data"
-cp -- "$here/user-data.yaml" "$seed/user-data"
 if [[ $iso_tool == xorrisofs ]]; then
   xorrisofs -quiet -V cidata -J -R -o "$work/seed.iso" "$seed"
 else
@@ -176,11 +197,13 @@ fi
 printf 'Booting %s (%s, %s MiB, %s CPUs)\n' "$distro" "$accel" "$memory" "$cpus"
 cpu=host
 [[ $accel == kvm ]] || cpu=max
+reboot_args=(-no-reboot)
+[[ ${VM_ALLOW_REBOOT:-0} != 1 ]] || reboot_args=()
 qemu-system-x86_64 -machine "q35,accel=$accel" -cpu "$cpu" -smp "$cpus" -m "$memory" \
   -drive "if=virtio,file=$work/disk.qcow2,format=qcow2" \
   -drive "if=virtio,file=$work/seed.iso,format=raw,media=cdrom,readonly=on" \
   -netdev user,id=net0 -device virtio-net-pci,netdev=net0 \
-  -display none -monitor none -serial "file:$work/console.log" -no-reboot &
+  -display none -monitor none -serial "file:$work/console.log" "${reboot_args[@]}" &
 qemu_pid=$!
 
 deadline=$((SECONDS + timeout))

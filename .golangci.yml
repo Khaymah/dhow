@@ -53,6 +53,8 @@ linters:
         linters: [gosec, unparam, noctx]
       - path: apps/server/internal/Core/Crypto/
         linters: [forbidigo]
+      - path: deploy/updater-e2e/
+        linters: [gosec]
 
 formatters:
   enable:
