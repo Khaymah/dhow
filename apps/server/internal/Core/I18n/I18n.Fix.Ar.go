@@ -91,6 +91,7 @@ var arFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"SETTING_INVALID":                      "صحح القيم المعلّمة باللون الأحمر، ثم احفظ من جديد.",
 	"MAIL_NOT_CONFIGURED":                  "املأ بطاقة سيرفر البريد في إعدادات السيرفر واحفظها أولًا.",
 	"MAIL_TEST_FAILED":                     "راجع عنوان سيرفر البريد ومنفذه والمستخدم وكلمة السر، ثم أرسل الاختبار من جديد.",
+	"UPDATE_CHECK_OFF":                     "شغّل فحص التحديثات من إعدادات السيرفر، ثم افحص مرة أخرى.",
 	"OIDC_PROVIDER_EXISTS":                 "اكتب معرّفًا آخر للمزود.",
 	"OIDC_PROVIDER_LIMIT":                  "احذف مزودًا لا تستخدمه، ثم أضف الجديد.",
 	"OIDC_PROVIDER_LINKED":                 "أضف مزودًا جديدًا بالنوع أو المُصدِر الجديد، ثم انقل الحسابات إليه.",

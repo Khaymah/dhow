@@ -29,15 +29,12 @@ func Run(ctx context.Context) error {
 	if cfg.Dev {
 		log.Warn("DHOW_DEV=true: plain HTTP and unencrypted database connections are allowed. Never use this in production.")
 	}
-
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
 	provider, err := OpenKeyring(cfg.Keyring)
 	if err != nil {
 		return holdKeyring(ctx, err, cfg, log)
 	}
-
 	pool, err := config.OpenDatabase(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
@@ -101,6 +98,8 @@ func Run(ctx context.Context) error {
 	defer stopMaintenance()
 	stopNotifications := StartNotifications(ctx, wired.Notifications)
 	defer stopNotifications()
+	stopUpdates := StartUpdates(ctx, wired.Updates)
+	defer stopUpdates()
 	stopEvents := StartEvents(ctx, wired.Options.Events)
 	defer stopEvents()
 	servers := []served{{srv: NewHTTPServer(cfg, wired.Handler, log), attrs: []any{"public_url", cfg.PublicURL.String()}}}

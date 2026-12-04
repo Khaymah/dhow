@@ -91,6 +91,7 @@ var enFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"SETTING_INVALID":                      "Fix the values marked in red, then save again.",
 	"MAIL_NOT_CONFIGURED":                  "Fill in the mail server card in the server settings and save it first.",
 	"MAIL_TEST_FAILED":                     "Check the host, port, user and password of the mail server, then send the test again.",
+	"UPDATE_CHECK_OFF":                     "Turn the update check on in the server settings, then check again.",
 	"OIDC_PROVIDER_EXISTS":                 "Type another id for the provider.",
 	"OIDC_PROVIDER_LIMIT":                  "Remove a provider you do not use, then add the new one.",
 	"OIDC_PROVIDER_LINKED":                 "Add a new provider with the new type or issuer, then move the accounts to it.",

@@ -15,6 +15,9 @@ const (
 	SystemKeysRekeyed            = "system.keys.rekeyed"
 	SystemKeysRekeyStarted       = "system.keys.rekey_started"
 	SystemKeysRekeyFailed        = "system.keys.rekey_failed"
+	SystemUpdatesAvailable       = "system.updates.available"
+	SystemUpdatesCheckRequested  = "system.updates.check_requested"
+	SystemUpdatesCheckFailed     = "system.updates.check_failed"
 
 	IdentityOrganizationUpdated = "identity.organization.updated"
 
@@ -172,6 +175,9 @@ func AuditedEvents() []string {
 		SystemKeysRekeyed,
 		SystemKeysRekeyStarted,
 		SystemKeysRekeyFailed,
+		SystemUpdatesAvailable,
+		SystemUpdatesCheckRequested,
+		SystemUpdatesCheckFailed,
 		IdentityOrganizationUpdated,
 		IdentityOrganizationCreated,
 		IdentityOwnershipTransferred,

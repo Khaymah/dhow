@@ -11,12 +11,14 @@ const (
 	CodeSettingInvalid     = "SETTING_INVALID"
 	CodeMailNotConfigured  = "MAIL_NOT_CONFIGURED"
 	CodeMailTestFailed     = "MAIL_TEST_FAILED"
+	CodeUpdateCheckOff     = "UPDATE_CHECK_OFF"
 
 	KeySettingLockedByEnv          = "errors.settingLockedByEnv"
 	KeySettingChanged              = "errors.settingChanged"
 	KeySettingInvalid              = "errors.settingInvalid"
 	KeyMailNotConfigured           = "errors.mailNotConfigured"
 	KeyMailTestFailed              = "errors.mailTestFailed"
+	KeyUpdateCheckOff              = "errors.updateCheckOff"
 	KeySettingsSecondFactorMissing = "errors.settingsSecondFactor"
 )
 
@@ -44,6 +46,10 @@ func MailTestFailed(err error) *AppError {
 	e := New(http.StatusBadGateway, CodeMailTestFailed, KeyMailTestFailed)
 	e.Err = err
 	return e
+}
+
+func UpdateCheckOff() *AppError {
+	return New(http.StatusConflict, CodeUpdateCheckOff, KeyUpdateCheckOff)
 }
 
 func SettingsSecondFactorMissing() *AppError {

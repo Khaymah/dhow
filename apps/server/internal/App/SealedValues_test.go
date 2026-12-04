@@ -217,7 +217,7 @@ func TestEverySealedColumnIsARegisteredLocationThatFitsItsCheck(t *testing.T) {
 	for name := range notSealed {
 		assert.Contains(t, found, name, "notSealed lists a column that does not exist")
 	}
-	assert.Len(t, registered, 14)
+	assert.Len(t, registered, 15)
 
 	for name, spec := range registered {
 		require.NoError(t, spec.Valid())
@@ -306,6 +306,7 @@ func TestTheSealedFormatContractCoversEveryRegisteredColumn(t *testing.T) {
 		"GitHubApps.ClientSecretSealed":         "00086_github_apps.sql",
 		"GitLabApplications.ClientSecretSealed": "00089_gitlab_applications.sql",
 		"Repositories.ApiTokenSealed":           "00090_gitlab_setup.sql",
+		"UpdateFeedState.StateSealed":           "00093_update_feed_state.sql",
 	}
 	for _, l := range reg.Locations() {
 		spec := l.Spec()

@@ -34,6 +34,7 @@ import (
 	"github.com/Khaymah/dhow/internal/buildinfo"
 	"github.com/Khaymah/dhow/internal/logging"
 	"github.com/Khaymah/dhow/internal/netguard"
+	"github.com/Khaymah/dhow/internal/updatefeed"
 )
 
 const (
@@ -141,6 +142,8 @@ func NewWithPool(t *testing.T, pool *pgxpool.Pool) *Env {
 
 type Options struct {
 	Pool           *pgxpool.Pool
+	UpdateFeed     *updatefeed.Client
+	Version        string
 	Params         *auth.Params
 	Mailer         mailer.Sender
 	Profile        func(*config.Config)
@@ -217,12 +220,15 @@ func NewWithOptions(t *testing.T, o Options) *Env {
 	}
 	breach := &FakeBreach{}
 	infra := app.Infra{
-		Config: cfg, Log: log, Pool: pool, Migrations: fakeMigrations{}, Build: buildinfo.Info{Version: "test", Commit: "test"},
+		Config: cfg, Log: log, Pool: pool, Migrations: fakeMigrations{}, Build: buildinfo.Info{Version: cmp.Or(o.Version, "test"), Commit: "test"},
 		Breach: breach, HashParams: &params, Now: clock.Now, Mailer: o.Mailer, OidcTransport: o.OidcTransport,
 		LogStreamWriteWait: o.LogStreamWriteWait, LogReadWait: o.LogReadWait, Triggers: o.Triggers, GitLookup: o.GitLookup, GitDial: o.GitDial,
 		NotifyLookup: o.NotifyLookup, NotifyDial: o.NotifyDial, NotifyTLS: o.NotifyTLS,
 		Definitions: o.Definitions, Images: o.Images, CheckoutImage: o.CheckoutImage, DeploySSHImage: cmp.Or(o.DeploySSHImage, TestDeploySSHImage), RegistryTLS: o.RegistryTLS, GitHubTLS: o.GitHubTLS, GitLabTLS: o.GitLabTLS, ManualJobs: !o.NoManualJobs,
-		PinBudget: o.PinBudget,
+		PinBudget: o.PinBudget, UpdateFeed: o.UpdateFeed,
+	}
+	if infra.UpdateFeed == nil {
+		infra.UpdateFeed = unreachableFeed(t)
 	}
 	if o.Secrets != nil {
 		infra.Secrets = o.Secrets

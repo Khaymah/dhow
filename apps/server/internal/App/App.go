@@ -37,6 +37,7 @@ import (
 	sources "github.com/Khaymah/dhow/apps/server/internal/Modules/Sources"
 	system "github.com/Khaymah/dhow/apps/server/internal/Modules/System"
 	tokens "github.com/Khaymah/dhow/apps/server/internal/Modules/Tokens"
+	updates "github.com/Khaymah/dhow/apps/server/internal/Modules/Updates"
 )
 
 type Options struct {
@@ -67,6 +68,7 @@ type Options struct {
 	Limits        *ratelimit.PerClient
 	Webhooks      ratelimit.Limiter
 	Settings      *settings.Service
+	Updates       *updates.Service
 	Instance      func() policy.InstanceSettings
 	Deprecations  *middleware.Deprecations
 	Now           func() time.Time
@@ -95,6 +97,7 @@ func Policies() []policy.Rule {
 	rules = append(rules, tokens.Policies()...)
 	rules = append(rules, preferences.Policies()...)
 	rules = append(rules, settings.Policies()...)
+	rules = append(rules, updates.Policies()...)
 	return rules
 }
 
@@ -218,6 +221,9 @@ func publicRouter(o Options) chi.Router {
 			}
 			if o.Settings != nil {
 				settings.Routes(timed, settings.Deps{Service: o.Settings, Guard: guard, Log: o.Log})
+			}
+			if o.Updates != nil {
+				updates.Routes(timed, updates.Deps{Service: o.Updates, Guard: guard, Log: o.Log})
 			}
 		})
 		if o.Jobs != nil {

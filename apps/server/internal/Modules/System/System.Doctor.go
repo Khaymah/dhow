@@ -25,7 +25,12 @@ type ClockSource interface {
 	GetDatabaseTime(ctx context.Context) (time.Time, error)
 }
 
+type FeedReader interface {
+	Facts(ctx context.Context) (installer.FeedFacts, bool)
+}
+
 type DoctorOptions struct {
+	Feed     FeedReader
 	Host     installer.System
 	StateDir string
 	Clock    ClockSource
@@ -91,6 +96,11 @@ func (s *DoctorService) checks(ctx context.Context, health models.HealthStatus) 
 	in := installer.ServerInputs{Readiness: readiness, StateDir: s.opts.StateDir, Sys: s.opts.Host, Now: s.opts.Now}
 	if s.opts.Clock != nil {
 		in.DatabaseTime = s.opts.Clock.GetDatabaseTime
+	}
+	if s.opts.Feed != nil {
+		if facts, ok := s.opts.Feed.Facts(ctx); ok {
+			in.Feed = &facts
+		}
 	}
 	found := installer.ServerChecks(ctx, in, installer.NewMessages(installerLang(i18n.LocaleFrom(ctx))))
 	out := make([]models.DoctorCheck, 0, len(found))

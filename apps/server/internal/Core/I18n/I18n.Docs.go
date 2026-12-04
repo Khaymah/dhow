@@ -24,6 +24,7 @@ const (
 	pageRunnerRegister  = "runner/register.md"
 	pageNotifications   = "guides/notifications.md"
 	pageBackup          = "install/backup.md"
+	pageUpdates         = "install/updates.md"
 )
 
 var (
@@ -55,6 +56,7 @@ var (
 	refProviders      = docsRef{pageSettings, "مزودو-الدخول", "sign-in-providers"}
 	refLocked         = docsRef{pageSettings, "الإعدادات-المقفلة-وdoctor", "locked-settings-and-doctor"}
 	refSaving         = docsRef{pageSettings, "الحفظ", "saving"}
+	refUpdatesOff     = docsRef{pageUpdates, "إيقاف-الفحص", "turning-the-check-off"}
 	refMail           = docsRef{pageSettings, "تجربة-البريد", "testing-mail"}
 	refGitHostKey     = docsRef{pageGit, "مفتاح-سيرفر-المستودع", "the-host-key"}
 	refGitDeployKey   = docsRef{pageGit, "مفتاح-المستودع", "the-deploy-key"}
@@ -160,6 +162,7 @@ var docsRefs = map[string]docsRef{
 	"SETTING_INVALID":                      refSaving,
 	"MAIL_NOT_CONFIGURED":                  refMail,
 	"MAIL_TEST_FAILED":                     refMail,
+	"UPDATE_CHECK_OFF":                     refUpdatesOff,
 	"OIDC_PROVIDER_EXISTS":                 refProviders,
 	"OIDC_PROVIDER_LIMIT":                  refProviders,
 	"OIDC_PROVIDER_LINKED":                 refProviders,

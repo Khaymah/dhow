@@ -50,8 +50,10 @@ import (
 	system "github.com/Khaymah/dhow/apps/server/internal/Modules/System"
 	systemmodels "github.com/Khaymah/dhow/apps/server/internal/Modules/System/Models"
 	tokens "github.com/Khaymah/dhow/apps/server/internal/Modules/Tokens"
+	updates "github.com/Khaymah/dhow/apps/server/internal/Modules/Updates"
 	"github.com/Khaymah/dhow/internal/buildinfo"
 	"github.com/Khaymah/dhow/internal/netguard"
+	"github.com/Khaymah/dhow/internal/updatefeed"
 )
 
 type Infra struct {
@@ -87,6 +89,7 @@ type Infra struct {
 	ManualJobs         bool
 	PinBudget          time.Duration
 	Keys               *keys.Manager
+	UpdateFeed         *updatefeed.Client
 }
 
 type Wired struct {
@@ -106,6 +109,7 @@ type Wired struct {
 	Retention     *retention.Runner
 	Alerts        *alerts.Service
 	Settings      *instancesettings.Store
+	Updates       *updates.Service
 	Values        *keys.Values
 	Bus           *eventbus.Bus
 }
@@ -164,7 +168,6 @@ func Build(ctx context.Context, in Infra) (*Wired, error) {
 		DB: in.Pool, Hasher: hasher, Passwords: passwords, Bus: bus, Factors: sessionService, Mailer: mail,
 		PublicURL: in.Config.PublicURL.String(), Limiter: limiter, Limits: limits, Log: in.Log, Now: in.Now,
 	})
-
 	runnersService, tokensService, gate := accessFor(in, runnerKeys, bus, external.apiTokens, sessionService)
 	secrets := newCheckoutSecrets(in)
 	jobsService, logPool, err := buildJobs(ctx, in, runnerKeys, bus, store, secrets)
@@ -175,19 +178,20 @@ func Build(ctx context.Context, in Infra) (*Wired, error) {
 	if err != nil {
 		return nil, err
 	}
-	runs.secrets.UseTargetKeyGuard(runs.envs.Targets(), sessionService)
-
 	ingestService, notificationsService, err := deliveryFor(in, values, bus, sessionService, limiter, mail, alertsService, runs)
 	if err != nil {
 		return nil, err
 	}
-
+	updatesService, err := updatesFor(in, values, store, bus, mail)
+	if err != nil {
+		return nil, err
+	}
 	opts := Options{
 		Config: in.Config,
 		Log:    in.Log,
 		System: system.Deps{
 			DB: in.Pool, Migrations: in.Migrations, Queries: sqlc.New(in.Pool), Build: in.Build, Log: in.Log,
-			Checks: readinessChecks(jobsService, store, in.Keys), Keys: keyringReader(in.Keys), Doctor: doctorFor(in),
+			Checks: readinessChecks(jobsService, store, in.Keys), Keys: keyringReader(in.Keys), Doctor: doctorFor(in, updatesService),
 		},
 		Identity:      identityService,
 		Session:       sessionService,
@@ -212,6 +216,7 @@ func Build(ctx context.Context, in Infra) (*Wired, error) {
 		APITokens:     external.apiTokens,
 		Limits:        ratelimit.NewLivePerClient(limiter, func() int { return limits().Public }, config.RateLimitPublicWindow, in.Log),
 		Webhooks:      limiter,
+		Updates:       updatesService,
 		Settings:      settingsFor(in, store, sessionService, bus, mail, limiter, external.providers),
 		Instance:      store.Instance,
 		Deprecations:  NewDeprecations(bus, in.Log, in.Now),
@@ -220,7 +225,7 @@ func Build(ctx context.Context, in Infra) (*Wired, error) {
 	}
 	wired := &Wired{
 		Options: opts, Handler: NewRouter(opts), Identity: identityService, Jobs: jobsService, JobQueue: jobsService.Queue(),
-		Projects: opts.Projects, Sources: runs.sources, Pipelines: runs.pipelines, Artifacts: runs.artifacts, Ingest: ingestService, Notifications: notificationsService, LogPool: logPool, Settings: store, Alerts: alertsService, Values: values, Bus: bus,
+		Projects: opts.Projects, Sources: runs.sources, Pipelines: runs.pipelines, Artifacts: runs.artifacts, Ingest: ingestService, Notifications: notificationsService, LogPool: logPool, Settings: store, Updates: updatesService, Alerts: alertsService, Values: values, Bus: bus,
 		Retention: retention.New(retention.Options{Pool: in.Pool, Log: in.Log, Now: in.Now, NotifyDays: in.Config.Notify.RetentionDays}),
 	}
 	if in.Config.RunnerPlaneSeparate() {
@@ -237,7 +242,12 @@ func runsWithEnvironments(
 	if err != nil {
 		return runServices{}, err
 	}
-	return runsFor(in, values, bus, limiter, jobsService, secrets, envService)
+	runs, err := runsFor(in, values, bus, limiter, jobsService, secrets, envService)
+	if err != nil {
+		return runServices{}, err
+	}
+	runs.secrets.UseTargetKeyGuard(runs.envs.Targets(), factors)
+	return runs, nil
 }
 
 func environmentsFor(in Infra, factors auth.FactorConfirmer, bus *eventbus.Bus, limiter ratelimit.Limiter) (*environments.Service, error) {
@@ -455,4 +465,20 @@ func accessFor(
 	})
 	gate := runnerauth.NewGate(runnerauth.GateOptions{Verifier: runnersService, Log: in.Log, Now: in.Now})
 	return runnersService, tokensService, gate
+}
+
+func updatesFor(in Infra, values *keys.Values, store *instancesettings.Store, bus *eventbus.Bus, mail mailer.Sender) (*updates.Service, error) {
+	feed := in.UpdateFeed
+	if feed == nil {
+		built, err := updates.NewFeed(updates.FeedOptions{Network: in.Config.Updates, Dev: in.Config.Dev})
+		if err != nil {
+			return nil, err
+		}
+		feed = built
+	}
+	return updates.NewService(updates.Options{
+		DB: in.Pool, Feed: feed, Values: values, Settings: func() config.UpdateSettings { return store.Current().Values.Updates },
+		Network: in.Config.Updates, Version: in.Build.Version, Mailer: mail, Bus: bus, PublicURL: in.Config.PublicURL.String(),
+		Log: in.Log, Now: in.Now,
+	})
 }
