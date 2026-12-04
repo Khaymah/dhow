@@ -33,7 +33,7 @@ var navGroups = []navGroup{
 		"editions-and-licensing.md", "roadmap.md",
 	}},
 	{Ar: "الأمان", En: "Security", Pages: []string{
-		"security-model.md", "security/advisories.md", "security/auth-review-checklist.md",
+		"security-model.md", "security/advisories.md", "security/release-keys.md", "security/auth-review-checklist.md",
 		"security/kernel-advisories.md", "security/pentest-scope.md",
 	}},
 	{Ar: "الإصدارات", En: "Releases", Pages: []string{releasesPrefix}},
