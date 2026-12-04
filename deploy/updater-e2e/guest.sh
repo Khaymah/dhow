@@ -40,7 +40,11 @@ finish() {
 die() {
   printf 'updater-e2e: %s\n' "$1" >&2
   bad "$1"
-  journalctl --no-pager -n 80 -u dhow -u dhow-update -u dhow-update-recover 2>&1 | tail -n 80
+  "$bin" update status 2>&1 | tail -n 40
+  ls -la /var/lib/dhow/update /var/lib/dhow-update 2>&1
+  systemctl status --no-pager dhow-update.path dhow-update.timer 2>&1 | tail -n 20
+  journalctl --no-pager -n 80 -u dhow-update -u dhow-update.path -u dhow-update-recover 2>&1 | tail -n 80
+  journalctl --no-pager -n 30 -u dhow 2>&1 | grep -v '"http request"' | tail -n 30
   finish FAIL
 }
 phase() { printf '%s\n' "$1" >"$work/phase"; }
