@@ -21,7 +21,7 @@
 | `apps/plugins` | الإضافات الرسمية، كل واحدة binary بصورتها (`deploy-ssh`: النشر بـ SSH، ومعاها اختبار الـ E2E على sshd حقيقي) |
 | `packages/openapi` | `openapi.yaml`، عقد الـ REST API (spec-first) |
 | `packages/proto` | بروتوكول الـ runner مع الـ control plane (Connect/gRPC) |
-| `internal/` | packages Go مشتركة بين التطبيقات (منها `archive`: تعبئة الأرشيف وفكه وبثه بقواعد آمنة، و`deployrelease`: محرك الإصدارات الذرية والفحص والرجوع على سيرفر بعيد، وفرعه `sshremote` للنقل بـ SSH وSFTP) |
+| `internal/` | packages Go مشتركة بين التطبيقات (منها `archive`: تعبئة الأرشيف وفكه وبثه بقواعد آمنة، و`deployrelease`: محرك الإصدارات الذرية والفحص والرجوع على سيرفر بعيد، وفرعه `sshremote` للنقل بـ SSH وSFTP، و`updater`: محرّك الترقية والرجوع اللي بيشتغل root ومابيدخلش وضع السيرفر، والأمر `dhow-server update` متوصّل في `cmd/dhow-server/update.go`) |
 | `ee/` | المميزات التجارية (Dhow Enterprise License)، وكل الباقي AGPL-3.0 |
 | `deploy/` | Dockerfiles وCompose وHelm |
 | `docs/` | وثائق عامة بالعربي المبسّط، ونسختها الإنجليزي في `docs/en/` بنفس المسارات (ADR-0064) |
@@ -89,6 +89,7 @@
 - أي نص عربي أو إنجليزي مكتوب في JSX أو في `aria-label` و`title` و`placeholder` بره `I18n/Locales/` والاختبارات.
 - العامية المصرية والفصحى التقيلة في كتالوجات الرسائل العربي (ADR-0062)، وفي الوثائق العربي: `docs/` بره `docs/en/`، وREADME وCONTRIBUTING وSECURITY (من غير الـ code blocks والـ inline code).
 - الوثائق في النسختين: أي `git commit` فيه ملف تحت `docs/` من غير مقابله في `docs/en/` (أو العكس، أو ملف root من غير `.en.md` بتاعه) بيترفض ويقول الملف الناقص. الـ rename من `docs/X` لـ `docs/en/X` بيتحسب الاتنين (ADR-0064).
+- `internal/updater` بره وضع السيرفر: أي import ليه غير من `apps/server/cmd/dhow-server` مرفوض (ADR-0143).
 - الملفات المتولّدة.
 - الأسرار.
 - `appcrypto.NewSealer` بره `Core/Crypto`: القيم بتتختم بـ `Core/Keys`، والصيغة القديمة `0x01` اتقفلت (ADR-0082 وADR-0088).
