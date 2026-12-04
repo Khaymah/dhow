@@ -19,8 +19,10 @@ const (
 	PreviousPrefix   = "dhow-server-"
 	keptBackupPrefix = "dhow-backup-"
 	DryRunBinary     = "dhow-server"
+	DryRunWorkDir    = "work"
 	binaryMode       = 0o755
-	dryRunBinaryMode = 0o700
+	dryRunDirMode    = 0o755
+	dryRunBackupMode = 0o640
 	backupMode       = 0o600
 )
 
@@ -82,25 +84,50 @@ func (d DiskFiles) PrepareDryRun(binary, backup string) (workDir, binaryOut, bac
 	if err := checkAncestors(d.DryRunDir, d.OwnUID, d.TrustFrom); err != nil {
 		return "", "", "", err
 	}
+	if err := d.claimDryRunDir(); err != nil {
+		return "", "", "", err
+	}
 	if err := emptyDir(d.DryRunDir); err != nil {
 		return "", "", "", err
 	}
-	if err := os.Mkdir(d.DryRunDir, privateDirMode); err != nil && !errors.Is(err, fs.ErrExist) {
+	if err := d.claimDryRunDir(); err != nil {
 		return "", "", "", err
 	}
+	workDir = filepath.Join(d.DryRunDir, DryRunWorkDir)
 	binaryOut = filepath.Join(d.DryRunDir, DryRunBinary)
 	backupOut = filepath.Join(d.DryRunDir, filepath.Base(backup))
-	copied := []string{binaryOut, backupOut}
-	jobs := []error{copyAtomic(binary, binaryOut, dryRunBinaryMode), copyAtomic(backup, backupOut, backupMode)}
+	jobs := []error{copyAtomic(binary, binaryOut, binaryMode), copyAtomic(backup, backupOut, dryRunBackupMode), os.Mkdir(workDir, privateDirMode)}
 	if err := errors.Join(jobs...); err != nil {
 		return "", "", "", err
 	}
-	for _, path := range append(copied, d.DryRunDir) {
-		if err := os.Lchown(path, int(d.DryRunUID), int(d.DryRunGID)); err != nil {
-			return "", "", "", err
+	owners := []error{os.Lchown(backupOut, int(d.OwnUID), int(d.DryRunGID)), os.Lchown(workDir, int(d.DryRunUID), int(d.DryRunGID))}
+	if err := errors.Join(owners...); err != nil {
+		return "", "", "", err
+	}
+	return workDir, binaryOut, backupOut, nil
+}
+
+func (d DiskFiles) claimDryRunDir() error {
+	info, err := os.Lstat(d.DryRunDir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		if err := os.Mkdir(d.DryRunDir, privateDirMode); err != nil {
+			return err
+		}
+	case err != nil:
+		return err
+	case !info.IsDir():
+		if err := os.RemoveAll(d.DryRunDir); err != nil {
+			return err
+		}
+		if err := os.Mkdir(d.DryRunDir, privateDirMode); err != nil {
+			return err
 		}
 	}
-	return d.DryRunDir, binaryOut, backupOut, nil
+	if err := os.Lchown(d.DryRunDir, int(d.OwnUID), -1); err != nil {
+		return err
+	}
+	return os.Chmod(d.DryRunDir, dryRunDirMode)
 }
 
 func (d DiskFiles) Hash(path string) (string, error) { return hashFile(path) }

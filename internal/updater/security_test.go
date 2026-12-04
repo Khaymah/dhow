@@ -244,7 +244,7 @@ func TestDiskFilesVerifyChecksTheBinaryDirectory(t *testing.T) {
 	}
 }
 
-func TestPrepareDryRunBuildsAnOwnedDirectoryAndReplacesALink(t *testing.T) {
+func TestPrepareDryRunKeepsTheBinaryOutOfReachOfTheDryRunUserAndReplacesALink(t *testing.T) {
 	base := t.TempDir()
 	uid, gid := os.Geteuid(), os.Getegid()
 	src := filepath.Join(base, "src")
@@ -273,21 +273,20 @@ func TestPrepareDryRunBuildsAnOwnedDirectoryAndReplacesALink(t *testing.T) {
 	if entries, _ := os.ReadDir(elsewhere); len(entries) != 0 {
 		t.Fatal("the dry run wrote through the old link")
 	}
-	info, err := os.Lstat(work)
-	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
-		t.Fatalf("directory %v %v", info, err)
-	}
-	for path, want := range map[string]os.FileMode{gotBinary: 0o700, gotBackup: 0o600} {
-		info, err := os.Lstat(path)
+	for path, want := range map[string]os.FileMode{dir: 0o755, work: 0o700, gotBinary: 0o755, gotBackup: 0o640} {
+		info, err := os.Stat(path)
 		if err != nil || info.Mode().Perm() != want || info.Sys().(*syscall.Stat_t).Uid != uint32(uid) {
-			t.Fatalf("%s: %v %v", path, info, err)
+			t.Fatalf("%s: %v %v, want mode %o", path, info, err, want)
 		}
+	}
+	if filepath.Dir(work) != dir || filepath.Dir(gotBinary) != dir || filepath.Dir(gotBackup) != dir {
+		t.Fatal("the binary and the backup must sit outside the work directory the dry run user can write")
 	}
 	if got, _ := os.ReadFile(gotBackup); string(got) != "backup bytes" {
 		t.Fatal("the backup was not copied")
 	}
-	if entries, _ := os.ReadDir(work); len(entries) != 2 {
-		t.Fatalf("the dry run directory holds %d entries, want the binary and the backup only", len(entries))
+	if entries, _ := os.ReadDir(dir); len(entries) != 3 {
+		t.Fatalf("the dry run directory holds %d entries, want the binary, the backup and the work directory", len(entries))
 	}
 	if err := files.ClearStage(); err != nil {
 		t.Fatal(err)

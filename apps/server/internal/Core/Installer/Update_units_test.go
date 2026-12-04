@@ -95,6 +95,7 @@ func TestOnlyTheApplyUnitLeavesNoNewPrivilegesOffForTheDryRun(t *testing.T) {
 	assert.Equal(t, "@system-service", unitSection(string(UpdateServiceFile), "SystemCallFilter"), "the syscall filter stays on")
 	assert.Equal(t, "yes", unitSection(string(UpdateRecoverFile), "NoNewPrivileges"), "recover never switches users")
 	assert.Equal(t, "yes", unitSection(string(BackupUnitFile), "NoNewPrivileges"))
+	assert.Equal(t, "yes", unitSection(string(UnitFile), "NoNewPrivileges"))
 }
 
 func TestTheUpdateUnitsAreWiredToTheRequestFileAndTheBoot(t *testing.T) {
@@ -125,13 +126,13 @@ func TestInstallCreatesTheUpdateFoldersUnitsAndAccess(t *testing.T) {
 		require.True(t, f.has(path), path)
 		assert.Equal(t, perm, uint32(f.files[path].mode.Perm), path)
 	}
-	for path, owner := range map[string]string{UpdateStateDir: "", UpdateRequestDir: ServiceUser, UpdateDryRunDir: ServiceUser, MotdDir: ""} {
+	for path, owner := range map[string]string{UpdateStateDir: "", UpdateRequestDir: ServiceUser, UpdateDryRunDir: "", MotdDir: ""} {
 		require.True(t, f.has(path), path)
 		assert.Equal(t, owner, f.files[path].mode.Owner, path)
 	}
 	assert.Equal(t, uint32(0o700), uint32(f.files[UpdateStateDir].mode.Perm), "the helper's state is closed to everyone but root")
 	assert.Equal(t, uint32(0o700), uint32(f.files[UpdateRequestDir].mode.Perm))
-	assert.Equal(t, uint32(0o700), uint32(f.files[UpdateDryRunDir].mode.Perm))
+	assert.Equal(t, uint32(0o755), uint32(f.files[UpdateDryRunDir].mode.Perm), "root owns the dry run directory, so dhow cannot swap the binary the helper starts")
 	assert.Equal(t, string(UpdateServiceFile), f.content(UpdateServicePath))
 	for _, want := range []string{
 		"systemctl daemon-reload", "systemctl enable dhow-update.path dhow-update.timer dhow-update-recover.service",

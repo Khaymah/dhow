@@ -177,7 +177,7 @@ DHOW_LOG_LEVEL=info
 DHOW_UPDATE_URL=$feed/
 EOF
   chmod 600 "$env_file"
-  install -d -o dhow -g dhow -m 0700 /var/lib/dhow-dryrun
+  install -d -o root -g root -m 0755 /var/lib/dhow-dryrun
   install -d -m 0755 /etc/motd.d
   for unit in dhow.service dhow-update.service dhow-update.path dhow-update.timer dhow-update-recover.service; do
     install -o root -g root -m 0644 "$src/units/$unit" "/etc/systemd/system/$unit"
@@ -219,6 +219,7 @@ check_sandbox() {
   expect "dhow can write its own request folder" nsenter -t "$pid" -m touch /var/lib/dhow/update/e2e-probe
   rm -f /var/lib/dhow/update/e2e-probe
   expect "the dhow user cannot replace the binary" refused runuser -u dhow -- cp /bin/true /usr/local/bin/dhow-server
+  expect "the dhow user cannot write the dry run directory" refused runuser -u dhow -- touch /var/lib/dhow-dryrun/e2e-probe
 }
 
 case_button() {

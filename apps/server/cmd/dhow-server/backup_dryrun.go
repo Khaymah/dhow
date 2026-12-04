@@ -93,6 +93,9 @@ func parseAgainstBackup(args []string) (dryRunOptions, bool, error) {
 }
 
 func runMigrateAgainstBackup(ctx context.Context, opts dryRunOptions) error {
+	if err := dropNewPrivileges(); err != nil {
+		return err
+	}
 	return asBackupError(migrateAgainstBackup(ctx, osBackupHost(os.Stdout), opts))
 }
 

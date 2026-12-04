@@ -154,7 +154,7 @@ func (b *Builder) updateDirsStep() Step {
 		path string
 		mode FileMode
 	}{
-		{UpdateStateDir, modeRootDir}, {UpdateRequestDir, modeServiceDir}, {UpdateDryRunDir, modeServiceDir}, {MotdDir, modePublicDir},
+		{UpdateStateDir, modeRootDir}, {UpdateRequestDir, modeServiceDir}, {UpdateDryRunDir, modePublicDir}, {MotdDir, modePublicDir},
 	}
 	var steps []Step
 	for _, d := range dirs {
