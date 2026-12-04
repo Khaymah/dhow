@@ -42,11 +42,13 @@
 - [ ] M10.3 ([ADR-0141](ADR/0141-signed-update-feed.md)): على الـ branch بـ root اختبار، وإصلاحات جولتين مراجعة دخلت (4 High و7 Medium). فاضل الـ ceremony بتاع المفاتيح وبيئة `release-feed` (Sabry)
 - [x] ملفات المجتمع من M10.10: نماذج الـ issues وCode of Conduct وصفحة المجتمع على الـ branch
 - [x] M10.4 ([ADR-0142](ADR/0142-update-check-policy-and-proxy.md)) وM10.5أ ([ADR-0143](ADR/0143-updater-engine.md)): على الـ branch بعد مراجعة مستقلة لكل واحد وإصلاح كل اللي طلع
-- [ ] M10.5ب: شغّال في worktree (بدأ 2026-12-04)
+- [x] M10.5ب ([ADR-0143](ADR/0143-updater-engine.md)): الـ units وزرار التحديث وبوابة `NEEDS_ATTENTION` على الـ branch، بعد مراجعتين مستقلتين (F1 لـ F8 ثم N1 لـ N8) واتصلّح كل اللي طلع. فاضل أول تشغيل أخضر لـ `updater-e2e` على VM
+- [x] M10.9 ([ADR-0144](ADR/0144-install-hardening-for-beta.md)): فحوص doctor المؤجلة (عمر النسخة الاحتياطية، ومصدر كل إعداد، وفحوص الـ host من `host.json`) وتنصيب السيرفر على Debian 13 وUbuntu 26.04 تحت QEMU، بعد مراجعة أمنية (Medium واحد وLow واحد واتصلّحوا). فاضل أول تشغيل أخضر للـ VM وتجارب الـ VPS الحقيقية (Sabry)
+- [ ] M10.10: §16.7 في نموذج الأمان وملاحظات 0.1.0 على الـ branch. فاضل `docs/roadmap.md` وأول tag (Sabry من GitHub) بعد حفل المفاتيح وقفل M9
 
 ## الموجة 3: M10 ثم M11
 
-- [ ] M10: M10.6 وM10.8 وM10.2 دخلوا (M10.7 اتشالت من النطاق، [ADR-0138](ADR/0138-deploy-center-importer-out-of-scope.md))، وM10.3 وM10.4 وM10.5أ دخلوا، وM10.5ب شغّال ثم M10.9 ثم M10.10 وأول tag
+- [ ] M10: M10.6 وM10.8 وM10.2 دخلوا (M10.7 اتشالت من النطاق، [ADR-0138](ADR/0138-deploy-center-importer-out-of-scope.md))، وM10.3 وM10.4 وM10.5أ وM10.5ب وM10.9 دخلوا، ووثائق M10.10 دخلت. فاضل تشغيل الـ VM أخضر وأول tag
 - [ ] M11: M11.3 وM11.4 وM11.5 بالتوازي بعد M10، ثم M11.6ب ثم M11.7 ثم M11.8 و`v1.0.0`
 
 ## واقف على Sabry أو طرف خارجي
