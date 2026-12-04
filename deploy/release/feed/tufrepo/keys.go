@@ -1,0 +1,127 @@
+package tufrepo
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"filippo.io/age"
+	"github.com/secure-systems-lab/go-securesystemslib/cjson"
+	"github.com/theupdateframework/go-tuf/v2/metadata"
+)
+
+const (
+	MinPassphraseWords = 7
+	MinWorkFactor      = 15
+	DefaultWorkFactor  = 18
+	maxSealedKeyBytes  = 4 << 10
+)
+
+var (
+	ErrPassphrase = errors.New("the passphrase needs at least 7 words")
+	ErrKeyFile    = errors.New("the key file is not valid")
+)
+
+func GenerateKey() (ed25519.PrivateKey, error) {
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("generate a key: %w", err)
+	}
+	return priv, nil
+}
+
+func EncodeSeed(priv ed25519.PrivateKey) string {
+	return hex.EncodeToString(priv.Seed())
+}
+
+func ParseSeed(text string) (ed25519.PrivateKey, error) {
+	seed, err := hex.DecodeString(strings.TrimSpace(text))
+	if err != nil || len(seed) != ed25519.SeedSize {
+		return nil, fmt.Errorf("%w: expected %d hex characters", ErrKeyFile, ed25519.SeedSize*2)
+	}
+	return ed25519.NewKeyFromSeed(seed), nil
+}
+
+func CheckPassphrase(passphrase string) error {
+	if len(strings.Fields(passphrase)) < MinPassphraseWords {
+		return ErrPassphrase
+	}
+	return nil
+}
+
+func Seal(priv ed25519.PrivateKey, passphrase string, workFactor int) ([]byte, error) {
+	if err := CheckPassphrase(passphrase); err != nil {
+		return nil, err
+	}
+	if workFactor < MinWorkFactor {
+		return nil, fmt.Errorf("the scrypt work factor must be at least %d", MinWorkFactor)
+	}
+	recipient, err := age.NewScryptRecipient(passphrase)
+	if err != nil {
+		return nil, fmt.Errorf("prepare the passphrase: %w", err)
+	}
+	recipient.SetWorkFactor(workFactor)
+	var out bytes.Buffer
+	w, err := age.Encrypt(&out, recipient)
+	if err != nil {
+		return nil, fmt.Errorf("encrypt the key: %w", err)
+	}
+	if _, err := io.WriteString(w, EncodeSeed(priv)+"\n"); err != nil {
+		return nil, fmt.Errorf("encrypt the key: %w", err)
+	}
+	if err := w.Close(); err != nil {
+		return nil, fmt.Errorf("encrypt the key: %w", err)
+	}
+	return out.Bytes(), nil
+}
+
+func Open(sealed []byte, passphrase string) (ed25519.PrivateKey, error) {
+	identity, err := age.NewScryptIdentity(passphrase)
+	if err != nil {
+		return nil, fmt.Errorf("prepare the passphrase: %w", err)
+	}
+	identity.SetMaxWorkFactor(DefaultWorkFactor + 2)
+	r, err := age.Decrypt(bytes.NewReader(sealed), identity)
+	if err != nil {
+		return nil, fmt.Errorf("%w: the passphrase or the file is wrong", ErrKeyFile)
+	}
+	text, err := io.ReadAll(io.LimitReader(r, maxSealedKeyBytes))
+	if err != nil {
+		return nil, fmt.Errorf("%w: the file cannot be read", ErrKeyFile)
+	}
+	return ParseSeed(string(text))
+}
+
+func KeyID(pub ed25519.PublicKey) (string, error) {
+	key, err := metadata.KeyFromPublicKey(pub)
+	if err != nil {
+		return "", fmt.Errorf("describe the public key: %w", err)
+	}
+	id, err := key.ID()
+	if err != nil {
+		return "", fmt.Errorf("work out the key id: %w", err)
+	}
+	return id, nil
+}
+
+func signMeta[T metadata.Roles](meta *metadata.Metadata[T], priv ed25519.PrivateKey) error {
+	payload, err := cjson.EncodeCanonical(meta.Signed)
+	if err != nil {
+		return fmt.Errorf("encode the signed part: %w", err)
+	}
+	pub, ok := priv.Public().(ed25519.PublicKey)
+	if !ok {
+		return fmt.Errorf("%w: not an ed25519 key", ErrKeyFile)
+	}
+	id, err := KeyID(pub)
+	if err != nil {
+		return err
+	}
+	meta.Signatures = append(meta.Signatures, metadata.Signature{KeyID: id, Signature: ed25519.Sign(priv, payload)})
+	return nil
+}
