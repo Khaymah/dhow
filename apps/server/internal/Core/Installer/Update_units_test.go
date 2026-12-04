@@ -194,3 +194,17 @@ func TestUninstallRemovesTheUpdateUnitsAndDisablesThem(t *testing.T) {
 	}
 	assert.True(t, f.ran("systemctl disable --now dhow-update.path dhow-update.timer dhow-update-recover.service"))
 }
+
+func TestTheRootUnitsThatRunPgDumpKeepHomeOutOfTheProtectedRoot(t *testing.T) {
+	for name, unit := range map[string]string{
+		"dhow-backup.service":         string(BackupUnitFile),
+		"dhow-update.service":         string(UpdateServiceFile),
+		"dhow-update-recover.service": string(UpdateRecoverFile),
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, "yes", unitSection(unit, "ProtectHome"))
+			assert.Equal(t, "HOME=/var/lib/dhow-update", unitSection(unit, "Environment"), "libpq reads ~/.postgresql over TLS, and /root is unreadable under ProtectHome")
+			assert.Equal(t, "/var/lib/dhow-update", unitSection(unit, "WorkingDirectory"))
+		})
+	}
+}

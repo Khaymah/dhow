@@ -12,6 +12,7 @@ Group=root
 ExecStart=/usr/local/bin/dhow-server update apply
 ExecStopPost=-/usr/bin/systemctl --no-block start dhow-update.path
 EnvironmentFile=/etc/dhow/dhow.env
+Environment=HOME=/var/lib/dhow-update
 Environment=DHOW_KEYRING_FILE=/etc/dhow/credentials/dhow-keyring
 LoadCredential=dhow-backup-key:/etc/dhow/credentials/dhow-backup-key
 LoadCredential=dhow-database-url:/etc/dhow/credentials/dhow-update-database-url

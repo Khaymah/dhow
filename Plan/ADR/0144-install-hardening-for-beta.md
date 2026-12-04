@@ -30,3 +30,8 @@ ADR-0112 سابت ثلاث حاجات لـ M10: مصدر كل إعداد في ا
 - **السيرفر يقرا مجلد النسخ:** محتاج يديله صلاحية على `/var/lib/dhow-update` اللي فيه نسخ فيها `DHOW_SECRET_KEY`، وده بالظبط اللي ADR-0143 قفله.
 - **تحذير على «مفيش نسخة أبدًا»:** اتشرح في قرار 4.
 - **تشغيل `dhow-server doctor` كـ subprocess من السيرفر:** مرفوض من ADR-0112.
+
+## ملحق: أول تشغيل للـ VM (2026-12-04)
+- **`HOME` في وحدات root.** `dhow-backup.service` و`dhow-update.service` و`dhow-update-recover.service` بيشتغلوا root مع `ProtectHome=yes`، فـ `/root` مقفول. ومع `sslmode=require` الـ libpq بيحاول يفتح `~/.postgresql/postgresql.crt` وبياخد `Permission denied` (مش «مش موجود»)، فـ `pg_dump` بيفشل. الحل `Environment=HOME=/var/lib/dhow-update` في التلات وحدات، واختبار `TestTheRootUnitsThatRunPgDumpKeepHomeOutOfTheProtectedRoot`.
+- **نسخة مش release** بتقدر تعمل `recover` (التفاصيل في ملحق ADR-0143).
+- **الفحص اليدوي** مقيّد بمرة في الدقيقة (`429 RATE_LIMITED`)، فالـ driver بتاع اختبار الـ VM بيستنى ويعيد.

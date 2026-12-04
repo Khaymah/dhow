@@ -10,6 +10,7 @@ User=root
 Group=root
 ExecStart=/usr/local/bin/dhow-server backup create --config /etc/dhow
 EnvironmentFile=/etc/dhow/dhow.env
+Environment=HOME=/var/lib/dhow-update
 Environment=DHOW_KEYRING_FILE=/etc/dhow/credentials/dhow-keyring
 Environment=DHOW_BACKUP_KEEP=7
 LoadCredential=dhow-backup-key:/etc/dhow/credentials/dhow-backup-key
