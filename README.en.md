@@ -77,6 +77,7 @@ All the documentation is on the [documentation site](https://khaymah.github.io/d
 | [About Dhow and the server checks](docs/en/guides/about-and-doctor.md) | The version, build and license, the server checks for the instance owner, and the reload bar after an update |
 | [Help inside Dhow](docs/en/guides/help-and-faq.md) | The Help button on every page, the Help page with search that works offline, the What's new card, and where the content comes from |
 | [Frequently asked questions](docs/en/faq.md) | The most common questions about getting started, signing in, runs, secrets, and notifications |
+| [Community and support](docs/en/community.md) | Where to ask, where to report a bug, how to report a security problem, the expected reply time, and the Code of Conduct |
 | [Roadmap](docs/en/roadmap.md) | Milestones toward v1.0 |
 | [ADRs](Plan/ADR/) | Every architectural and product decision, with alternatives |
 

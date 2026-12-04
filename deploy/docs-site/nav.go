@@ -29,7 +29,7 @@ var navGroups = []navGroup{
 		"runner/keys.md", "runner/doctor.md", "runner/chaos.md",
 	}},
 	{Ar: "المراجع", En: "Reference", Pages: []string{
-		"cli.md", "pipeline-spec.md", "architecture.md", "ui-principles.md", "development.md", "faq.md",
+		"cli.md", "pipeline-spec.md", "architecture.md", "ui-principles.md", "development.md", "faq.md", "community.md",
 		"editions-and-licensing.md", "roadmap.md",
 	}},
 	{Ar: "الأمان", En: "Security", Pages: []string{

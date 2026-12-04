@@ -1,0 +1,79 @@
+name: Bug report / بلاغ عن خطأ
+description: Something in Dhow does not work as documented. / شيء في داو لا يعمل كما تشرح الوثائق.
+title: "[Bug] "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **لا تفتح issue لمشكلة أمنية.** أبلغ عنها بشكل خاص عبر [GitHub Security Advisories](https://github.com/Khaymah/dhow/security/advisories/new). راجع `SECURITY.md`.
+        **Do not open an issue for a security problem.** Report it privately through [GitHub Security Advisories](https://github.com/Khaymah/dhow/security/advisories/new). See `SECURITY.md`.
+
+        للأسئلة استخدم [Discussions](https://github.com/Khaymah/dhow/discussions). / For questions, use [Discussions](https://github.com/Khaymah/dhow/discussions).
+  - type: input
+    id: version
+    attributes:
+      label: Version / الإصدار
+      description: "Output of `dhow-server version`, or the version on the About page. / ناتج `dhow-server version`، أو الإصدار في صفحة «عن داو»."
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install-method
+    attributes:
+      label: Install method / طريقة التثبيت
+      options:
+        - Binary + systemd / الملف التنفيذي مع systemd
+        - Docker Compose
+        - Interactive installer / المثبّت التفاعلي
+        - From source / من الكود
+        - Other / أخرى
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system / نظام التشغيل
+      description: "For example Debian 13 x86_64. / مثال: Debian 13 x86_64."
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened / ماذا حدث
+      description: Describe the problem. / صف المشكلة.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected / ماذا توقعت
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / خطوات إعادة المشكلة
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / السجلات
+      description: |
+        Paste only the relevant lines. **Never paste secrets, tokens, keys, passwords or internal hostnames.** Replace them with `REDACTED`.
+        الصق الأسطر المتعلقة بالمشكلة فقط. **لا تلصق أبدًا أسرارًا أو رموزًا أو مفاتيح أو كلمات سر أو أسماء أجهزة داخلية.** استبدلها بـ `REDACTED`.
+      render: text
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Before you submit / قبل الإرسال
+      options:
+        - label: I removed secrets, tokens, keys and internal hostnames from everything above. / حذفت الأسرار والرموز والمفاتيح وأسماء الأجهزة الداخلية مما كتبته.
+          required: true
+        - label: This is not a security problem. / هذه ليست مشكلة أمنية.
+          required: true

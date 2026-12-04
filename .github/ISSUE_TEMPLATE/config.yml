@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Report a security vulnerability
+  - name: Report a security vulnerability / الإبلاغ عن ثغرة أمنية
     url: https://github.com/Khaymah/dhow/security/advisories/new
-    about: Do not open a public issue for a security problem. Report it privately through GitHub Security Advisories.
+    about: Do not open a public issue for a security problem. Report it privately through GitHub Security Advisories (see SECURITY.md). / لا تفتح issue عامًا لمشكلة أمنية. أبلغ بشكل خاص عبر GitHub Security Advisories.
+  - name: Ask a question / اطرح سؤالًا
+    url: https://github.com/Khaymah/dhow/discussions
+    about: Questions and ideas go to GitHub Discussions, not Issues. / الأسئلة والأفكار في GitHub Discussions وليست في Issues.
