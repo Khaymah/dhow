@@ -93,6 +93,7 @@ const (
 	ProjectGitConnectionCreated = "project.git_connection_created"
 	ProjectGitConnectionClosed  = "project.git_connection_closed"
 	ProjectRepositoryAccessLost = "project.repository_token_lost"
+	ProjectRepositoryNoRenewal  = "project.repository_token_renewal_unsupported"
 
 	RunCreated         = "project.run_created"
 	RunStarted         = "project.run_started"
@@ -242,6 +243,7 @@ func AuditedEvents() []string {
 		ProjectGitConnectionCreated,
 		ProjectGitConnectionClosed,
 		ProjectRepositoryAccessLost,
+		ProjectRepositoryNoRenewal,
 		RunCreated,
 		RunStarted,
 		RunCancelRequested,

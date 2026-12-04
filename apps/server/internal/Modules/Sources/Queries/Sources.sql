@@ -52,7 +52,7 @@ RETURNING *;
 -- name: UnlinkRepository :one
 UPDATE "Repositories"
 SET "IsDeleted" = true, "DeployKeySealed" = NULL, "PreviousDeployKeySealed" = NULL, "WebhookSecretSealed" = NULL,
-    "ApiTokenSealed" = NULL, "ApiTokenExpiresAt" = NULL, "ApiTokenLostAt" = NULL, "ApiTokenRenewingUntil" = NULL,
+    "ApiTokenSealed" = NULL, "ApiTokenExpiresAt" = NULL, "ApiTokenLostAt" = NULL, "ApiTokenRenewingUntil" = NULL, "ApiTokenRenewalUnsupportedAt" = NULL,
     "PendingHostKey" = NULL, "PendingHostKeyFetchedAt" = NULL, "UpdatedAt" = @now
 WHERE "Id" = @id AND "OrganizationId" = @organization_id AND NOT "IsDeleted"
 RETURNING *;

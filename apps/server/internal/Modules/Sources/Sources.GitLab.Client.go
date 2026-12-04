@@ -280,3 +280,16 @@ func (g gitlabAPI) setStatus(ctx context.Context, base, token, project, sha stri
 func (g gitlabAPI) revokeSelf(ctx context.Context, base, token string) error {
 	return g.do(ctx, gitlabRequest{Base: base, Token: token, Method: http.MethodDelete, Path: gitlabAPIPrefix + "/personal_access_tokens/self"}, nil)
 }
+
+type gitlabSelfToken struct {
+	Revoked bool  `json:"Revoked"`
+	Active  *bool `json:"Active"`
+}
+
+func (t gitlabSelfToken) gone() bool { return t.Revoked || (t.Active != nil && !*t.Active) }
+
+func (g gitlabAPI) selfToken(ctx context.Context, base, token string) (gitlabSelfToken, error) {
+	var out gitlabSelfToken
+	err := g.do(ctx, gitlabRequest{Base: base, Token: token, Method: http.MethodGet, Path: gitlabAPIPrefix + "/personal_access_tokens/self"}, &out)
+	return out, err
+}

@@ -98,6 +98,7 @@ export const ProjectsAr = {
   'repository.state.connection_suspended': 'اتصال GitHub موقوف',
   'repository.state.connection_revoked': 'اتصال GitHub مغلق',
   'repository.state.gitlab_token_lost': 'توكن GitLab لا يعمل: افصل المستودع واربطه من جديد',
+  'repository.state.gitlab_token_renewal_unsupported': 'هذا الإصدار من GitLab لا يجدد التوكن: افصل المستودع واربطه من جديد قبل أن ينتهي',
   'repository.pending.title': 'بصمة مفتاح السيرفر تنتظر تأكيدك',
   'repository.pending.body': 'لن نسحب الكود من هذا المستودع حتى تتأكد من البصمة. الإشعارات التي تصل الآن تُسجَّل ولا تبدأ تنفيذًا.',
   'repository.pending.confirm': 'راجع البصمة وأكّدها',

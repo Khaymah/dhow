@@ -107,6 +107,14 @@ func (s *Service) insertGitLab(ctx context.Context, q *sqlc.Queries, l *gitlabLi
 }
 
 func (s *Service) storeLink(ctx context.Context, p auth.Principal, l *gitlabLink) (models.Repository, error) {
+	repo, err := s.commitLink(ctx, l)
+	if err != nil {
+		return models.Repository{}, err
+	}
+	return repo, s.auditLink(ctx, p, l, repo)
+}
+
+func (s *Service) commitLink(ctx context.Context, l *gitlabLink) (models.Repository, error) {
 	var row sqlc.Repository
 	err := dbtx.Run(ctx, s.db, func(q *sqlc.Queries) error {
 		var err error
@@ -116,14 +124,17 @@ func (s *Service) storeLink(ctx context.Context, p auth.Principal, l *gitlabLink
 	if err != nil {
 		return models.Repository{}, err
 	}
-	repo := s.repositoryOf(row)
+	return s.repositoryOf(row), nil
+}
+
+func (s *Service) auditLink(ctx context.Context, p auth.Principal, l *gitlabLink, repo models.Repository) error {
 	data := map[string]string{
 		"Provider": models.ProviderGitLab, "Host": l.url.Host, "Transport": string(l.url.Transport), "DefaultBranch": l.branch, "SetupMode": l.mode,
 	}
 	if fp := repo.PendingHostKeyFingerprint; fp != "" {
 		data["Fingerprint"] = fp
 	}
-	return repo, s.audit(ctx, p, eventbus.ProjectRepositoryLinked, repo, data)
+	return s.audit(ctx, p, eventbus.ProjectRepositoryLinked, repo, data)
 }
 
 func branchOf(proj gitlabProject) string {
@@ -167,7 +178,7 @@ func (s *Service) CompleteGitLab(ctx context.Context, org, project uuid.UUID, in
 	if err != nil {
 		return models.Repository{}, apperrors.GitLabUnavailable(err)
 	}
-	if !strings.EqualFold(u.Host, sess.base.Host) {
+	if u.Transport != gitsource.TransportSSH || !strings.EqualFold(u.Host, sess.base.Host) {
 		return models.Repository{}, invalid(fieldCloneURL)
 	}
 	l := &gitlabLink{
@@ -188,12 +199,12 @@ func (s *Service) CompleteGitLab(ctx context.Context, org, project uuid.UUID, in
 	if err != nil {
 		return models.Repository{}, err
 	}
-	repo, err := s.storeLink(ctx, p, l)
+	repo, err := s.commitLink(ctx, l)
 	if err != nil {
 		undo(ctx)
 		return models.Repository{}, err
 	}
-	return repo, nil
+	return repo, s.auditLink(ctx, p, l, repo)
 }
 
 func (s *Service) provisionGitLab(ctx context.Context, sess gitlabSession, l *gitlabLink) (func(context.Context), error) {

@@ -6529,10 +6529,10 @@ export interface components {
         /** @enum {string} */
         GitTransport: "https" | "ssh";
         /**
-         * @description `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it. `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the head check are off until the repository is unlinked and linked again. Webhooks are still accepted.
+         * @description `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it. `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the head check are off until the repository is unlinked and linked again. Webhooks are still accepted. `gitlab_token_renewal_unsupported`: this GitLab cannot renew the project token, so it will stop working when it expires. Unlink the repository and link it again before then.
          * @enum {string}
          */
-        RepositoryState: "ready" | "host_key_unconfirmed" | "connection_suspended" | "connection_revoked" | "gitlab_token_lost";
+        RepositoryState: "ready" | "host_key_unconfirmed" | "connection_suspended" | "connection_revoked" | "gitlab_token_lost" | "gitlab_token_renewal_unsupported";
         Repository: {
             /** Format: uuid */
             Id: string;

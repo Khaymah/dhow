@@ -32,6 +32,13 @@ export const RepositoryState = ({ repository }: { repository: TRepository }) => 
       </Badge>
     );
   }
+  if (repository.State === 'gitlab_token_renewal_unsupported') {
+    return (
+      <Badge tone="warn" icon="alert">
+        {t('repository.state.gitlab_token_renewal_unsupported')}
+      </Badge>
+    );
+  }
   if (repository.LastDeliveryAt === undefined) {
     return (
       <Badge tone="queue" icon="queue">

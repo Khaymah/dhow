@@ -96,11 +96,12 @@ func (e RepositorySetupMode) Valid() bool {
 
 // Defines values for RepositoryState.
 const (
-	ConnectionRevoked   RepositoryState = "connection_revoked"
-	ConnectionSuspended RepositoryState = "connection_suspended"
-	GitlabTokenLost     RepositoryState = "gitlab_token_lost"
-	HostKeyUnconfirmed  RepositoryState = "host_key_unconfirmed"
-	Ready               RepositoryState = "ready"
+	ConnectionRevoked             RepositoryState = "connection_revoked"
+	ConnectionSuspended           RepositoryState = "connection_suspended"
+	GitlabTokenLost               RepositoryState = "gitlab_token_lost"
+	GitlabTokenRenewalUnsupported RepositoryState = "gitlab_token_renewal_unsupported"
+	HostKeyUnconfirmed            RepositoryState = "host_key_unconfirmed"
+	Ready                         RepositoryState = "ready"
 )
 
 // Valid indicates whether the value is a known member of the RepositoryState enum.
@@ -111,6 +112,8 @@ func (e RepositoryState) Valid() bool {
 	case ConnectionSuspended:
 		return true
 	case GitlabTokenLost:
+		return true
+	case GitlabTokenRenewalUnsupported:
 		return true
 	case HostKeyUnconfirmed:
 		return true
@@ -507,7 +510,7 @@ type Repository struct {
 	// SetupMode For GitLab: `oauth` when Dhow made the deploy key and the webhook through the API, `manual` when the user added them. Absent for generic Git.
 	SetupMode *RepositorySetupMode `json:"SetupMode,omitempty"`
 
-	// State `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it. `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the head check are off until the repository is unlinked and linked again. Webhooks are still accepted.
+	// State `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it. `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the head check are off until the repository is unlinked and linked again. Webhooks are still accepted. `gitlab_token_renewal_unsupported`: this GitLab cannot renew the project token, so it will stop working when it expires. Unlink the repository and link it again before then.
 	State     RepositoryState `json:"State"`
 	Transport GitTransport    `json:"Transport"`
 	UpdatedAt time.Time       `json:"UpdatedAt"`
@@ -532,7 +535,7 @@ type RepositoryResponse struct {
 	Success bool      `json:"Success"`
 }
 
-// RepositoryState `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it. `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the head check are off until the repository is unlinked and linked again. Webhooks are still accepted.
+// RepositoryState `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it. `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the head check are off until the repository is unlinked and linked again. Webhooks are still accepted. `gitlab_token_renewal_unsupported`: this GitLab cannot renew the project token, so it will stop working when it expires. Unlink the repository and link it again before then.
 type RepositoryState string
 
 // RepositoryWithSecret defines model for RepositoryWithSecret.

@@ -131,10 +131,15 @@ type gitlabAccessRow struct {
 	base    string
 	remote  string
 	token   string
+	sealed  []byte
 }
 
 func (s *Service) gitlabAccessFor(ctx context.Context, repo models.Repository) (gitlabAccessRow, error) {
-	row, err := s.queries().GetGitLabRepository(ctx, sqlc.GetGitLabRepositoryParams{ID: repo.ID, OrganizationID: repo.OrganizationID})
+	return s.gitlabAccessWith(ctx, s.queries(), repo)
+}
+
+func (s *Service) gitlabAccessWith(ctx context.Context, q *sqlc.Queries, repo models.Repository) (gitlabAccessRow, error) {
+	row, err := q.GetGitLabRepository(ctx, sqlc.GetGitLabRepositoryParams{ID: repo.ID, OrganizationID: repo.OrganizationID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return gitlabAccessRow{}, ErrUnsupported
 	}
@@ -152,7 +157,26 @@ func (s *Service) gitlabAccessFor(ctx context.Context, repo models.Repository) (
 	if err != nil {
 		return gitlabAccessRow{}, err
 	}
-	return gitlabAccessRow{org: r.OrganizationId, id: r.Id, project: r.ProjectId, base: row.BaseUrl.String, remote: r.ExternalId.String, token: string(token)}, nil
+	return gitlabAccessRow{
+		org: r.OrganizationId, id: r.Id, project: r.ProjectId, base: row.BaseUrl.String, remote: r.ExternalId.String,
+		token: string(token), sealed: r.ApiTokenSealed,
+	}, nil
+}
+
+func (s *Service) gitlabCall(ctx context.Context, repo models.Repository, call func(gitlabAccessRow) error) error {
+	for attempt := 0; ; attempt++ {
+		access, err := s.gitlabAccessFor(ctx, repo)
+		if err != nil {
+			return err
+		}
+		err = call(access)
+		if !unusable(err) || !s.tokenDead(ctx, access.base, access.token, err) {
+			return err
+		}
+		if s.markTokenLost(ctx, access.org, access.id, access.project, access.sealed) || attempt > 0 {
+			return ErrTokenUnusable
+		}
+	}
 }
 
 func (g gitlabProvider) ResolveRef(ctx context.Context, repo models.Repository, ref string) (string, error) {
@@ -160,19 +184,16 @@ func (g gitlabProvider) ResolveRef(ctx context.Context, repo models.Repository, 
 	if err != nil || (parsed.Kind != gitref.KindBranch && parsed.Kind != gitref.KindTag) {
 		return "", ErrPayload
 	}
-	access, err := g.svc.gitlabAccessFor(ctx, repo)
-	if err != nil {
-		return "", err
-	}
 	kind, name := "branches", strings.TrimPrefix(ref, gitref.PrefixBranch)
 	if parsed.Kind == gitref.KindTag {
 		kind, name = "tags", strings.TrimPrefix(ref, gitref.PrefixTag)
 	}
-	sha, err := g.svc.gitlab.head(ctx, access.base, access.token, access.remote, kind, name)
-	if unusable(err) {
-		g.svc.markTokenLost(ctx, access.org, access.id, access.project)
-		return "", ErrTokenUnusable
-	}
+	var sha string
+	err = g.svc.gitlabCall(ctx, repo, func(a gitlabAccessRow) error {
+		var callErr error
+		sha, callErr = g.svc.gitlab.head(ctx, a.base, a.token, a.remote, kind, name)
+		return callErr
+	})
 	switch {
 	case statusOf(err) == http.StatusNotFound:
 		return "", ErrRefGone
@@ -183,23 +204,17 @@ func (g gitlabProvider) ResolveRef(ctx context.Context, repo models.Repository, 
 }
 
 func (g gitlabProvider) ReportStatus(ctx context.Context, repo models.Repository, report StatusReport) error {
-	access, err := g.svc.gitlabAccessFor(ctx, repo)
-	if err != nil {
-		return err
-	}
-	state, ok := gitlabStates[report.State]
-	if !ok {
-		return ErrPayload
-	}
+	state, known := gitlabStates[report.State]
 	body := map[string]any{"state": state, "name": statusContext}
 	if report.TargetURL != "" && len(report.TargetURL) <= statusMaxText {
 		maps.Copy(body, map[string]any{"target_url": report.TargetURL})
 	}
-	err = g.svc.gitlab.setStatus(ctx, access.base, access.token, access.remote, report.Sha, body)
-	if unusable(err) {
-		g.svc.markTokenLost(ctx, access.org, access.id, access.project)
-		return ErrTokenUnusable
-	}
+	err := g.svc.gitlabCall(ctx, repo, func(a gitlabAccessRow) error {
+		if !known {
+			return ErrPayload
+		}
+		return g.svc.gitlab.setStatus(ctx, a.base, a.token, a.remote, report.Sha, body)
+	})
 	if transitionRefused(err) {
 		return nil
 	}

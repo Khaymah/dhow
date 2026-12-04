@@ -947,38 +947,39 @@ type RegistryCredential struct {
 }
 
 type Repository struct {
-	Id                         uuid.UUID
-	CreatedAt                  time.Time
-	UpdatedAt                  time.Time
-	IsDeleted                  bool
-	OrganizationId             uuid.UUID
-	ProjectId                  uuid.UUID
-	Provider                   string
-	ConnectionId               *uuid.UUID
-	ExternalId                 pgtype.Text
-	FullName                   string
-	CloneUrl                   string
-	Transport                  string
-	DefaultBranch              string
-	HostKey                    pgtype.Text
-	HostKeyConfirmedAt         *time.Time
-	HostKeyConfirmedByUserId   *uuid.UUID
-	PendingHostKey             pgtype.Text
-	PendingHostKeyFetchedAt    *time.Time
-	DeployKeyPublic            pgtype.Text
-	DeployKeySealed            []byte
-	PreviousDeployKeyPublic    pgtype.Text
-	PreviousDeployKeySealed    []byte
-	PreviousDeployKeyExpiresAt *time.Time
-	WebhookSecretSealed        []byte
-	HookId                     pgtype.Text
-	LastDeliveryAt             *time.Time
-	CreatedByUserId            uuid.UUID
-	SetupMode                  pgtype.Text
-	ApiTokenSealed             []byte
-	ApiTokenExpiresAt          *time.Time
-	ApiTokenRenewingUntil      *time.Time
-	ApiTokenLostAt             *time.Time
+	Id                           uuid.UUID
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+	IsDeleted                    bool
+	OrganizationId               uuid.UUID
+	ProjectId                    uuid.UUID
+	Provider                     string
+	ConnectionId                 *uuid.UUID
+	ExternalId                   pgtype.Text
+	FullName                     string
+	CloneUrl                     string
+	Transport                    string
+	DefaultBranch                string
+	HostKey                      pgtype.Text
+	HostKeyConfirmedAt           *time.Time
+	HostKeyConfirmedByUserId     *uuid.UUID
+	PendingHostKey               pgtype.Text
+	PendingHostKeyFetchedAt      *time.Time
+	DeployKeyPublic              pgtype.Text
+	DeployKeySealed              []byte
+	PreviousDeployKeyPublic      pgtype.Text
+	PreviousDeployKeySealed      []byte
+	PreviousDeployKeyExpiresAt   *time.Time
+	WebhookSecretSealed          []byte
+	HookId                       pgtype.Text
+	LastDeliveryAt               *time.Time
+	CreatedByUserId              uuid.UUID
+	SetupMode                    pgtype.Text
+	ApiTokenSealed               []byte
+	ApiTokenExpiresAt            *time.Time
+	ApiTokenRenewingUntil        *time.Time
+	ApiTokenLostAt               *time.Time
+	ApiTokenRenewalUnsupportedAt *time.Time
 }
 
 type RoleBinding struct {

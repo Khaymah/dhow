@@ -72,6 +72,7 @@ export const AUDIT_ACTIONS: Readonly<Record<string, IAuditAction>> = {
   'project.git_connection_created': { Icon: 'layers', Bad: false },
   'project.git_connection_closed': { Icon: 'trash', Bad: true },
   'project.repository_token_lost': { Icon: 'alert', Bad: true },
+  'project.repository_token_renewal_unsupported': { Icon: 'alert', Bad: true },
   'project.run_created': { Icon: 'layers', Bad: false },
   'project.run_started': { Icon: 'layers', Bad: false },
   'project.run_cancel_requested': { Icon: 'layers', Bad: false },

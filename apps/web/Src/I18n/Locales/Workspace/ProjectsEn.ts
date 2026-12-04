@@ -100,6 +100,8 @@ export const ProjectsEn: Record<keyof typeof ProjectsAr, string> = {
   'repository.state.connection_suspended': 'GitHub connection suspended',
   'repository.state.connection_revoked': 'GitHub connection closed',
   'repository.state.gitlab_token_lost': 'The GitLab token does not work: unlink the repository and link it again',
+  'repository.state.gitlab_token_renewal_unsupported':
+    'This GitLab cannot renew the token: unlink the repository and link it again before it expires',
   'repository.pending.title': 'The host key fingerprint waits for you',
   'repository.pending.body': 'We do not fetch code from this repository until you confirm the fingerprint. Webhooks that arrive now are recorded and start no run.',
   'repository.pending.confirm': 'Review and confirm the fingerprint',

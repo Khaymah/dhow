@@ -13,58 +13,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const claimGitLabTokens = `-- name: ClaimGitLabTokens :many
+const claimGitLabToken = `-- name: ClaimGitLabToken :one
 UPDATE "Repositories" r
 SET "ApiTokenRenewingUntil" = $1::timestamptz
-WHERE r."Id" IN (
+WHERE r."Id" = (
     SELECT x."Id" FROM "Repositories" x
     WHERE x."Provider" = 'gitlab' AND x."ApiTokenSealed" IS NOT NULL AND x."ApiTokenLostAt" IS NULL
+      AND x."ApiTokenRenewalUnsupportedAt" IS NULL
       AND x."ApiTokenExpiresAt" < $2::timestamptz
       AND (x."ApiTokenRenewingUntil" IS NULL OR x."ApiTokenRenewingUntil" < $3::timestamptz)
       AND NOT x."IsDeleted"
     ORDER BY x."ApiTokenExpiresAt"
-    LIMIT $4
+    LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
 RETURNING r."Id", r."OrganizationId", r."ProjectId"
 `
 
-type ClaimGitLabTokensParams struct {
+type ClaimGitLabTokenParams struct {
 	LeaseUntil time.Time
 	Before     time.Time
 	Now        time.Time
-	Batch      int32
 }
 
-type ClaimGitLabTokensRow struct {
+type ClaimGitLabTokenRow struct {
 	Id             uuid.UUID
 	OrganizationId uuid.UUID
 	ProjectId      uuid.UUID
 }
 
-func (q *Queries) ClaimGitLabTokens(ctx context.Context, arg ClaimGitLabTokensParams) ([]ClaimGitLabTokensRow, error) {
-	rows, err := q.db.Query(ctx, claimGitLabTokens,
-		arg.LeaseUntil,
-		arg.Before,
-		arg.Now,
-		arg.Batch,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ClaimGitLabTokensRow{}
-	for rows.Next() {
-		var i ClaimGitLabTokensRow
-		if err := rows.Scan(&i.Id, &i.OrganizationId, &i.ProjectId); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) ClaimGitLabToken(ctx context.Context, arg ClaimGitLabTokenParams) (ClaimGitLabTokenRow, error) {
+	row := q.db.QueryRow(ctx, claimGitLabToken, arg.LeaseUntil, arg.Before, arg.Now)
+	var i ClaimGitLabTokenRow
+	err := row.Scan(&i.Id, &i.OrganizationId, &i.ProjectId)
+	return i, err
 }
 
 const expireGitLabFlows = `-- name: ExpireGitLabFlows :execrows
@@ -116,7 +98,7 @@ func (q *Queries) GetGitLabApplication(ctx context.Context, baseUrl string) (Get
 }
 
 const getGitLabRepository = `-- name: GetGitLabRepository :one
-SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."ProjectId", r."Provider", r."ConnectionId", r."ExternalId", r."FullName", r."CloneUrl", r."Transport", r."DefaultBranch", r."HostKey", r."HostKeyConfirmedAt", r."HostKeyConfirmedByUserId", r."PendingHostKey", r."PendingHostKeyFetchedAt", r."DeployKeyPublic", r."DeployKeySealed", r."PreviousDeployKeyPublic", r."PreviousDeployKeySealed", r."PreviousDeployKeyExpiresAt", r."WebhookSecretSealed", r."HookId", r."LastDeliveryAt", r."CreatedByUserId", r."SetupMode", r."ApiTokenSealed", r."ApiTokenExpiresAt", r."ApiTokenRenewingUntil", r."ApiTokenLostAt", c."BaseUrl" AS "BaseUrl"
+SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."ProjectId", r."Provider", r."ConnectionId", r."ExternalId", r."FullName", r."CloneUrl", r."Transport", r."DefaultBranch", r."HostKey", r."HostKeyConfirmedAt", r."HostKeyConfirmedByUserId", r."PendingHostKey", r."PendingHostKeyFetchedAt", r."DeployKeyPublic", r."DeployKeySealed", r."PreviousDeployKeyPublic", r."PreviousDeployKeySealed", r."PreviousDeployKeyExpiresAt", r."WebhookSecretSealed", r."HookId", r."LastDeliveryAt", r."CreatedByUserId", r."SetupMode", r."ApiTokenSealed", r."ApiTokenExpiresAt", r."ApiTokenRenewingUntil", r."ApiTokenLostAt", r."ApiTokenRenewalUnsupportedAt", c."BaseUrl" AS "BaseUrl"
 FROM "Repositories" r
 JOIN "GitConnections" c ON c."Id" = r."ConnectionId" AND c."OrganizationId" = r."OrganizationId"
 WHERE r."Id" = $1 AND r."OrganizationId" = $2 AND r."Provider" = 'gitlab' AND NOT r."IsDeleted" AND NOT c."IsDeleted"
@@ -168,6 +150,7 @@ func (q *Queries) GetGitLabRepository(ctx context.Context, arg GetGitLabReposito
 		&i.Repository.ApiTokenExpiresAt,
 		&i.Repository.ApiTokenRenewingUntil,
 		&i.Repository.ApiTokenLostAt,
+		&i.Repository.ApiTokenRenewalUnsupportedAt,
 		&i.BaseUrl,
 	)
 	return i, err
@@ -262,7 +245,7 @@ VALUES (
     $9, $10::timestamptz, $11, $12, $13, $14, $15,
     $16, $17, $18, $10::timestamptz, $10::timestamptz
 )
-RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt"
+RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt", "ApiTokenRenewalUnsupportedAt"
 `
 
 type InsertGitLabRepositoryParams struct {
@@ -341,6 +324,7 @@ func (q *Queries) InsertGitLabRepository(ctx context.Context, arg InsertGitLabRe
 		&i.ApiTokenExpiresAt,
 		&i.ApiTokenRenewingUntil,
 		&i.ApiTokenLostAt,
+		&i.ApiTokenRenewalUnsupportedAt,
 	)
 	return i, err
 }
@@ -400,20 +384,53 @@ func (q *Queries) LockGitLabApplication(ctx context.Context, baseUrl string) (uu
 	return Id, err
 }
 
+const markGitLabRenewalUnsupported = `-- name: MarkGitLabRenewalUnsupported :execrows
+UPDATE "Repositories"
+SET "ApiTokenRenewalUnsupportedAt" = $1::timestamptz, "ApiTokenRenewingUntil" = NULL, "UpdatedAt" = $1::timestamptz
+WHERE "Id" = $2 AND "OrganizationId" = $3 AND "ApiTokenSealed" = $4 AND "ApiTokenLostAt" IS NULL
+  AND "ApiTokenRenewalUnsupportedAt" IS NULL AND NOT "IsDeleted"
+`
+
+type MarkGitLabRenewalUnsupportedParams struct {
+	Now            time.Time
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	Seen           []byte
+}
+
+func (q *Queries) MarkGitLabRenewalUnsupported(ctx context.Context, arg MarkGitLabRenewalUnsupportedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markGitLabRenewalUnsupported,
+		arg.Now,
+		arg.ID,
+		arg.OrganizationID,
+		arg.Seen,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const markGitLabTokenLost = `-- name: MarkGitLabTokenLost :execrows
 UPDATE "Repositories"
 SET "ApiTokenLostAt" = $1::timestamptz, "ApiTokenRenewingUntil" = NULL, "UpdatedAt" = $1::timestamptz
-WHERE "Id" = $2 AND "OrganizationId" = $3 AND "ApiTokenSealed" IS NOT NULL AND "ApiTokenLostAt" IS NULL AND NOT "IsDeleted"
+WHERE "Id" = $2 AND "OrganizationId" = $3 AND "ApiTokenSealed" = $4 AND "ApiTokenLostAt" IS NULL AND NOT "IsDeleted"
 `
 
 type MarkGitLabTokenLostParams struct {
 	Now            time.Time
 	ID             uuid.UUID
 	OrganizationID uuid.UUID
+	Seen           []byte
 }
 
 func (q *Queries) MarkGitLabTokenLost(ctx context.Context, arg MarkGitLabTokenLostParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markGitLabTokenLost, arg.Now, arg.ID, arg.OrganizationID)
+	result, err := q.db.Exec(ctx, markGitLabTokenLost,
+		arg.Now,
+		arg.ID,
+		arg.OrganizationID,
+		arg.Seen,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -441,7 +458,7 @@ func (q *Queries) RemoveGitLabApplication(ctx context.Context, arg RemoveGitLabA
 
 const replaceGitLabToken = `-- name: ReplaceGitLabToken :execrows
 UPDATE "Repositories"
-SET "ApiTokenSealed" = $1, "ApiTokenExpiresAt" = $2, "ApiTokenRenewingUntil" = NULL, "UpdatedAt" = $3
+SET "ApiTokenSealed" = $1, "ApiTokenExpiresAt" = $2, "ApiTokenRenewingUntil" = NULL, "ApiTokenRenewalUnsupportedAt" = NULL, "UpdatedAt" = $3
 WHERE "Id" = $4 AND "OrganizationId" = $5 AND "ApiTokenSealed" = $6 AND NOT "IsDeleted"
 `
 

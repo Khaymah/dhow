@@ -97,6 +97,7 @@ func TestAnUnusableTokenAcceptsTheWebhookWithoutTheHeadCheckAndSaysSo(t *testing
 	for name, status := range map[string]int{"401": http.StatusUnauthorized, "403": http.StatusForbidden} {
 		t.Run(name, func(t *testing.T) {
 			c := newConnected(t)
+			c.fake.selfGone = status == http.StatusForbidden
 			c.fake.failWith("GET /repository/branches/main", failure{Status: status})
 			res := c.push(c.secret, "b7a1c3e2-0000-4000-8000-000000000091", "refs/heads/main", sha)
 			require.Equal(t, http.StatusAccepted, res.Status, string(res.Raw))

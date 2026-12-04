@@ -141,7 +141,7 @@ Then Dhow does this, in order:
 
 As with a generic Git repository, the host key waits until [you confirm its fingerprint](#the-host-key). If the link fails after the key, the webhook and the token were created in GitLab, Dhow tries to delete them, and if that fails you delete them in GitLab yourself.
 
-If GitLab refuses the project token when Dhow renews it or uses it, Dhow shows the repository state "The GitLab token does not work", records it in the audit log, and stops using the token. Webhooks are still accepted without the head check, and commit statuses stop. Unlink the repository and link it again to fix it.
+If GitLab refuses the project token when Dhow renews it or uses it, Dhow shows the repository state "The GitLab token does not work", records it in the audit log, and stops using the token. Webhooks are still accepted without the head check, and commit statuses stop. Unlink the repository and link it again to fix it. Dhow counts a `401` answer as a refused token. For a `403` answer, Dhow asks GitLab about the token itself, and counts the token as refused only if GitLab says it is revoked or expired. Otherwise Dhow treats the `403` as a temporary failure and tries again later. If your GitLab version cannot renew the project token, the repository state shows "This GitLab cannot renew the token" and the audit log records it once. The token keeps working until it expires. Unlink the repository and link it again before then.
 
 ### Link by hand
 

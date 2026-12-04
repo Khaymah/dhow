@@ -152,6 +152,9 @@ func (s *Service) repositoryOf(row sqlc.Repository) models.Repository {
 			r.State = models.StateGitLabAccessLost
 		}
 	}
+	if row.ApiTokenRenewalUnsupportedAt != nil && r.State == models.StateReady {
+		r.State = models.StateGitLabRenewalUnsupported
+	}
 	return r
 }
 

@@ -436,7 +436,7 @@ func (q *Queries) GitHubInstallationOfConnection(ctx context.Context, arg GitHub
 }
 
 const gitHubRepositoriesByExternal = `-- name: GitHubRepositoriesByExternal :many
-SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."ProjectId", r."Provider", r."ConnectionId", r."ExternalId", r."FullName", r."CloneUrl", r."Transport", r."DefaultBranch", r."HostKey", r."HostKeyConfirmedAt", r."HostKeyConfirmedByUserId", r."PendingHostKey", r."PendingHostKeyFetchedAt", r."DeployKeyPublic", r."DeployKeySealed", r."PreviousDeployKeyPublic", r."PreviousDeployKeySealed", r."PreviousDeployKeyExpiresAt", r."WebhookSecretSealed", r."HookId", r."LastDeliveryAt", r."CreatedByUserId", r."SetupMode", r."ApiTokenSealed", r."ApiTokenExpiresAt", r."ApiTokenRenewingUntil", r."ApiTokenLostAt"
+SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."ProjectId", r."Provider", r."ConnectionId", r."ExternalId", r."FullName", r."CloneUrl", r."Transport", r."DefaultBranch", r."HostKey", r."HostKeyConfirmedAt", r."HostKeyConfirmedByUserId", r."PendingHostKey", r."PendingHostKeyFetchedAt", r."DeployKeyPublic", r."DeployKeySealed", r."PreviousDeployKeyPublic", r."PreviousDeployKeySealed", r."PreviousDeployKeyExpiresAt", r."WebhookSecretSealed", r."HookId", r."LastDeliveryAt", r."CreatedByUserId", r."SetupMode", r."ApiTokenSealed", r."ApiTokenExpiresAt", r."ApiTokenRenewingUntil", r."ApiTokenLostAt", r."ApiTokenRenewalUnsupportedAt"
 FROM "Repositories" r
 JOIN "GitConnections" c ON c."Id" = r."ConnectionId" AND c."OrganizationId" = r."OrganizationId"
 WHERE c."InstallationId" = $1 AND c."Provider" = 'github' AND c."State" = 'active' AND NOT c."IsDeleted"
@@ -495,6 +495,7 @@ func (q *Queries) GitHubRepositoriesByExternal(ctx context.Context, arg GitHubRe
 			&i.Repository.ApiTokenExpiresAt,
 			&i.Repository.ApiTokenRenewingUntil,
 			&i.Repository.ApiTokenLostAt,
+			&i.Repository.ApiTokenRenewalUnsupportedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -515,7 +516,7 @@ VALUES (
     $1, $2, $3, 'github', $4, $5, $6, $7, 'https', $8,
     $9, $10, $10
 )
-RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt"
+RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt", "ApiTokenRenewalUnsupportedAt"
 `
 
 type GitHubRepositoryInsertParams struct {
@@ -578,6 +579,7 @@ func (q *Queries) GitHubRepositoryInsert(ctx context.Context, arg GitHubReposito
 		&i.ApiTokenExpiresAt,
 		&i.ApiTokenRenewingUntil,
 		&i.ApiTokenLostAt,
+		&i.ApiTokenRenewalUnsupportedAt,
 	)
 	return i, err
 }
@@ -586,7 +588,7 @@ const gitHubRepositoryRename = `-- name: GitHubRepositoryRename :one
 UPDATE "Repositories"
 SET "FullName" = $1, "CloneUrl" = $2, "DefaultBranch" = $3, "UpdatedAt" = $4
 WHERE "Id" = $5 AND "OrganizationId" = $6 AND "Provider" = 'github' AND NOT "IsDeleted"
-RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt"
+RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt", "ApiTokenRenewalUnsupportedAt"
 `
 
 type GitHubRepositoryRenameParams struct {
@@ -641,6 +643,7 @@ func (q *Queries) GitHubRepositoryRename(ctx context.Context, arg GitHubReposito
 		&i.ApiTokenExpiresAt,
 		&i.ApiTokenRenewingUntil,
 		&i.ApiTokenLostAt,
+		&i.ApiTokenRenewalUnsupportedAt,
 	)
 	return i, err
 }

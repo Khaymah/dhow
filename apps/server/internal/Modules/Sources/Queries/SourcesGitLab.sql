@@ -77,17 +77,18 @@ FROM "Repositories" r
 JOIN "GitConnections" c ON c."Id" = r."ConnectionId" AND c."OrganizationId" = r."OrganizationId"
 WHERE r."Id" = @id AND r."OrganizationId" = @organization_id AND r."Provider" = 'gitlab' AND NOT r."IsDeleted" AND NOT c."IsDeleted";
 
--- name: ClaimGitLabTokens :many
+-- name: ClaimGitLabToken :one
 UPDATE "Repositories" r
 SET "ApiTokenRenewingUntil" = @lease_until::timestamptz
-WHERE r."Id" IN (
+WHERE r."Id" = (
     SELECT x."Id" FROM "Repositories" x
     WHERE x."Provider" = 'gitlab' AND x."ApiTokenSealed" IS NOT NULL AND x."ApiTokenLostAt" IS NULL
+      AND x."ApiTokenRenewalUnsupportedAt" IS NULL
       AND x."ApiTokenExpiresAt" < @before::timestamptz
       AND (x."ApiTokenRenewingUntil" IS NULL OR x."ApiTokenRenewingUntil" < @now::timestamptz)
       AND NOT x."IsDeleted"
     ORDER BY x."ApiTokenExpiresAt"
-    LIMIT @batch
+    LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
 RETURNING r."Id", r."OrganizationId", r."ProjectId";
@@ -95,9 +96,15 @@ RETURNING r."Id", r."OrganizationId", r."ProjectId";
 -- name: MarkGitLabTokenLost :execrows
 UPDATE "Repositories"
 SET "ApiTokenLostAt" = @now::timestamptz, "ApiTokenRenewingUntil" = NULL, "UpdatedAt" = @now::timestamptz
-WHERE "Id" = @id AND "OrganizationId" = @organization_id AND "ApiTokenSealed" IS NOT NULL AND "ApiTokenLostAt" IS NULL AND NOT "IsDeleted";
+WHERE "Id" = @id AND "OrganizationId" = @organization_id AND "ApiTokenSealed" = @seen AND "ApiTokenLostAt" IS NULL AND NOT "IsDeleted";
+
+-- name: MarkGitLabRenewalUnsupported :execrows
+UPDATE "Repositories"
+SET "ApiTokenRenewalUnsupportedAt" = @now::timestamptz, "ApiTokenRenewingUntil" = NULL, "UpdatedAt" = @now::timestamptz
+WHERE "Id" = @id AND "OrganizationId" = @organization_id AND "ApiTokenSealed" = @seen AND "ApiTokenLostAt" IS NULL
+  AND "ApiTokenRenewalUnsupportedAt" IS NULL AND NOT "IsDeleted";
 
 -- name: ReplaceGitLabToken :execrows
 UPDATE "Repositories"
-SET "ApiTokenSealed" = @sealed, "ApiTokenExpiresAt" = @expires_at, "ApiTokenRenewingUntil" = NULL, "UpdatedAt" = @now
+SET "ApiTokenSealed" = @sealed, "ApiTokenExpiresAt" = @expires_at, "ApiTokenRenewingUntil" = NULL, "ApiTokenRenewalUnsupportedAt" = NULL, "UpdatedAt" = @now
 WHERE "Id" = @id AND "OrganizationId" = @organization_id AND "ApiTokenSealed" = @old AND NOT "IsDeleted";

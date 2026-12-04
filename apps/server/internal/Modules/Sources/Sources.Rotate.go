@@ -137,7 +137,7 @@ func (s *Service) Unlink(ctx context.Context, org, project uuid.UUID) (models.Re
 	if err != nil {
 		return models.Repository{}, err
 	}
-	revoke := s.projectTokenRevoker(ctx, org, project)
+	revoke := func() {}
 	var row sqlc.Repository
 	err = dbtx.Run(ctx, s.db, func(q *sqlc.Queries) error {
 		if err := activeProject(ctx, q, org, project); err != nil {
@@ -150,6 +150,7 @@ func (s *Service) Unlink(ctx context.Context, org, project uuid.UUID) (models.Re
 		if err != nil {
 			return err
 		}
+		revoke = s.projectTokenRevoker(ctx, q, current)
 		if err := s.triggers.Unlinked(ctx, q, org, project); err != nil {
 			return err
 		}

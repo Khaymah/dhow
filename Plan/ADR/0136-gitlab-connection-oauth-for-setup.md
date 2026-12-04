@@ -57,3 +57,13 @@
 - `Modules/Pipelines/Test/E2E/GitLabCheckout_test.go`: التشغيل على مستودع GitLab بيستعمل الـ deploy key بس، ومفيش توكن في الـ `JobSpec` ولا في الـ bundle بعد فتحه.
 - `App/RouteTable_test.go`: صف لكل مسار جديد ولكل دور، و`SealedValues_test.go` للعمودين الجداد.
 - `GitLabProvider_test.go` على GitLab حقيقي (GitLab.com وGitLab CE) من workflow `providers`، وبيتخطّى لما المتغيرات مش موجودة.
+
+## متابعة: مراجعة الأمان الجولة التانية
+القرارات اللي فوق ماتغيّرتش. دي إضافات بعد المراجعة (كلها Low أو Info):
+- **علامة «التوكن ضاع» مقارنة وتعيين (N1):** `MarkGitLabTokenLost` بياخد قيمة التوكن المختوم اللي اتقرا ويشترط `"ApiTokenSealed" = @Seen`. لو تدوير خزّن توكن جديد في الوقت ده، العلامة مابتتحطّش، والنداء بيتقرا من جديد ويتعاد مرة واحدة بالتوكن الجديد (`gitlabCall`).
+- **403 مش دايمًا توكن ضايع (N2):** 401 بس بيعلّم التوكن ضايع. على 403 داو بينده `GET /personal_access_tokens/self` بنفس التوكن: لو رد 401 أو قال إنه ملغى أو منتهي يتعلّم ضايع، وغير كده عطل مؤقت (فحص الرأس بيرجّع `503` للـ sender، والحالة بتتعاد بعدين).
+- **المستودع بيتحجز واحد واحد (N3):** `ClaimGitLabToken` بيحجز صف واحد (`LIMIT 1`) وبيدوّره ويخزّنه قبل ما يحجز اللي بعده، لحد `GitLabTokenRenewBatch` في الدورة، فالإيجار (10 دقايق) مابيخلصش على صفوف مستنية في الطابور.
+- **GitLab قديم مابيدعمش التجديد (N4):** 404 أو 405 من `/access_tokens/self/rotate` بيحط `"ApiTokenRenewalUnsupportedAt"` (migration `00094`، expand)، فالصف بيخرج من الحجز، والحالة `gitlab_token_renewal_unsupported` بتظهر، ويتسجّل audit `project.repository_token_renewal_unsupported` ويتكتب warning مرة واحدة. التوكن بيفضل شغّال لحد ما ينتهي، والفصل والربط من جديد بيصفّر العلامة.
+- **فشل الـ audit بعد الحفظ (N5):** `CompleteGitLab` بيشغّل `undo` لو الـ transaction فشلت بس. فشل الـ audit بعد الـ commit بيرجّع الخطأ زي ربط GitHub، ومابيمسحش الـ hook ولا المفتاح ولا التوكن من GitLab والصف يفضل مربوط.
+- **مخطط SSH (N6):** في وضع OAuth الـ `ssh_url_to_repo` لازم يكون `ssh` ومضيفه مضيف `BaseUrl`، وإلا `VALIDATION_FAILED` قبل ما أي حاجة تتعمل.
+- **الفصل (N10):** لقطة التوكن للإلغاء بتتاخد جوه الـ transaction بعد قفل الصف، فالتوكن اللي بيتلغي هو الحالي.

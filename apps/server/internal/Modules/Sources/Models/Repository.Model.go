@@ -14,9 +14,10 @@ const (
 	TransportHTTPS = "https"
 	TransportSSH   = "ssh"
 
-	StateReady              = "ready"
-	StateHostKeyUnconfirmed = "host_key_unconfirmed"
-	StateGitLabAccessLost   = "gitlab_token_lost"
+	StateReady                    = "ready"
+	StateHostKeyUnconfirmed       = "host_key_unconfirmed"
+	StateGitLabAccessLost         = "gitlab_token_lost"
+	StateGitLabRenewalUnsupported = "gitlab_token_renewal_unsupported"
 
 	DefaultBranch = "main"
 )

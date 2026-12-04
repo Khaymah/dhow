@@ -76,6 +76,7 @@ export const AuditEn: Record<keyof typeof AuditAr, string> = {
   'audit.action.project.git_connection_created': 'GitHub account connected',
   'audit.action.project.git_connection_closed': 'GitHub connection closed',
   'audit.action.project.repository_token_lost': 'The repository GitLab token stopped working',
+  'audit.action.project.repository_token_renewal_unsupported': 'GitLab cannot renew the repository token',
   'audit.action.project.run_created': 'Pipeline run requested',
   'audit.action.project.run_started': 'Pipeline run started',
   'audit.action.project.run_cancel_requested': 'Pipeline run cancel requested',

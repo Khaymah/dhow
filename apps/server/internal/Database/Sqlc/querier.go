@@ -32,7 +32,7 @@ type Querier interface {
 	CancelRunApprovals(ctx context.Context, arg CancelRunApprovalsParams) error
 	CheckoutRepositoryOfJob(ctx context.Context, arg CheckoutRepositoryOfJobParams) (CheckoutRepositoryOfJobRow, error)
 	ClaimCommitStatuses(ctx context.Context, arg ClaimCommitStatusesParams) ([]ClaimCommitStatusesRow, error)
-	ClaimGitLabTokens(ctx context.Context, arg ClaimGitLabTokensParams) ([]ClaimGitLabTokensRow, error)
+	ClaimGitLabToken(ctx context.Context, arg ClaimGitLabTokenParams) (ClaimGitLabTokenRow, error)
 	ClaimOutbox(ctx context.Context, arg ClaimOutboxParams) (NotificationOutbox, error)
 	ClaimPendingRun(ctx context.Context, arg ClaimPendingRunParams) (PipelineRun, error)
 	ClaimQueuedJob(ctx context.Context, arg ClaimQueuedJobParams) (Job, error)
@@ -519,6 +519,7 @@ type Querier interface {
 	MarkCommitStatusFailed(ctx context.Context, arg MarkCommitStatusFailedParams) error
 	MarkCommitStatusSent(ctx context.Context, arg MarkCommitStatusSentParams) error
 	MarkDataKeyUnreadable(ctx context.Context, id uuid.UUID) (int64, error)
+	MarkGitLabRenewalUnsupported(ctx context.Context, arg MarkGitLabRenewalUnsupportedParams) (int64, error)
 	MarkGitLabTokenLost(ctx context.Context, arg MarkGitLabTokenLostParams) (int64, error)
 	MarkHostCheckRepaired(ctx context.Context, arg MarkHostCheckRepairedParams) error
 	MarkInstanceOwner(ctx context.Context, arg MarkInstanceOwnerParams) error

@@ -64,6 +64,10 @@ type fakeGitLab struct {
 	dead      bool
 	spent     map[string]bool
 	onHook    func()
+	onHead    func()
+	onRotate  func()
+	selfGone  bool
+	httpsURL  bool
 }
 
 type failure struct {
@@ -210,6 +214,12 @@ func (f *fakeGitLab) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasPrefix(path, "/oauth/"):
 		f.oauth(w, r, path, raw)
+	case r.Method == http.MethodGet && path == "/api/v4/personal_access_tokens/self":
+		if !f.bearer(r, f.projTok) {
+			reply(w, http.StatusUnauthorized, nil)
+			return
+		}
+		reply(w, http.StatusOK, map[string]any{"id": 5, "revoked": f.selfGone, "active": !f.selfGone})
 	case r.Method == http.MethodDelete && path == "/api/v4/personal_access_tokens/self":
 		if !f.bearer(r, f.projTok) {
 			reply(w, http.StatusUnauthorized, nil)
@@ -257,10 +267,22 @@ func (f *fakeGitLab) oauth(w http.ResponseWriter, r *http.Request, path string, 
 	}
 }
 
+func (f *fakeGitLab) unlocked(hook func()) {
+	f.mu.Unlock()
+	defer f.mu.Lock()
+	if hook != nil {
+		hook()
+	}
+}
+
 func (f *fakeGitLab) projectView() map[string]any {
+	sshURL := "ssh://git@" + f.sshHost + ":" + f.sshPort + "/" + gitlabRemote + ".git"
+	if f.httpsURL {
+		sshURL = "https://" + gitlabHost + "/" + gitlabRemote + ".git"
+	}
 	return map[string]any{
 		"id": gitlabID, "path_with_namespace": gitlabRemote, "default_branch": "main",
-		"ssh_url_to_repo": "ssh://git@" + f.sshHost + ":" + f.sshPort + "/" + gitlabRemote + ".git",
+		"ssh_url_to_repo": sshURL,
 		"permissions":     map[string]any{"project_access": map[string]int{"access_level": f.level}},
 	}
 }
@@ -281,6 +303,7 @@ func (f *fakeGitLab) projects(w http.ResponseWriter, r *http.Request, rest strin
 	case strings.HasPrefix(tail, "deploy_keys") || strings.HasPrefix(tail, "hooks") || tail == "access_tokens":
 		f.userWrites(w, r, tail)
 	case tail == "access_tokens/self/rotate" && r.Method == http.MethodPost:
+		f.unlocked(f.onRotate)
 		presented := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if f.spent[presented] {
 			f.dead = true
@@ -294,6 +317,7 @@ func (f *fakeGitLab) projects(w http.ResponseWriter, r *http.Request, rest strin
 		f.projTok = randomValue("project-token-")
 		reply(w, http.StatusOK, map[string]any{"id": 5, "token": f.projTok, "expires_at": "2027-12-01"})
 	case strings.HasPrefix(tail, "repository/"):
+		f.unlocked(f.onHead)
 		if !f.bearer(r, f.projTok) {
 			reply(w, http.StatusUnauthorized, nil)
 			return
