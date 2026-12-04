@@ -20,16 +20,18 @@ const totpStep = 30 * time.Second
 
 type applyRig struct {
 	*rig
-	dir   string
-	fresh func() map[string]any
+	dir    string
+	secret []byte
+	fresh  func() map[string]any
 }
 
 func newApplyRig(t *testing.T) *applyRig {
 	t.Helper()
 	dir := t.TempDir()
-	r := newRig(t, apptest.Options{UpdateHelper: updates.FileHelper{Dir: dir}}, nil)
+	r := newRig(t, apptest.Options{UpdateHelper: updates.FileHelper{Dir: dir, TrustedUID: uint32(os.Getuid())}}, nil)
 	enrollment := r.owner.EnableTotp(apptest.PasswordFactor(r.setup.Password))
-	a := &applyRig{rig: r, dir: dir}
+	a := &applyRig{rig: r, dir: dir, secret: enrollment.Secret}
+	a.beat()
 	a.fresh = func() map[string]any {
 		r.env.Clock.Advance(totpStep)
 		return apptest.CodeFactor("totp", r.env.TotpCode(enrollment.Secret, 0))
@@ -40,6 +42,17 @@ func newApplyRig(t *testing.T) *applyRig {
 
 func (a *applyRig) apply(version string, factor map[string]any) apptest.Response {
 	return a.owner.Do(apptest.Request{Method: http.MethodPost, Path: "/system/updates/apply", Body: map[string]any{"Version": version, "CurrentFactor": factor}})
+}
+
+func (a *applyRig) beat() {
+	a.t.Helper()
+	require.NoError(a.t, os.WriteFile(filepath.Join(a.dir, "helper-ready"), []byte("ready\n"), 0o644))
+}
+
+func (a *applyRig) record(requestID string) {
+	a.t.Helper()
+	_, err := a.env.Pool.Exec(a.t.Context(), `INSERT INTO "UpdateHelperRequest" ("RequestId") VALUES ($1) ON CONFLICT DO NOTHING`, requestID)
+	require.NoError(a.t, err)
 }
 
 func (a *applyRig) writeStatus(body string) {
@@ -66,7 +79,13 @@ func TestTheOwnerAppliesTheVerifiedNewestVersionAndTheRequestIsWritten(t *testin
 	assert.EqualValues(t, 1, req["Schema"])
 	_, err := uuid.Parse(req["RequestId"].(string))
 	require.NoError(t, err)
-	assert.Len(t, req, 4)
+	var recorded int
+	require.NoError(t, a.env.Pool.QueryRow(t.Context(), `SELECT count(*) FROM "UpdateHelperRequest" WHERE "RequestId" = $1 AND NOT "IsDeleted"`, req["RequestId"]).Scan(&recorded))
+	assert.Equal(t, 1, recorded)
+	assert.Len(t, req, 5)
+	notAfter, err := time.Parse(time.RFC3339, req["NotAfter"].(string))
+	require.NoError(t, err)
+	assert.Equal(t, a.clock.Now().UTC().Add(updates.RequestLifetime).Truncate(time.Second), notAfter)
 	info, err := os.Stat(filepath.Join(a.dir, "request.json"))
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
@@ -164,10 +183,13 @@ func TestApplyIsRateLimitedPerOwner(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, last.Status, string(last.Raw))
 }
 
+const rolledBackID = "0198f0a2-0000-7000-8000-000000000001"
+
 const rolledBackStatus = `{"Schema":1,"RequestId":"0198f0a2-0000-7000-8000-000000000001","Step":"rollback","Result":"rolled_back","Code":"HEALTH_CHECK_FAILED","Message":"","From":"0.1.0","To":"0.2.0","DatabaseRestored":false,"Commands":[],"StartedAt":"2026-12-04T10:00:00Z","FinishedAt":"2026-12-04T10:01:00Z"}`
 
 func TestAHelperResultIsShownAndAuditedExactlyOnce(t *testing.T) {
 	a := newApplyRig(t)
+	a.record(rolledBackID)
 	a.writeStatus(rolledBackStatus)
 	var s struct {
 		Apply struct{ State, Code, From, To string }

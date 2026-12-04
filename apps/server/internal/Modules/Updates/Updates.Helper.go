@@ -18,6 +18,9 @@ import (
 const (
 	requestFileName   = "request.json"
 	statusFileName    = "status.json"
+	heartbeatFileName = "helper-ready"
+	HeartbeatMaxAge   = 3 * time.Hour
+	RequestLifetime   = time.Hour
 	stagingDirName    = "staging"
 	requestSchema     = 1
 	statusSchema      = 1
@@ -47,10 +50,11 @@ var (
 )
 
 type HelperRequest struct {
-	Schema    int    `json:"Schema"`
-	RequestId string `json:"RequestId"`
-	Version   string `json:"Version"`
-	Reason    string `json:"Reason"`
+	Schema    int       `json:"Schema"`
+	RequestId string    `json:"RequestId"`
+	Version   string    `json:"Version"`
+	Reason    string    `json:"Reason"`
+	NotAfter  time.Time `json:"NotAfter,omitzero"`
 }
 
 type HelperStatus struct {
@@ -76,16 +80,42 @@ type Helper interface {
 }
 
 type FileHelper struct {
-	Dir string
+	Dir        string
+	TrustedUID uint32
+	Now        func() time.Time
 }
 
-func NewRequest(id, version string) HelperRequest {
-	return HelperRequest{Schema: requestSchema, RequestId: id, Version: version, Reason: reasonUser}
+func NewRequest(id, version string, now time.Time) HelperRequest {
+	return HelperRequest{
+		Schema: requestSchema, RequestId: id, Version: version, Reason: reasonUser,
+		NotAfter: now.UTC().Add(RequestLifetime).Truncate(time.Second),
+	}
+}
+
+func (h FileHelper) clock() time.Time {
+	if h.Now != nil {
+		return h.Now()
+	}
+	return time.Now()
+}
+
+func (h FileHelper) ownedByTrusted(info fs.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && st.Uid == h.TrustedUID
 }
 
 func (h FileHelper) Available() bool {
-	info, err := os.Lstat(h.Dir)
-	return err == nil && info.IsDir()
+	root, err := h.open()
+	if err != nil {
+		return false
+	}
+	defer func() { _ = root.Close() }()
+	info, err := root.Lstat(heartbeatFileName)
+	if err != nil || !info.Mode().IsRegular() || !h.ownedByTrusted(info) {
+		return false
+	}
+	age := h.clock().Sub(info.ModTime())
+	return age >= 0 && age <= HeartbeatMaxAge
 }
 
 func (h FileHelper) open() (*os.Root, error) { return os.OpenRoot(h.Dir) }
@@ -156,6 +186,9 @@ func (h FileHelper) Status() (st HelperStatus, found bool, err error) {
 	}
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 || info.Size() > maxStatusBytes {
 		return HelperStatus{}, false, fmt.Errorf("%w: it is not a plain file of at most %d bytes that others cannot write", ErrHelperStatus, maxStatusBytes)
+	}
+	if !h.ownedByTrusted(info) {
+		return HelperStatus{}, false, fmt.Errorf("%w: it is not owned by the update helper", ErrHelperStatus)
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxStatusBytes+1))
 	if err != nil {

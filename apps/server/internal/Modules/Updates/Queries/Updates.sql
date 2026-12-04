@@ -32,10 +32,20 @@ UPDATE "UpdateFeedState"
 SET "CheckedAt" = @checked_at, "NextCheckAt" = @next_check_at, "LastErrorCode" = @error_code, "UpdatedAt" = now()
 WHERE NOT "IsDeleted";
 
+-- name: RecordUpdateHelperRequest :exec
+INSERT INTO "UpdateHelperRequest" ("RequestId")
+VALUES (@request_id)
+ON CONFLICT ("RequestId") DO NOTHING;
+
+-- name: DropUpdateHelperRequest :exec
+UPDATE "UpdateHelperRequest"
+SET "IsDeleted" = true, "UpdatedAt" = now()
+WHERE "RequestId" = @request_id AND "ReportedAt" IS NULL;
+
 -- name: ClaimUpdateHelperReport :execrows
-UPDATE "UpdateFeedState"
-SET "ReportedRequestId" = @request_id, "UpdatedAt" = now()
-WHERE NOT "IsDeleted" AND "ReportedRequestId" <> @request_id;
+UPDATE "UpdateHelperRequest"
+SET "ReportedAt" = now(), "UpdatedAt" = now()
+WHERE "RequestId" = @request_id AND NOT "IsDeleted" AND "ReportedAt" IS NULL;
 
 -- name: MarkUpdateVersionNotified :exec
 UPDATE "UpdateFeedState"

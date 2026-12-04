@@ -13,9 +13,9 @@ import (
 )
 
 const claimUpdateHelperReport = `-- name: ClaimUpdateHelperReport :execrows
-UPDATE "UpdateFeedState"
-SET "ReportedRequestId" = $1, "UpdatedAt" = now()
-WHERE NOT "IsDeleted" AND "ReportedRequestId" <> $1
+UPDATE "UpdateHelperRequest"
+SET "ReportedAt" = now(), "UpdatedAt" = now()
+WHERE "RequestId" = $1 AND NOT "IsDeleted" AND "ReportedAt" IS NULL
 `
 
 func (q *Queries) ClaimUpdateHelperReport(ctx context.Context, requestID string) (int64, error) {
@@ -36,6 +36,17 @@ func (q *Queries) CountUpdateFeedStatesUnder(ctx context.Context, dataKeys [][]b
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const dropUpdateHelperRequest = `-- name: DropUpdateHelperRequest :exec
+UPDATE "UpdateHelperRequest"
+SET "IsDeleted" = true, "UpdatedAt" = now()
+WHERE "RequestId" = $1 AND "ReportedAt" IS NULL
+`
+
+func (q *Queries) DropUpdateHelperRequest(ctx context.Context, requestID string) error {
+	_, err := q.db.Exec(ctx, dropUpdateHelperRequest, requestID)
+	return err
 }
 
 const ensureUpdateFeedState = `-- name: EnsureUpdateFeedState :exec
@@ -152,6 +163,17 @@ WHERE NOT "IsDeleted"
 
 func (q *Queries) MarkUpdateVersionNotified(ctx context.Context, version string) error {
 	_, err := q.db.Exec(ctx, markUpdateVersionNotified, version)
+	return err
+}
+
+const recordUpdateHelperRequest = `-- name: RecordUpdateHelperRequest :exec
+INSERT INTO "UpdateHelperRequest" ("RequestId")
+VALUES ($1)
+ON CONFLICT ("RequestId") DO NOTHING
+`
+
+func (q *Queries) RecordUpdateHelperRequest(ctx context.Context, requestID string) error {
+	_, err := q.db.Exec(ctx, recordUpdateHelperRequest, requestID)
 	return err
 }
 

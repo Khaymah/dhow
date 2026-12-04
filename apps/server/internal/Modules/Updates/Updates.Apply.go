@@ -64,11 +64,16 @@ func (s *Service) Apply(ctx context.Context, version string, factor auth.Factor)
 	if err != nil {
 		return models.Status{}, fmt.Errorf("make a request id: %w", err)
 	}
-	if err := s.helper.Submit(NewRequest(id.String(), version)); err != nil {
+	q := sqlc.New(s.db)
+	if err := q.RecordUpdateHelperRequest(ctx, id.String()); err != nil {
+		return models.Status{}, fmt.Errorf("record the update request: %w", err)
+	}
+	if err := s.helper.Submit(NewRequest(id.String(), version, s.now())); err != nil {
+		dropErr := q.DropUpdateHelperRequest(ctx, id.String())
 		if errors.Is(err, ErrRequestWaiting) {
-			return models.Status{}, apperrors.UpdateInProgress()
+			return models.Status{}, errors.Join(apperrors.UpdateInProgress(), dropErr)
 		}
-		return models.Status{}, fmt.Errorf("write the update request: %w", err)
+		return models.Status{}, errors.Join(fmt.Errorf("write the update request: %w", err), dropErr)
 	}
 	s.publish(ctx, eventbus.SystemUpdatesApplyRequested, &p.UserID, map[string]string{"Version": version, "From": s.version, "RequestId": id.String()})
 	return s.status(ctx)
@@ -137,7 +142,7 @@ func (s *Service) applyView() models.Apply {
 
 func fillFromHelper(out *models.Apply, st HelperStatus) {
 	out.Step, out.From, out.To, out.Code, out.DatabaseRestored = st.Step, st.From, st.To, st.Code, st.DatabaseRestored
-	out.Commands = append([]string{}, st.Commands...)
+	out.Commands = commandsFor(st.Result)
 	if !st.StartedAt.IsZero() {
 		started := st.StartedAt.UTC()
 		out.StartedAt = &started
@@ -164,6 +169,15 @@ func fillFromHelper(out *models.Apply, st HelperStatus) {
 	}
 }
 
+var attentionCommands = []string{"sudo dhow-server update recover --manual", "sudo dhow-server update status", "sudo journalctl -u dhow-update"}
+
+func commandsFor(result string) []string {
+	if result == resultNeedsAttention {
+		return append([]string{}, attentionCommands...)
+	}
+	return []string{}
+}
+
 var reportEvents = map[string]string{
 	resultOK:             eventbus.SystemUpdatesApplied,
 	resultFailed:         eventbus.SystemUpdatesFailed,
@@ -183,10 +197,12 @@ func (s *Service) reportHelper(ctx context.Context) error {
 	if !ok {
 		return nil
 	}
-	q := sqlc.New(s.db)
-	if err := q.EnsureUpdateFeedState(ctx); err != nil {
-		return fmt.Errorf("create the update feed state: %w", err)
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin the update report: %w", err)
 	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := sqlc.New(tx)
 	claimed, err := q.ClaimUpdateHelperReport(ctx, st.RequestId)
 	if err != nil {
 		return fmt.Errorf("claim the update report: %w", err)
@@ -198,9 +214,14 @@ func (s *Service) reportHelper(ctx context.Context) error {
 	if st.DatabaseRestored {
 		data["DatabaseRestored"] = "true"
 	}
-	s.publish(ctx, name, nil, data)
+	if err := s.publishStrict(ctx, name, nil, data); err != nil {
+		return err
+	}
 	if st.Result == resultRolledBack || st.Result == resultNeedsAttention || st.Result == resultFailed {
 		s.mailHelperFailure(ctx, q, st)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit the update report: %w", err)
 	}
 	return nil
 }

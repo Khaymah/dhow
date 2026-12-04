@@ -302,11 +302,18 @@ func (s *Service) fail(ctx context.Context, q *sqlc.Queries, row sqlc.GetUpdateF
 	return nil
 }
 
-func (s *Service) publish(ctx context.Context, name string, actor *uuid.UUID, data map[string]string) {
+func (s *Service) publishStrict(ctx context.Context, name string, actor *uuid.UUID, data map[string]string) error {
 	err := s.bus.Publish(ctx, eventbus.Event{Name: name, Payload: eventbus.Audited{
 		ActorUserID: actor, TargetType: targetUpdates, TargetID: targetUpdates, IP: auth.RequestMetaFrom(ctx).IPString(), Data: data,
 	}})
 	if err != nil {
+		return fmt.Errorf("record the update event %s: %w", name, err)
+	}
+	return nil
+}
+
+func (s *Service) publish(ctx context.Context, name string, actor *uuid.UUID, data map[string]string) {
+	if err := s.publishStrict(ctx, name, actor, data); err != nil {
 		s.log.WarnContext(ctx, "an update event was not recorded", "event", name, "error", err)
 	}
 }

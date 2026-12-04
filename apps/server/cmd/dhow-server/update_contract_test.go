@@ -18,12 +18,13 @@ const contractRequestID = "0198f0a2-0000-7000-8000-000000000001"
 
 func TestTheServerRequestFileIsWhatTheHelperAccepts(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, updates.FileHelper{Dir: dir}.Submit(updates.NewRequest(contractRequestID, "1.4.2")))
+	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	require.NoError(t, updates.FileHelper{Dir: dir}.Submit(updates.NewRequest(contractRequestID, "1.4.2", now)))
 	data, err := os.ReadFile(filepath.Join(dir, "request.json"))
 	require.NoError(t, err)
 	req, err := updater.ParseRequest(data)
 	require.NoError(t, err)
-	assert.Equal(t, updater.Request{Schema: updater.RequestSchema, RequestId: contractRequestID, Version: "1.4.2", Reason: updater.ReasonUser}, req)
+	assert.Equal(t, updater.Request{Schema: updater.RequestSchema, RequestId: contractRequestID, Version: "1.4.2", Reason: updater.ReasonUser, NotAfter: now.Add(updates.RequestLifetime)}, req)
 }
 
 func TestEveryStatusTheHelperWritesIsWhatTheServerReads(t *testing.T) {
@@ -39,7 +40,7 @@ func TestEveryStatusTheHelperWritesIsWhatTheServerReads(t *testing.T) {
 			require.NoError(t, err)
 			dir := t.TempDir()
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "status.json"), data, 0o644))
-			got, found, err := updates.FileHelper{Dir: dir}.Status()
+			got, found, err := updates.FileHelper{Dir: dir, TrustedUID: uint32(os.Getuid())}.Status()
 			require.NoError(t, err, string(data))
 			assert.True(t, found)
 			assert.Equal(t, st.Result, got.Result)

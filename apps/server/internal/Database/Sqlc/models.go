@@ -1244,6 +1244,15 @@ type UpdateFeedState struct {
 	ReportedRequestId  string
 }
 
+type UpdateHelperRequest struct {
+	Id         uuid.UUID
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	IsDeleted  bool
+	RequestId  string
+	ReportedAt *time.Time
+}
+
 type User struct {
 	Id                uuid.UUID
 	CreatedAt         time.Time

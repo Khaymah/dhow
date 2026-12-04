@@ -128,6 +128,7 @@ type Querier interface {
 	DowngradeRelease(ctx context.Context, arg DowngradeReleaseParams) error
 	DropLogPartitions(ctx context.Context, retentionDays int32) (int32, error)
 	DropOldestPendingAlerts(ctx context.Context, arg DropOldestPendingAlertsParams) (int64, error)
+	DropUpdateHelperRequest(ctx context.Context, requestID string) error
 	DropWebhookPartitions(ctx context.Context, retentionDays int32) (int32, error)
 	EnableNotificationChannel(ctx context.Context, arg EnableNotificationChannelParams) (NotificationChannel, error)
 	EndAttemptStep(ctx context.Context, arg EndAttemptStepParams) (int64, error)
@@ -588,6 +589,7 @@ type Querier interface {
 	RecordNotificationFailure(ctx context.Context, arg RecordNotificationFailureParams) (RecordNotificationFailureRow, error)
 	RecordNotificationSuccess(ctx context.Context, arg RecordNotificationSuccessParams) error
 	RecordPasskeyUse(ctx context.Context, arg RecordPasskeyUseParams) (int64, error)
+	RecordUpdateHelperRequest(ctx context.Context, requestID string) error
 	RefundRunnerThrottle(ctx context.Context, arg RefundRunnerThrottleParams) error
 	RefundThrottle(ctx context.Context, arg RefundThrottleParams) error
 	RegisterServerInstance(ctx context.Context, arg RegisterServerInstanceParams) (uuid.UUID, error)
