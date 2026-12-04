@@ -19,11 +19,13 @@ import (
 )
 
 var (
-	ErrGitHubNotFound    = errors.New("github: the object does not exist or is not visible to this token")
-	ErrGitHubDenied      = errors.New("github: the request was refused")
-	ErrGitHubRejected    = errors.New("github: the request was not valid")
-	ErrGitHubUnavailable = errors.New("github: the server failed or did not answer")
-	ErrGitHubResponse    = errors.New("github: the answer cannot be used")
+	ErrGitHubNotFound      = errors.New("github: the object does not exist or is not visible to this token")
+	ErrGitHubDenied        = errors.New("github: the request was refused")
+	ErrGitHubRejected      = errors.New("github: the request was not valid")
+	ErrGitHubUnavailable   = errors.New("github: the server failed or did not answer")
+	ErrGitHubResponse      = errors.New("github: the answer cannot be used")
+	ErrMembersPermission   = errors.New("github: the user token cannot read organization memberships")
+	ErrRepositoriesTooMany = errors.New("github: the installation has more repositories than can be searched")
 )
 
 var (
@@ -290,7 +292,10 @@ func (g *githubAPI) administersOrganization(ctx context.Context, userToken, logi
 		Role  string `json:"Role"`
 	}
 	err := g.getJSON(ctx, userToken, "/user/memberships/orgs/"+url.PathEscape(login), &out)
-	if errors.Is(err, ErrGitHubNotFound) || errors.Is(err, ErrGitHubDenied) {
+	if errors.Is(err, ErrGitHubDenied) {
+		return false, ErrMembersPermission
+	}
+	if errors.Is(err, ErrGitHubNotFound) {
 		return false, nil
 	}
 	if err != nil {
@@ -313,8 +318,8 @@ func (g *githubAPI) installation(ctx context.Context, appJWT string, id int64) (
 	return out, err
 }
 
-func checkoutScope(repository int64) map[string]any {
-	return map[string]any{"repository_ids": []int64{repository}, "permissions": map[string]string{"contents": "read"}}
+func scopeBody(repository int64, permissions map[string]string) map[string]any {
+	return map[string]any{"repository_ids": []int64{repository}, "permissions": permissions}
 }
 
 type ghToken struct {
@@ -370,16 +375,27 @@ func (g *githubAPI) repository(ctx context.Context, token string, id int64) (ghR
 	return out, nil
 }
 
-func (g *githubAPI) installationRepositories(ctx context.Context, token string) ([]ghRepository, error) {
+type ghRepositoryPage struct {
+	Total        int            `json:"Total_count"`
+	Repositories []ghRepository `json:"Repositories"`
+}
+
+func (g *githubAPI) repositoriesPage(ctx context.Context, token string, page int) (ghRepositoryPage, error) {
+	var out ghRepositoryPage
+	path := "/installation/repositories?per_page=" + strconv.Itoa(config.GitHubPageSize) + "&page=" + strconv.Itoa(page)
+	err := g.getJSON(ctx, token, path, &out)
+	return out, err
+}
+
+func (g *githubAPI) installationRepositories(ctx context.Context, token string) ([]ghRepository, bool, error) {
 	var all []ghRepository
+	total := 0
 	for page := 1; page <= config.GitHubPagesMax && len(all) < config.GitHubRepositoriesMax; page++ {
-		var out struct {
-			Repositories []ghRepository `json:"Repositories"`
+		out, err := g.repositoriesPage(ctx, token, page)
+		if err != nil {
+			return nil, false, err
 		}
-		path := "/installation/repositories?per_page=" + strconv.Itoa(config.GitHubPageSize) + "&page=" + strconv.Itoa(page)
-		if err := g.getJSON(ctx, token, path, &out); err != nil {
-			return nil, err
-		}
+		total = out.Total
 		for _, r := range out.Repositories {
 			if r.valid() && len(all) < config.GitHubRepositoriesMax {
 				all = append(all, r)
@@ -389,5 +405,23 @@ func (g *githubAPI) installationRepositories(ctx context.Context, token string) 
 			break
 		}
 	}
-	return all, nil
+	return all, total > len(all), nil
+}
+
+func (g *githubAPI) findInstallationRepository(ctx context.Context, token string, id int64) (ghRepository, bool, error) {
+	for page := 1; page <= config.GitHubSearchPagesMax; page++ {
+		out, err := g.repositoriesPage(ctx, token, page)
+		if err != nil {
+			return ghRepository{}, false, err
+		}
+		for _, r := range out.Repositories {
+			if r.ID == id && r.valid() {
+				return r, true, nil
+			}
+		}
+		if len(out.Repositories) < config.GitHubPageSize {
+			return ghRepository{}, false, nil
+		}
+	}
+	return ghRepository{}, false, ErrRepositoriesTooMany
 }

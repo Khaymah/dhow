@@ -159,6 +159,10 @@ func (s *Service) proveAdministration(ctx context.Context, token string, found g
 	case accountOrganization:
 		administers, err = api.administersOrganization(ctx, token, found.Account.Login)
 	}
+	if errors.Is(err, ErrMembersPermission) {
+		s.log.WarnContext(ctx, "the GitHub user token cannot read organization memberships; give the App the organization permission Members: read and accept it on the installation")
+		return apperrors.GitHubMembersPermission()
+	}
 	if err != nil {
 		return githubFailure(err, apperrors.GitHubInstallationNotYours())
 	}
@@ -240,18 +244,18 @@ func (s *Service) connectionInstallation(ctx context.Context, q *sqlc.Queries, o
 	return row.InstallationId.Int64, nil
 }
 
-func (s *Service) ListConnectionRepositories(ctx context.Context, org, id uuid.UUID) ([]models.ConnectionRepository, error) {
+func (s *Service) ListConnectionRepositories(ctx context.Context, org, id uuid.UUID) (models.ConnectionRepositories, error) {
 	installation, err := s.connectionInstallation(ctx, s.queries(), org, id)
 	if err != nil {
-		return nil, err
+		return models.ConnectionRepositories{}, err
 	}
 	token, err := s.github.apiToken(ctx, s, installation)
 	if err != nil {
-		return nil, githubFailure(err, apperrors.GitConnectionUnavailable())
+		return models.ConnectionRepositories{}, githubFailure(err, apperrors.GitConnectionUnavailable())
 	}
-	repos, err := s.github.api.installationRepositories(ctx, token)
+	repos, truncated, err := s.github.api.installationRepositories(ctx, token)
 	if err != nil {
-		return nil, githubFailure(err, apperrors.GitConnectionUnavailable())
+		return models.ConnectionRepositories{}, githubFailure(err, apperrors.GitConnectionUnavailable())
 	}
 	out := make([]models.ConnectionRepository, 0, len(repos))
 	for _, r := range repos {
@@ -259,5 +263,5 @@ func (s *Service) ListConnectionRepositories(ctx context.Context, org, id uuid.U
 			ExternalID: strconv.FormatInt(r.ID, 10), FullName: r.FullName, DefaultBranch: r.DefaultBranch, Private: r.Private,
 		})
 	}
-	return out, nil
+	return models.ConnectionRepositories{Items: out, Truncated: truncated}, nil
 }

@@ -39,17 +39,21 @@ func cleanFilePath(path string) (string, error) {
 	return strings.Join(parts, "/"), nil
 }
 
-func (g *githubAPI) file(ctx context.Context, token string, repository int64, sha, path string) ([]byte, error) {
+func (g *githubAPI) file(ctx context.Context, token, fullName, sha, path string) ([]byte, error) {
+	base, err := g.repoPath(fullName)
+	if err != nil {
+		return nil, err
+	}
 	clean, err := cleanFilePath(path)
 	if err != nil {
 		return nil, err
 	}
-	if !gitref.ValidSha(sha) || repository <= 0 {
+	if !gitref.ValidSha(sha) {
 		return nil, fmt.Errorf("%w: the commit is not valid", ErrGitHubRejected)
 	}
 	return g.send(ctx, apiRequest{
-		method: http.MethodGet, url: g.api + "/repositories/" + strconv.FormatInt(repository, 10) + "/contents/" + clean + "?ref=" + sha,
-		bearer: token, accept: acceptRaw, limit: config.GitHubDefinitionMax + 1,
+		method: http.MethodGet, url: g.api + base + "/contents/" + clean + "?ref=" + sha, bearer: token, accept: acceptRaw,
+		limit: config.GitHubDefinitionMax + 1,
 	})
 }
 

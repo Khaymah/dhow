@@ -81,6 +81,9 @@ func (s *Service) githubRepositoryEvent(ctx context.Context, in githubIncoming, 
 		return models.Received{}, err
 	}
 	decision, err := s.decideGitHub(ctx, in.event, access, env, body)
+	if errors.Is(err, ErrRepositoryNotInInstallation) {
+		decision, err = ignoredBecause(in.event, models.ReasonNotLinked), nil
+	}
 	if err != nil {
 		return models.Received{}, err
 	}
@@ -157,11 +160,10 @@ func (s *Service) decidePull(ctx context.Context, a githubAccess, env githubEnve
 		return ignoredBecause(eventPullRequest, models.ReasonEventNotSupported), nil
 	}
 	var pr ghPull
-	err := s.github.withToken(ctx, s, a.Installation, func(token string) error {
-		var err error
-		pr, err = s.github.api.pull(ctx, token, a.FullName, p.Number)
-		return err
-	})
+	grant, err := s.grantFor(ctx, a, permReadRefs)
+	if err == nil {
+		pr, err = s.github.api.pull(ctx, grant.token, grant.repo.FullName, p.Number)
+	}
 	if errors.Is(err, ErrGitHubNotFound) {
 		return ignoredBecause(eventPullRequest, models.ReasonPullNotRunnable), nil
 	}

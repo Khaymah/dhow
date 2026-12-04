@@ -116,6 +116,8 @@ var arFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"GITLAB_PROJECT_ACCESS":                "اكتب مسار المشروع كاملًا مثل group/name، وتأكد أن دورك فيه Maintainer أو Owner.",
 	"GITLAB_UNAVAILABLE":                   "تأكد أن GitLab يعمل ويقبل الاتصال من السيرفر، ثم حاول مرة أخرى بعد قليل.",
 	"REPOSITORY_MANAGED_BY_PROVIDER":       "افصل المستودع ثم اربطه من جديد ليعمل داو على مفتاح وسر جديدين.",
+	"GITHUB_MEMBERS_PERMISSION_MISSING":    "امنح التطبيق صلاحية المؤسسة «Members: read» في إعداداته على GitHub، ثم اقبل طلب الصلاحية الجديدة على التنصيب وأعد الربط.",
+	"GITHUB_REPOSITORIES_TOO_MANY":         "ثبّت التطبيق على المستودعات المطلوبة فقط، ثم أعد المحاولة.",
 	"RUN_NOT_RERUNNABLE":                   "ابدأ تنفيذًا جديدًا بدلًا منه. لا يُعاد إلا التنفيذ الفاشل أو الملغى.",
 	"RUN_NOT_AWAITING_APPROVAL":            "أعد تحميل الصفحة لترى الحالة الحالية للتنفيذ.",
 	"SHA_NOT_ON_REF":                       "ادفع الـ commit إلى الفرع أو الوسم، وانتظر الإشعار، ثم شغّل من جديد.",

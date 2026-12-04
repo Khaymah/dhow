@@ -22,6 +22,7 @@ const (
 	GitHubRepositoriesMax     = 500
 	GitHubPageSize            = 100
 	GitHubPagesMax            = 10
+	GitHubSearchPagesMax      = 100
 	GitHubDefinitionMax       = 256 << 10
 	GitHubCheckName           = "Dhow"
 	GitHubCheckTitle          = "Dhow"

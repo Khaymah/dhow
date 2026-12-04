@@ -11,6 +11,8 @@ const (
 	CodeGitHubRequestFailed        = "GITHUB_REQUEST_FAILED"
 	CodeGitConnectionUnavailable   = "GIT_CONNECTION_UNAVAILABLE"
 	CodeRepositoryAlreadyLinked    = "REPOSITORY_ALREADY_LINKED"
+	CodeGitHubMembersPermission    = "GITHUB_MEMBERS_PERMISSION_MISSING"
+	CodeGitHubRepositoriesTooMany  = "GITHUB_REPOSITORIES_TOO_MANY"
 
 	KeyGitHubAppNotConfigured     = "errors.githubAppNotConfigured"
 	KeyGitHubAppExists            = "errors.githubAppExists"
@@ -20,6 +22,8 @@ const (
 	KeyGitHubRequestFailed        = "errors.githubRequestFailed"
 	KeyGitConnectionUnavailable   = "errors.gitConnectionUnavailable"
 	KeyRepositoryAlreadyLinked    = "errors.repositoryAlreadyLinked"
+	KeyGitHubMembersPermission    = "errors.githubMembersPermission"
+	KeyGitHubRepositoriesTooMany  = "errors.githubRepositoriesTooMany"
 )
 
 func GitHubAppNotConfigured() *AppError {
@@ -54,4 +58,12 @@ func GitConnectionUnavailable() *AppError {
 
 func RepositoryAlreadyLinked() *AppError {
 	return New(http.StatusConflict, CodeRepositoryAlreadyLinked, KeyRepositoryAlreadyLinked)
+}
+
+func GitHubMembersPermission() *AppError {
+	return New(http.StatusConflict, CodeGitHubMembersPermission, KeyGitHubMembersPermission)
+}
+
+func GitHubRepositoriesTooMany() *AppError {
+	return New(http.StatusConflict, CodeGitHubRepositoriesTooMany, KeyGitHubRepositoriesTooMany)
 }

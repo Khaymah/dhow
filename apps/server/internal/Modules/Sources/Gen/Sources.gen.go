@@ -204,9 +204,17 @@ type GitConnection struct {
 	State          GitConnectionState `json:"State"`
 }
 
+// GitConnectionRepositories defines model for GitConnectionRepositories.
+type GitConnectionRepositories struct {
+	Repositories []GitConnectionRepository `json:"Repositories"`
+
+	// Truncated True when the installation has more repositories than the 500 listed here.
+	Truncated bool `json:"Truncated"`
+}
+
 // GitConnectionRepositoriesResponse defines model for GitConnectionRepositoriesResponse.
 type GitConnectionRepositoriesResponse struct {
-	Data  *[]GitConnectionRepository `json:"Data,omitempty"`
+	Data  *GitConnectionRepositories `json:"Data,omitempty"`
 	Error *ErrorDetail               `json:"Error,omitempty"`
 
 	// Message An i18n key such as `system.meta.loaded`. The client translates it.

@@ -185,6 +185,8 @@ var docsRefs = map[string]docsRef{
 	"GITLAB_PROJECT_ACCESS":                refGitLab,
 	"GITLAB_UNAVAILABLE":                   refGitLab,
 	"REPOSITORY_MANAGED_BY_PROVIDER":       refGitLab,
+	"GITHUB_MEMBERS_PERMISSION_MISSING":    refGitHubTrouble,
+	"GITHUB_REPOSITORIES_TOO_MANY":         refGitHubTrouble,
 	"RUN_NOT_RERUNNABLE":                   refProjectRuns,
 	"RUN_NOT_AWAITING_APPROVAL":            refProjectRuns,
 	"SHA_NOT_ON_REF":                       refProjectManual,

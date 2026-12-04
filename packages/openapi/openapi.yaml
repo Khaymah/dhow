@@ -4743,7 +4743,7 @@ paths:
         - $ref: "#/components/parameters/GitConnectionId"
       responses:
         "200":
-          description: The repositories, at most 500.
+          description: The repositories, at most 500. `Truncated` says there are more.
           content:
             application/json:
               schema:
@@ -11939,15 +11939,25 @@ components:
           type: string
         Private:
           type: boolean
+    GitConnectionRepositories:
+      type: object
+      additionalProperties: false
+      required: [Repositories, Truncated]
+      properties:
+        Repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitConnectionRepository"
+        Truncated:
+          type: boolean
+          description: True when the installation has more repositories than the 500 listed here.
     GitConnectionRepositoriesResponse:
       allOf:
         - $ref: "#/components/schemas/Envelope"
         - type: object
           properties:
             Data:
-              type: array
-              items:
-                $ref: "#/components/schemas/GitConnectionRepository"
+              $ref: "#/components/schemas/GitConnectionRepositories"
     OverviewJobs:
       type: object
       nullable: true

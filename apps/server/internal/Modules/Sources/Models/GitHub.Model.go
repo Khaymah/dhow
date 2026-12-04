@@ -72,3 +72,8 @@ type ConnectionRepository struct {
 	DefaultBranch string
 	Private       bool
 }
+
+type ConnectionRepositories struct {
+	Items     []ConnectionRepository
+	Truncated bool
+}

@@ -24,6 +24,7 @@ var ErrCheckoutScope = errors.New("github gave a checkout token with a wider sco
 
 type githubAccess struct {
 	Org          uuid.UUID
+	RepoID       uuid.UUID
 	FullName     string
 	CloneURL     string
 	ExternalID   int64
@@ -42,7 +43,7 @@ func (s *Service) githubAccessOf(ctx context.Context, org, repo uuid.UUID) (gith
 	if row.ConnectionDeleted || row.ConnectionState != models.ConnectionActive {
 		return githubAccess{}, errConnectionClosed{state: row.ConnectionState, deleted: row.ConnectionDeleted}
 	}
-	return githubAccess{Org: org, FullName: row.FullName, CloneURL: row.CloneUrl, ExternalID: external, Installation: row.InstallationId.Int64}, nil
+	return githubAccess{Org: org, RepoID: repo, FullName: row.FullName, CloneURL: row.CloneUrl, ExternalID: external, Installation: row.InstallationId.Int64}, nil
 }
 
 type errConnectionClosed struct {
@@ -162,13 +163,11 @@ func (p githubProvider) FetchFile(ctx context.Context, repo models.Repository, s
 	if err != nil {
 		return nil, err
 	}
-	var out []byte
-	err = p.s.github.withToken(ctx, p.s, a.Installation, func(token string) error {
-		var err error
-		out, err = p.s.github.api.file(ctx, token, a.ExternalID, sha, path)
-		return err
-	})
-	return out, err
+	g, err := p.s.grantFor(ctx, a, permContentsRead)
+	if err != nil {
+		return nil, err
+	}
+	return p.s.github.api.file(ctx, g.token, g.repo.FullName, sha, path)
 }
 
 func (p githubProvider) ResolveRef(ctx context.Context, repo models.Repository, ref string) (string, error) {
@@ -184,20 +183,15 @@ func (g *githubState) headOfRef(ctx context.Context, s *Service, a githubAccess,
 	if err != nil {
 		return "", fmt.Errorf("%w: the ref is not valid", ErrGitHubRejected)
 	}
-	var head string
-	err = g.withToken(ctx, s, a.Installation, func(token string) error {
-		var err error
-		if parsed.Kind == gitref.KindPullRequest {
-			var pr ghPull
-			if pr, err = g.api.pull(ctx, token, a.FullName, parsed.Number); err == nil {
-				head = pr.Head.Sha
-			}
-			return err
-		}
-		head, err = g.api.headOf(ctx, token, a.FullName, ref)
-		return err
-	})
-	return head, err
+	grant, err := s.grantFor(ctx, a, permReadRefs)
+	if err != nil {
+		return "", err
+	}
+	if parsed.Kind == gitref.KindPullRequest {
+		pr, err := g.api.pull(ctx, grant.token, grant.repo.FullName, parsed.Number)
+		return pr.Head.Sha, err
+	}
+	return g.api.headOf(ctx, grant.token, grant.repo.FullName, ref)
 }
 
 func (p githubProvider) MintCheckoutCredential(ctx context.Context, repo models.Repository) (Credential, error) {
@@ -205,55 +199,15 @@ func (p githubProvider) MintCheckoutCredential(ctx context.Context, repo models.
 	if err != nil {
 		return Credential{}, err
 	}
-	jwt, err := p.s.appJWT(ctx)
+	g, err := p.s.grantFor(ctx, a, permContentsRead)
 	if err != nil {
 		return Credential{}, err
 	}
-	tok, err := p.s.github.api.installationToken(ctx, jwt, a.Installation, checkoutScope(a.ExternalID))
+	u, err := gitsource.Parse(p.s.github.api.web + "/" + g.repo.FullName + ".git")
 	if err != nil {
-		return Credential{}, err
+		return Credential{}, fmt.Errorf("%w: the repository name is not usable", ErrGitHubResponse)
 	}
-	if err := checkoutScopeOK(tok, a.ExternalID); err != nil {
-		return Credential{}, err
-	}
-	u, err := p.s.currentCloneURL(ctx, repo, a, tok.Token)
-	if err != nil {
-		return Credential{}, err
-	}
-	return Credential{Kind: credentialToken, Secret: []byte(tok.Token), URL: u.String()}, nil
-}
-
-func (s *Service) currentCloneURL(ctx context.Context, repo models.Repository, a githubAccess, token string) (gitsource.URL, error) {
-	found, err := s.github.api.repository(ctx, token, a.ExternalID)
-	if err != nil {
-		return gitsource.URL{}, err
-	}
-	u, err := gitsource.Parse(s.github.api.web + "/" + found.FullName + ".git")
-	if err != nil {
-		return gitsource.URL{}, fmt.Errorf("%w: the repository name is not usable", ErrGitHubResponse)
-	}
-	if found.FullName != a.FullName {
-		_, err = s.queries().GitHubRepositoryRename(ctx, sqlc.GitHubRepositoryRenameParams{
-			ID: repo.ID, OrganizationID: repo.OrganizationID, FullName: found.FullName, CloneUrl: u.String(),
-			DefaultBranch: found.DefaultBranch, Now: s.now(),
-		})
-	}
-	return u, err
-}
-
-func checkoutScopeOK(tok ghToken, repository int64) error {
-	if tok.Permissions["contents"] != "read" {
-		return ErrCheckoutScope
-	}
-	for name, level := range tok.Permissions {
-		if name != "contents" && (name != "metadata" || level != "read") {
-			return ErrCheckoutScope
-		}
-	}
-	if len(tok.Repositories) != 1 || tok.Repositories[0].ID != repository {
-		return ErrCheckoutScope
-	}
-	return nil
+	return Credential{Kind: credentialToken, Secret: []byte(g.token), URL: u.String()}, nil
 }
 
 func checkRunFor(r StatusReport, now time.Time) ghCheckRun {
@@ -291,18 +245,20 @@ func (p githubProvider) ReportStatus(ctx context.Context, repo models.Repository
 		return err
 	}
 	run := checkRunFor(report, p.s.now())
-	return p.s.github.withToken(ctx, p.s, a.Installation, func(token string) error {
-		api := p.s.github.api
-		id, found, err := api.findCheckRun(ctx, token, a.FullName, row.AppId, report.Sha, report.RunID)
-		if err != nil {
-			return err
-		}
-		if !found {
-			return api.createCheckRun(ctx, token, a.FullName, run)
-		}
-		run.HeadSha, run.ExternalID = "", ""
-		return api.updateCheckRun(ctx, token, a.FullName, id, run)
-	})
+	g, err := p.s.grantFor(ctx, a, permChecksWrite)
+	if err != nil {
+		return err
+	}
+	api := p.s.github.api
+	id, found, err := api.findCheckRun(ctx, g.token, g.repo.FullName, row.AppId, report.Sha, report.RunID)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return api.createCheckRun(ctx, g.token, g.repo.FullName, run)
+	}
+	run.HeadSha, run.ExternalID = "", ""
+	return api.updateCheckRun(ctx, g.token, g.repo.FullName, id, run)
 }
 
 func (s *Service) FetchDefinition(ctx context.Context, org, repo uuid.UUID, sha, path string) ([]byte, bool, error) {

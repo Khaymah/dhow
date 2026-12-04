@@ -156,9 +156,10 @@ func (c *Controller) ListGitConnectionRepositories(
 	if err != nil {
 		return nil, err
 	}
-	data := make([]gen.GitConnectionRepository, 0, len(rows))
-	for _, r := range rows {
-		data = append(data, gen.GitConnectionRepository{ExternalId: r.ExternalID, FullName: r.FullName, DefaultBranch: r.DefaultBranch, Private: r.Private})
+	items := make([]gen.GitConnectionRepository, 0, len(rows.Items))
+	for _, r := range rows.Items {
+		items = append(items, gen.GitConnectionRepository{ExternalId: r.ExternalID, FullName: r.FullName, DefaultBranch: r.DefaultBranch, Private: r.Private})
 	}
+	data := gen.GitConnectionRepositories{Repositories: items, Truncated: rows.Truncated}
 	return gen.ListGitConnectionRepositories200JSONResponse{Success: true, Message: ptrOf(messageRepositoriesList), Data: &data}, nil
 }

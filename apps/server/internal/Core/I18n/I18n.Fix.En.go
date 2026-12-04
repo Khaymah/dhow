@@ -116,6 +116,8 @@ var enFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"GITLAB_PROJECT_ACCESS":                "Write the full project path, such as group/name, and check that your role in it is Maintainer or Owner.",
 	"GITLAB_UNAVAILABLE":                   "Check that GitLab is running and accepts connections from the server, then try again in a moment.",
 	"REPOSITORY_MANAGED_BY_PROVIDER":       "Unlink the repository and link it again, so Dhow works with a new key and a new secret.",
+	"GITHUB_MEMBERS_PERMISSION_MISSING":    "Grant the App the organization permission \"Members: read\" in its settings on GitHub, accept the new permission request on the installation, then connect again.",
+	"GITHUB_REPOSITORIES_TOO_MANY":         "Install the App only on the repositories you need, then try again.",
 	"RUN_NOT_RERUNNABLE":                   "Start a new run instead. Only a failed or canceled run can run again.",
 	"RUN_NOT_AWAITING_APPROVAL":            "Reload the page to see the current state of the run.",
 	"SHA_NOT_ON_REF":                       "Push the commit to the branch or tag, wait for the webhook, then run again.",

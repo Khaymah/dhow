@@ -6584,8 +6584,13 @@ export interface components {
             DefaultBranch: string;
             Private: boolean;
         };
+        GitConnectionRepositories: {
+            Repositories: components["schemas"]["GitConnectionRepository"][];
+            /** @description True when the installation has more repositories than the 500 listed here. */
+            Truncated: boolean;
+        };
         GitConnectionRepositoriesResponse: components["schemas"]["Envelope"] & {
-            Data?: components["schemas"]["GitConnectionRepository"][];
+            Data?: components["schemas"]["GitConnectionRepositories"];
         };
         OverviewJobs: {
             /** @description Jobs in the `leased` or `running` state. */
@@ -11416,7 +11421,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The repositories, at most 500. */
+            /** @description The repositories, at most 500. `Truncated` says there are more. */
             200: {
                 headers: {
                     [name: string]: unknown;
