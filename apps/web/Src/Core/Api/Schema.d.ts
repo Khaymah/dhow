@@ -3046,6 +3046,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{id}/projects/{projectId}/repository/gitlab/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The GitLab addresses the instance owner registered an application for
+         * @description Needs `project.manage` on the project. Lists the `BaseUrl` of every registered GitLab OAuth application and the `RedirectUri` the owner gave GitLab. A client secret never comes back. An empty list means "Connect GitLab" cannot start, and the manual link is the way.
+         */
+        get: operations["listGitLabChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/projects/{projectId}/repository/gitlab/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start "Connect GitLab" with OAuth2
+         * @description Needs `project.manage` on the project, and the project needs no repository (409 `REPOSITORY_ALREADY_LINKED`). Answers the GitLab sign-in address for the browser (state and PKCE, 10 minutes, one use). `Project` is the full path of the GitLab project, or its number. Dhow uses the OAuth token for this one connection only, makes the read-only deploy key, the webhook and a narrow project access token, then revokes and forgets the user token. An address with no registered application answers 422 `GITLAB_APP_NOT_REGISTERED`, and a server with no `DHOW_PUBLIC_URL` answers 422 `GITLAB_PUBLIC_URL_MISSING`. A user can start 20 times an hour.
+         */
+        post: operations["startGitLabFlow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/projects/{projectId}/repository/gitlab/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish "Connect GitLab" with the code GitLab returned
+         * @description Needs `project.manage` on the project, from the same user and project that started. Checks the state, exchanges the code with PKCE, refuses a token without the `api` scope (422 `GITLAB_SCOPE_MISSING`) or a user who is not Maintainer on the project (422 `GITLAB_PROJECT_ACCESS`), then makes the deploy key, the webhook and the project token in GitLab and links the repository. The user token is revoked before the answer, and nothing keeps it. A state that is wrong, used or older than 10 minutes answers 400 `GITLAB_FLOW_INVALID`. The host key waits for confirmation like a generic repository.
+         */
+        post: operations["completeGitLabFlow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/projects/{projectId}/repository/gitlab/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link a GitLab project by hand
+         * @description Needs `project.manage` on the project. For a GitLab with no registered application. Dhow makes the deploy key and the webhook secret and shows them once; the user adds both in GitLab. There is no API token, so Dhow sends no commit statuses and cannot check that a pushed commit is still the head of its branch before the run. The webhook goes to the address `WebhookUrl` with `X-Gitlab-Token` set to the secret.
+         */
+        post: operations["linkGitLabManually"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instance/settings/gitlab-applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The GitLab OAuth applications of this instance
+         * @description Needs `instance.settings.manage`. One application for each GitLab address (GitLab.com or a self-managed server). The client secret is write-only and never comes back. `RedirectUri` is what the owner enters in GitLab.
+         */
+        get: operations["listGitLabApplications"];
+        /**
+         * Register or replace a GitLab OAuth application
+         * @description Needs `instance.settings.manage`. Replaces the application of the same `BaseUrl`. The address must be `https://` with a DNS name. In GitLab, create the application with the `api` scope, as confidential, with the `RedirectUri` of this instance.
+         */
+        put: operations["saveGitLabApplication"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instance/settings/gitlab-applications/{applicationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a GitLab OAuth application
+         * @description Needs `instance.settings.manage`. Repositories that are already linked keep working, because they use their own deploy key and webhook. New connections to that address cannot start until another application is saved.
+         */
+        delete: operations["removeGitLabApplication"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{id}/projects/{projectId}/runs": {
         parameters: {
             query?: never;
@@ -6249,10 +6373,10 @@ export interface components {
         /** @enum {string} */
         GitTransport: "https" | "ssh";
         /**
-         * @description `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it.
+         * @description `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it. `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the head check are off until the repository is unlinked and linked again. Webhooks are still accepted.
          * @enum {string}
          */
-        RepositoryState: "ready" | "host_key_unconfirmed" | "connection_suspended" | "connection_revoked";
+        RepositoryState: "ready" | "host_key_unconfirmed" | "connection_suspended" | "connection_revoked" | "gitlab_token_lost";
         Repository: {
             /** Format: uuid */
             Id: string;
@@ -6277,6 +6401,13 @@ export interface components {
             /** @description The `SHA256:` fingerprint of a fetched host key that waits for confirmation. */
             PendingHostKeyFingerprint?: string;
             State: components["schemas"]["RepositoryState"];
+            /**
+             * @description For GitLab: `oauth` when Dhow made the deploy key and the webhook through the API, `manual` when the user added them. Absent for generic Git.
+             * @enum {string}
+             */
+            SetupMode?: "oauth" | "manual";
+            /** @description True when Dhow can send commit statuses and check the head of a ref through the API (GitLab with a project token). False or absent otherwise. */
+            CommitStatuses?: boolean;
             /**
              * Format: date-time
              * @description When a correctly signed webhook last arrived.
@@ -6313,6 +6444,65 @@ export interface components {
         };
         WebhookSecretResponse: components["schemas"]["Envelope"] & {
             Data?: components["schemas"]["RepositoryWithSecret"];
+        };
+        /** @description The address of the GitLab server, such as `https://gitlab.com`. `https://` only, a DNS name, no password, query or fragment. A trailing slash is dropped. */
+        GitLabBaseUrl: string;
+        GitLabChoice: {
+            BaseUrl: string;
+            RedirectUri: string;
+        };
+        GitLabChoicesResponse: components["schemas"]["Envelope"] & {
+            Data?: components["schemas"]["GitLabChoice"][];
+        };
+        StartGitLabFlowRequest: {
+            BaseUrl: components["schemas"]["GitLabBaseUrl"];
+            /** @description The full path of the GitLab project, such as `group/subgroup/name`, or its number. */
+            Project: string;
+        };
+        GitLabFlow: {
+            /** @description The GitLab address to open in the browser. */
+            AuthorizeUrl: string;
+            /** Format: date-time */
+            ExpiresAt: string;
+        };
+        GitLabFlowResponse: components["schemas"]["Envelope"] & {
+            Data?: components["schemas"]["GitLabFlow"];
+        };
+        CompleteGitLabFlowRequest: {
+            State: string;
+            Code: string;
+        };
+        LinkGitLabManuallyRequest: {
+            BaseUrl: components["schemas"]["GitLabBaseUrl"];
+            /** @description The full path of the GitLab project, such as `group/subgroup/name`. */
+            Project: string;
+            /** @description The SSH address, when it is not `ssh://git@<host of BaseUrl>/<Project>.git` (a custom SSH port, for example). Its host must be the host of `BaseUrl`. */
+            CloneUrl?: string;
+            /** @description Defaults to `main`. */
+            DefaultBranch?: string;
+        };
+        GitLabApplication: {
+            /** Format: uuid */
+            Id: string;
+            BaseUrl: string;
+            ClientId: string;
+            RedirectUri: string;
+            /** Format: date-time */
+            CreatedAt: string;
+            /** Format: date-time */
+            UpdatedAt: string;
+        };
+        GitLabApplicationResponse: components["schemas"]["Envelope"] & {
+            Data?: components["schemas"]["GitLabApplication"];
+        };
+        GitLabApplicationsResponse: components["schemas"]["Envelope"] & {
+            Data?: components["schemas"]["GitLabApplication"][];
+        };
+        SaveGitLabApplicationRequest: {
+            BaseUrl: components["schemas"]["GitLabBaseUrl"];
+            ClientId: string;
+            /** @description Write-only. It is sealed in the database and never comes back. */
+            ClientSecret: string;
         };
         ConfirmHostKeyRequest: {
             Fingerprint: string;
@@ -11233,6 +11423,183 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GitConnectionRepositoriesResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listGitLabChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The addresses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitLabChoicesResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    startGitLabFlow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartGitLabFlowRequest"];
+            };
+        };
+        responses: {
+            /** @description Where to send the browser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitLabFlowResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    completeGitLabFlow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteGitLabFlowRequest"];
+            };
+        };
+        responses: {
+            /** @description The linked repository. The webhook is already in GitLab, so no secret is shown. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    linkGitLabManually: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkGitLabManuallyRequest"];
+            };
+        };
+        responses: {
+            /** @description The link, with the webhook secret shown once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkRepositoryResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listGitLabApplications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The applications. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitLabApplicationsResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveGitLabApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveGitLabApplicationRequest"];
+            };
+        };
+        responses: {
+            /** @description The application, without its secret. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitLabApplicationResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeGitLabApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The application was removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"];
                 };
             };
             default: components["responses"]["Error"];

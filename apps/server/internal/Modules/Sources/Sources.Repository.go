@@ -129,6 +129,9 @@ func (s *Service) Link(ctx context.Context, org, project uuid.UUID, in models.Li
 			return err
 		}
 		if current.Provider != models.ProviderGeneric {
+			if current.Provider == models.ProviderGitLab {
+				return apperrors.RepositoryManaged()
+			}
 			return apperrors.RepositoryAlreadyLinked()
 		}
 		var row sqlc.Repository
