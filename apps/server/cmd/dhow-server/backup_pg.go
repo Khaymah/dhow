@@ -75,7 +75,7 @@ func pgToolArgv(flagValue, fallback string) ([]string, error) {
 func (t pgTarget) run(ctx context.Context, tool []string, args []string, stdin, stdout *os.File) error {
 	argv := append(append([]string{}, tool[1:]...), args...)
 	cmd := exec.CommandContext(ctx, tool[0], argv...) //nolint:gosec // The tool is the operator's own command and every other value is built here, with no shell.
-	cmd.Env = config.BackupChildEnv(t.password)
+	cmd.Env = config.BackupChildEnv(t.password, tool[0])
 	cmd.Stdin, cmd.Stdout = stdin, stdout
 	var tail stderrTail
 	cmd.Stderr = &tail

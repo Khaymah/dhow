@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,7 +21,6 @@ const (
 	BackupMaxConfigBytes   = 64 << 20
 	BackupMaxConfigEntries = 20_000
 	backupPgConnectTimeout = "PGCONNECT_TIMEOUT=15"
-	pgVariablePrefix       = "PG"
 	pgPasswordVariable     = "PGPASSWORD="
 )
 
@@ -28,18 +28,23 @@ func BackupKeyCredential(getenv func(string) string) string {
 	return credentialPath(getenv(EnvCredentialsDirectory), CredentialBackupKey)
 }
 
-var proxyVariables = []string{"HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"}
+var backupChildVariables = []string{"PATH", "HOME", "TMPDIR", "TZ", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES"}
 
-func proxyVariable(kv string) bool {
-	name, _, _ := strings.Cut(kv, "=")
-	return slices.ContainsFunc(proxyVariables, func(v string) bool { return strings.EqualFold(name, v) })
+var backupContainerVariables = []string{
+	"DOCKER_HOST", "DOCKER_CONFIG", "DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH", "XDG_RUNTIME_DIR", "CONTAINER_HOST",
 }
 
-func BackupChildEnv(password string) []string {
+var containerTools = []string{"docker", "podman"}
+
+func BackupChildEnv(password, tool string) []string {
+	allowed := backupChildVariables
+	if slices.Contains(containerTools, filepath.Base(tool)) {
+		allowed = append(slices.Clone(allowed), backupContainerVariables...)
+	}
 	var env []string
-	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, pgVariablePrefix) && !proxyVariable(kv) {
-			env = append(env, kv)
+	for _, name := range allowed {
+		if v, ok := os.LookupEnv(name); ok {
+			env = append(env, name+"="+v)
 		}
 	}
 	env = append(env, backupPgConnectTimeout)

@@ -9,18 +9,56 @@ import (
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
 )
 
+func names(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
+		out = append(out, name)
+	}
+	return out
+}
+
 func TestTheBackupToolsDoNotInheritProxyVariables(t *testing.T) {
-	t.Setenv("HTTPS_PROXY", "https://user:token@proxy.example:3128")
+	t.Setenv("DHOW_SECRET_KEY", "canary-secret-key-canary-secret-key")
+	t.Setenv("DHOW_DATABASE_URL", "postgres://db/x?marker=canary")
+	t.Setenv("HTTPS_PROXY", "https://proxy.example:3128/canary")
 	t.Setenv("https_proxy", "https://proxy.example:3128")
 	t.Setenv("HTTP_PROXY", "http://proxy.example:3128")
 	t.Setenv("ALL_PROXY", "socks5://proxy.example:1080")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "canary")
 	t.Setenv("PGHOST", "elsewhere")
-	t.Setenv("DHOW_BACKUP_TEST_KEEP", "yes")
-	env := config.BackupChildEnv("pw")
+	t.Setenv("DOCKER_HOST", "tcp://docker.example:2375")
+	t.Setenv("PATH", "/usr/bin")
+	t.Setenv("LANG", "C.UTF-8")
+	env := config.BackupChildEnv("pw", "pg_dump")
+	assert.ElementsMatch(t, []string{"PATH", "LANG", "PGCONNECT_TIMEOUT", "PGPASSWORD"}, namesWithoutOptional(env))
 	for _, kv := range env {
-		name, _, _ := strings.Cut(kv, "=")
-		assert.NotContains(t, []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "ALL_PROXY", "PGHOST"}, name)
+		assert.NotContains(t, kv, "canary")
 	}
-	assert.Contains(t, env, "DHOW_BACKUP_TEST_KEEP=yes")
+	assert.Contains(t, env, "PATH=/usr/bin")
 	assert.Contains(t, env, "PGPASSWORD=pw")
+}
+
+func namesWithoutOptional(env []string) []string {
+	var out []string
+	for _, name := range names(env) {
+		if name != "HOME" && name != "TMPDIR" && name != "TZ" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func TestOnlyAContainerToolGetsItsContainerVariables(t *testing.T) {
+	t.Setenv("DOCKER_HOST", "tcp://docker.example:2375")
+	t.Setenv("DHOW_SECRET_KEY", "canary-secret-key-canary-secret-key")
+	t.Setenv("HTTPS_PROXY", "https://proxy.example:3128")
+	assert.Contains(t, config.BackupChildEnv("", "/usr/bin/docker"), "DOCKER_HOST=tcp://docker.example:2375")
+	assert.Contains(t, config.BackupChildEnv("", "podman"), "DOCKER_HOST=tcp://docker.example:2375")
+	assert.NotContains(t, names(config.BackupChildEnv("", "pg_dump")), "DOCKER_HOST")
+	for _, tool := range []string{"docker", "pg_dump"} {
+		got := names(config.BackupChildEnv("", tool))
+		assert.NotContains(t, got, "DHOW_SECRET_KEY")
+		assert.NotContains(t, got, "HTTPS_PROXY")
+	}
 }
