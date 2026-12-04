@@ -9,6 +9,8 @@ var localeVariables = []string{"LC_ALL", "LC_MESSAGES", "LANG"}
 
 func LocaleFromEnv() string { return Locale(os.Getenv) }
 
+func UpdateCheckFromEnv() string { return strings.TrimSpace(os.Getenv(EnvUpdateCheckName)) }
+
 func Locale(getenv func(string) string) string {
 	for _, name := range localeVariables {
 		if v := strings.TrimSpace(getenv(name)); v != "" {

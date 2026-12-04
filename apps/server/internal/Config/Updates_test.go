@@ -23,7 +23,7 @@ func TestUpdatesDefaultsToTheOfficialFeedWithoutAProxy(t *testing.T) {
 func TestUpdatesMirrorAndProxyOpenOnlyThePrivateRanges(t *testing.T) {
 	m := valid()
 	m[config.EnvUpdateURL] = "https://mirror.corp.example/dhow/updates"
-	m[config.EnvHTTPSProxy] = "http://user:pass@proxy.corp.example:3128"
+	m[config.EnvHTTPSProxy] = "https://user:pass@proxy.corp.example:3128"
 	cfg, err := config.Load(env(m))
 	require.NoError(t, err)
 	assert.Equal(t, "https://mirror.corp.example/dhow/updates/", cfg.Updates.URL.String())

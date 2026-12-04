@@ -12,9 +12,10 @@ import (
 )
 
 const (
-	EnvUpdateURL    = "DHOW_UPDATE_URL"
-	EnvHTTPSProxy   = "HTTPS_PROXY"
-	envHTTPSProxyLc = "https_proxy"
+	EnvUpdateURL       = "DHOW_UPDATE_URL"
+	EnvHTTPSProxy      = "HTTPS_PROXY"
+	EnvUpdateCheckName = "DHOW_UPDATE_CHECK"
+	envHTTPSProxyLc    = "https_proxy"
 
 	UpdateFeedStateSealLabel = "dhow/update-feed-state/v1"
 	UpdateFeedStateMacLabel  = "dhow/update-feed-state-mac/v1"
@@ -100,6 +101,9 @@ func parseProxyURL(v string) (*url.URL, error) {
 	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.RawQuery != "" || u.Fragment != "" ||
 		(u.Path != "" && u.Path != "/") {
 		return nil, errors.New("must look like http://proxy.example.com:3128")
+	}
+	if u.User != nil && u.Scheme == "http" {
+		return nil, errors.New("must use https:// when it carries credentials, because http:// would send them in clear text")
 	}
 	return u, nil
 }

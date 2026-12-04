@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -27,10 +28,17 @@ func BackupKeyCredential(getenv func(string) string) string {
 	return credentialPath(getenv(EnvCredentialsDirectory), CredentialBackupKey)
 }
 
+var proxyVariables = []string{"HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"}
+
+func proxyVariable(kv string) bool {
+	name, _, _ := strings.Cut(kv, "=")
+	return slices.ContainsFunc(proxyVariables, func(v string) bool { return strings.EqualFold(name, v) })
+}
+
 func BackupChildEnv(password string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, pgVariablePrefix) {
+		if !strings.HasPrefix(kv, pgVariablePrefix) && !proxyVariable(kv) {
 			env = append(env, kv)
 		}
 	}
