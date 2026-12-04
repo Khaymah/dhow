@@ -261,8 +261,9 @@ paths:
         Needs `instance.settings.manage`. Verifies the feed exactly as the background check does, under the same
         advisory lock, and answers with the new state. A feed that is unreachable, expired or fails verification is
         not an error of this call: the answer is `200` and `LastErrorCode` says why, and the stored feed state is the
-        one from before the call. Asking again within a minute of the last check does not connect again. When the
-        check is off the answer is `409 UPDATE_CHECK_OFF` and no connection is made.
+        one from before the call. Asking again within a minute of the last check, or while another instance is
+        checking, answers `429 RATE_LIMITED` with `Retry-After` and does not connect. When the check is off the answer
+        is `409 UPDATE_CHECK_OFF` and no connection is made.
       security:
         - SessionCookie: []
           CsrfToken: []

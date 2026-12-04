@@ -1240,6 +1240,7 @@ type UpdateFeedState struct {
 	LatestVersion      string
 	LatestRelease      []byte
 	NotifiedVersion    string
+	StateResetAt       *time.Time
 }
 
 type User struct {

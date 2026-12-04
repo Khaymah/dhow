@@ -37,7 +37,7 @@ func (q *Queries) EnsureUpdateFeedState(ctx context.Context) error {
 
 const getUpdateFeedState = `-- name: GetUpdateFeedState :one
 SELECT "Id", "StateSealed", "TimestampExpiresAt", "VerifiedAt", "CheckedAt", "NextCheckAt", "LastErrorCode", "ClockSkewSeconds",
-       "ClockSkewed", "LatestVersion", "LatestRelease", "NotifiedVersion"
+       "ClockSkewed", "LatestVersion", "LatestRelease", "NotifiedVersion", "StateResetAt"
 FROM "UpdateFeedState"
 WHERE NOT "IsDeleted"
 `
@@ -55,6 +55,7 @@ type GetUpdateFeedStateRow struct {
 	LatestVersion      string
 	LatestRelease      []byte
 	NotifiedVersion    string
+	StateResetAt       *time.Time
 }
 
 func (q *Queries) GetUpdateFeedState(ctx context.Context) (GetUpdateFeedStateRow, error) {
@@ -73,6 +74,7 @@ func (q *Queries) GetUpdateFeedState(ctx context.Context) (GetUpdateFeedStateRow
 		&i.LatestVersion,
 		&i.LatestRelease,
 		&i.NotifiedVersion,
+		&i.StateResetAt,
 	)
 	return i, err
 }
@@ -115,6 +117,17 @@ func (q *Queries) ListUpdateRecipients(ctx context.Context) ([]ListUpdateRecipie
 		return nil, err
 	}
 	return items, nil
+}
+
+const markUpdateStateReset = `-- name: MarkUpdateStateReset :exec
+UPDATE "UpdateFeedState"
+SET "StateResetAt" = $1, "UpdatedAt" = now()
+WHERE NOT "IsDeleted" AND "StateResetAt" IS NULL
+`
+
+func (q *Queries) MarkUpdateStateReset(ctx context.Context, resetAt *time.Time) error {
+	_, err := q.db.Exec(ctx, markUpdateStateReset, resetAt)
+	return err
 }
 
 const markUpdateVersionNotified = `-- name: MarkUpdateVersionNotified :exec
@@ -195,8 +208,9 @@ const saveVerifiedUpdateFeedState = `-- name: SaveVerifiedUpdateFeedState :execr
 UPDATE "UpdateFeedState"
 SET "StateSealed" = $1, "TimestampExpiresAt" = $2, "VerifiedAt" = $3,
     "CheckedAt" = $4, "NextCheckAt" = $5, "LastErrorCode" = '', "ClockSkewSeconds" = $6,
-    "ClockSkewed" = $7, "LatestVersion" = $8, "LatestRelease" = $9, "UpdatedAt" = now()
-WHERE NOT "IsDeleted"
+    "ClockSkewed" = $7, "LatestVersion" = $8, "LatestRelease" = $9, "StateResetAt" = NULL,
+    "UpdatedAt" = now()
+WHERE NOT "IsDeleted" AND "StateSealed" IS NOT DISTINCT FROM $10::bytea
 `
 
 type SaveVerifiedUpdateFeedStateParams struct {
@@ -209,6 +223,7 @@ type SaveVerifiedUpdateFeedStateParams struct {
 	ClockSkewed        bool
 	LatestVersion      string
 	LatestRelease      []byte
+	OldStateSealed     []byte
 }
 
 func (q *Queries) SaveVerifiedUpdateFeedState(ctx context.Context, arg SaveVerifiedUpdateFeedStateParams) (int64, error) {
@@ -222,6 +237,7 @@ func (q *Queries) SaveVerifiedUpdateFeedState(ctx context.Context, arg SaveVerif
 		arg.ClockSkewed,
 		arg.LatestVersion,
 		arg.LatestRelease,
+		arg.OldStateSealed,
 	)
 	if err != nil {
 		return 0, err

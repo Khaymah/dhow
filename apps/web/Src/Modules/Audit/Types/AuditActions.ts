@@ -136,6 +136,7 @@ export const AUDIT_ACTIONS: Readonly<Record<string, IAuditAction>> = {
   'system.updates.available': { Icon: 'download', Bad: false },
   'system.updates.check_requested': { Icon: 'download', Bad: false },
   'system.updates.check_failed': { Icon: 'alert', Bad: true },
+  'system.updates.state_reset': { Icon: 'alert', Bad: true },
   'system.keys.activated': { Icon: 'key', Bad: false },
   'system.keys.exported': { Icon: 'key', Bad: false },
   'system.keys.discarded': { Icon: 'alert', Bad: true },

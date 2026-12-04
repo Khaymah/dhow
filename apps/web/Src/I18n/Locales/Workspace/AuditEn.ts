@@ -13,6 +13,7 @@ export const AuditEn: Record<keyof typeof AuditAr, string> = {
   'audit.action.system.updates.available': 'New version appeared',
   'audit.action.system.updates.check_requested': 'Update check requested',
   'audit.action.system.updates.check_failed': 'Update check failed',
+  'audit.action.system.updates.state_reset': 'Update feed verified again from the built-in root',
   'audit.action.system.keys.activated': 'New key encryption key version activated',
   'audit.action.system.keys.exported': 'Keyring exported',
   'audit.action.system.keys.discarded': 'Unreadable secrets discarded',

@@ -536,6 +536,7 @@ type Querier interface {
 	MarkReleaseHostsUnknown(ctx context.Context, arg MarkReleaseHostsUnknownParams) (int64, error)
 	MarkSetupTokenUsed(ctx context.Context, arg MarkSetupTokenUsedParams) error
 	MarkUnusedBlobs(ctx context.Context, arg MarkUnusedBlobsParams) ([][]byte, error)
+	MarkUpdateStateReset(ctx context.Context, resetAt *time.Time) error
 	MarkUpdateVersionNotified(ctx context.Context, version string) error
 	NextAuditId(ctx context.Context) (uuid.UUID, error)
 	NextFencingToken(ctx context.Context) (int64, error)

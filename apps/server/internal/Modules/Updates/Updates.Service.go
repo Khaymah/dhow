@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"math/big"
 	"time"
 
@@ -100,6 +101,12 @@ func randomJitter() time.Duration {
 	return time.Duration(n.Int64()) - config.UpdateCheckJitter
 }
 
+var errStateMoved = errors.New("the stored update feed state changed during the check")
+
+func clampSeconds(d time.Duration) int32 {
+	return int32(min(max(int64(d/time.Second), math.MinInt32), math.MaxInt32))
+}
+
 type mode int
 
 const (
@@ -118,19 +125,20 @@ func (s *Service) Tick(ctx context.Context) error {
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("read the update feed state: %w", err)
 	}
-	return s.run(ctx, modeScheduled)
+	_, err = s.run(ctx, modeScheduled)
+	return err
 }
 
-func (s *Service) run(ctx context.Context, m mode) error {
+func (s *Service) run(ctx context.Context, m mode) (bool, error) {
 	conn, err := s.db.Acquire(ctx)
 	if err != nil {
-		return fmt.Errorf("acquire a connection for the update check: %w", err)
+		return false, fmt.Errorf("acquire a connection for the update check: %w", err)
 	}
 	defer conn.Release()
 	q := sqlc.New(conn)
 	locked, err := q.TryUpdateCheckLock(ctx, config.UpdateCheckLockKey)
 	if err != nil || !locked {
-		return err
+		return false, err
 	}
 	defer func() {
 		released, unlockErr := q.ReleaseUpdateCheckLock(context.WithoutCancel(ctx), config.UpdateCheckLockKey)
@@ -141,22 +149,22 @@ func (s *Service) run(ctx context.Context, m mode) error {
 	return s.checkLocked(ctx, q, m)
 }
 
-func (s *Service) openState(ctx context.Context, row sqlc.GetUpdateFeedStateRow) updatefeed.State {
+func (s *Service) openState(ctx context.Context, row sqlc.GetUpdateFeedStateRow) (updatefeed.State, bool) {
 	if len(row.StateSealed) == 0 {
-		return updatefeed.State{}
+		return updatefeed.State{}, false
 	}
 	plain, err := s.state.Open(ctx, keys.InstanceOwner(), stateContext(row.Id), row.StateSealed)
 	if err != nil {
 		s.log.WarnContext(ctx, "the stored update feed state cannot be opened; the feed is verified again from the built-in root")
-		return updatefeed.State{}
+		return updatefeed.State{}, true
 	}
 	defer clear(plain)
 	state, err := decodeState(plain, s.stateKey)
 	if err != nil {
 		s.log.WarnContext(ctx, "the stored update feed state is not valid; the feed is verified again from the built-in root")
-		return updatefeed.State{}
+		return updatefeed.State{}, true
 	}
-	return state
+	return state, false
 }
 
 func (s *Service) sealState(ctx context.Context, q *sqlc.Queries, id uuid.UUID, state updatefeed.State) ([]byte, error) {
@@ -168,22 +176,25 @@ func (s *Service) sealState(ctx context.Context, q *sqlc.Queries, id uuid.UUID, 
 	return s.state.SealIn(ctx, q, keys.InstanceOwner(), stateContext(id), plain)
 }
 
-func (s *Service) checkLocked(ctx context.Context, q *sqlc.Queries, m mode) error {
+func (s *Service) checkLocked(ctx context.Context, q *sqlc.Queries, m mode) (bool, error) {
 	if err := q.EnsureUpdateFeedState(ctx); err != nil {
-		return fmt.Errorf("create the update feed state: %w", err)
+		return false, fmt.Errorf("create the update feed state: %w", err)
 	}
 	row, err := q.GetUpdateFeedState(ctx)
 	if err != nil {
-		return fmt.Errorf("read the update feed state: %w", err)
+		return false, fmt.Errorf("read the update feed state: %w", err)
 	}
 	now := s.now().UTC()
 	switch {
 	case m == modeScheduled && row.NextCheckAt != nil && now.Before(*row.NextCheckAt):
-		return nil
+		return false, nil
 	case m == modeManual && row.CheckedAt != nil && now.Sub(*row.CheckedAt) < config.UpdateManualCooldown:
-		return nil
+		return false, nil
 	}
-	state := s.openState(ctx, row)
+	state, reset := s.openState(ctx, row)
+	if reset {
+		s.noteReset(ctx, q, row, now)
+	}
 	if m == modeManual {
 		state.ETag = ""
 	}
@@ -193,13 +204,28 @@ func (s *Service) checkLocked(ctx context.Context, q *sqlc.Queries, m mode) erro
 	if err == nil {
 		err = s.accept(checkCtx, q, row, result, now)
 	}
-	if err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return s.fail(ctx, q, row, err, now)
+	switch {
+	case err == nil:
+		return true, nil
+	case ctx.Err() != nil:
+		return true, ctx.Err()
+	case errors.Is(err, errStateMoved):
+		s.log.WarnContext(ctx, "another instance saved a newer update feed state first; this result was dropped")
+		return true, nil
+	default:
+		return true, s.fail(ctx, q, row, err, now)
 	}
-	return nil
+}
+
+func (s *Service) noteReset(ctx context.Context, q *sqlc.Queries, row sqlc.GetUpdateFeedStateRow, now time.Time) {
+	if row.StateResetAt != nil {
+		return
+	}
+	if err := q.MarkUpdateStateReset(ctx, &now); err != nil {
+		s.log.WarnContext(ctx, "the update feed state reset was not recorded", "error", err)
+		return
+	}
+	s.publish(ctx, eventbus.SystemUpdatesStateReset, nil, nil)
 }
 
 func (s *Service) nextCheck(now time.Time) time.Time {
@@ -230,11 +256,15 @@ func (s *Service) accept(ctx context.Context, q *sqlc.Queries, row sqlc.GetUpdat
 		return err
 	}
 	expires := res.State.TimestampExpires.UTC()
-	if _, err := q.SaveVerifiedUpdateFeedState(ctx, sqlc.SaveVerifiedUpdateFeedStateParams{
-		StateSealed: sealed, TimestampExpiresAt: &expires, VerifiedAt: &now, CheckedAt: &now, NextCheckAt: ptr(s.nextCheck(now)),
-		ClockSkewSeconds: int32(res.ClockSkew.Seconds()), ClockSkewed: res.ClockSkewed, LatestVersion: version, LatestRelease: latest,
-	}); err != nil {
+	saved, err := q.SaveVerifiedUpdateFeedState(ctx, sqlc.SaveVerifiedUpdateFeedStateParams{
+		OldStateSealed: row.StateSealed, StateSealed: sealed, TimestampExpiresAt: &expires, VerifiedAt: &now, CheckedAt: &now, NextCheckAt: ptr(s.nextCheck(now)),
+		ClockSkewSeconds: clampSeconds(res.ClockSkew), ClockSkewed: res.ClockSkewed, LatestVersion: version, LatestRelease: latest,
+	})
+	if err != nil {
 		return fmt.Errorf("save the update feed state: %w", err)
+	}
+	if saved == 0 {
+		return errStateMoved
 	}
 	if rel != nil {
 		s.announce(ctx, q, row, *rel)
@@ -291,8 +321,12 @@ func (s *Service) Check(ctx context.Context) (models.Status, error) {
 	if !s.settings().Check {
 		return models.Status{}, apperrors.UpdateCheckOff()
 	}
-	if err := s.run(ctx, modeManual); err != nil {
+	ran, err := s.run(ctx, modeManual)
+	if err != nil {
 		return models.Status{}, err
+	}
+	if !ran {
+		return models.Status{}, apperrors.RateLimited(config.UpdateManualCooldown)
 	}
 	s.publish(ctx, eventbus.SystemUpdatesCheckRequested, &p.UserID, nil)
 	return s.status(ctx)
@@ -331,6 +365,7 @@ func (s *Service) status(ctx context.Context) (models.Status, error) {
 	}
 	now := s.now().UTC()
 	out.CheckedAt, out.VerifiedAt, out.NextCheckAt, out.TimestampExpiresAt = row.CheckedAt, row.VerifiedAt, row.NextCheckAt, row.TimestampExpiresAt
+	out.StateReset = row.StateResetAt != nil
 	out.LastErrorCode, out.ClockSkewed, out.ClockSkewSeconds = row.LastErrorCode, row.ClockSkewed, row.ClockSkewSeconds
 	out.Expired = row.LastErrorCode == updatefeed.CodeExpired || (row.TimestampExpiresAt != nil && now.After(*row.TimestampExpiresAt))
 	out.Stale = cfg.Check && ((row.VerifiedAt == nil && row.CheckedAt != nil) || (row.VerifiedAt != nil && now.Sub(*row.VerifiedAt) > config.UpdateStaleAfter))
@@ -351,6 +386,6 @@ func (s *Service) Facts(ctx context.Context) (installer.FeedFacts, bool) {
 	}
 	return installer.FeedFacts{
 		Enabled: status.Enabled, Checked: status.CheckedAt != nil, ErrorCode: status.LastErrorCode, Stale: status.Stale,
-		Expired: status.Expired, ClockSkewed: status.ClockSkewed,
+		Expired: status.Expired, ClockSkewed: status.ClockSkewed, StateReset: status.StateReset,
 	}, true
 }

@@ -15,6 +15,7 @@ type FeedFacts struct {
 	Stale       bool
 	Expired     bool
 	ClockSkewed bool
+	StateReset  bool
 }
 
 func FeedFinding(m Messages, f FeedFacts) Finding {
@@ -23,6 +24,8 @@ func FeedFinding(m Messages, f FeedFacts) Finding {
 		return Finding{Severity: SeverityInfo, Title: m.T(KeyCheckUpdateOff)}
 	case f.ErrorCode == feedCodeSignature || f.ErrorCode == feedCodeRollback:
 		return Finding{Severity: SeverityFail, Title: m.T(KeyCheckUpdateError, f.ErrorCode), Advice: m.T(KeyAdviceUpdateTrust)}
+	case f.StateReset:
+		return Finding{Severity: SeverityWarn, Title: m.T(KeyCheckUpdateReset), Advice: m.T(KeyAdviceUpdateReset)}
 	case f.Expired:
 		return Finding{Severity: SeverityWarn, Title: m.T(KeyCheckUpdateExpired), Advice: m.T(KeyAdviceUpdateFeed)}
 	case f.ErrorCode != "":

@@ -18,6 +18,7 @@ const (
 	SystemUpdatesAvailable       = "system.updates.available"
 	SystemUpdatesCheckRequested  = "system.updates.check_requested"
 	SystemUpdatesCheckFailed     = "system.updates.check_failed"
+	SystemUpdatesStateReset      = "system.updates.state_reset"
 
 	IdentityOrganizationUpdated = "identity.organization.updated"
 
@@ -179,6 +180,7 @@ func AuditedEvents() []string {
 		SystemUpdatesAvailable,
 		SystemUpdatesCheckRequested,
 		SystemUpdatesCheckFailed,
+		SystemUpdatesStateReset,
 		IdentityOrganizationUpdated,
 		IdentityOrganizationCreated,
 		IdentityOwnershipTransferred,

@@ -26,4 +26,5 @@ type Status struct {
 	Expired            bool
 	ClockSkewed        bool
 	ClockSkewSeconds   int32
+	StateReset         bool
 }

@@ -11,6 +11,7 @@ export const AuditAr = {
   'audit.action.system.updates.available': 'ظهور نسخة جديدة',
   'audit.action.system.updates.check_requested': 'طلب فحص التحديثات',
   'audit.action.system.updates.check_failed': 'فشل فحص التحديثات',
+  'audit.action.system.updates.state_reset': 'إعادة التحقق من الموجز من الجذر المضمّن',
   'audit.action.system.keys.activated': 'تفعيل إصدار جديد من مفتاح التغليف',
   'audit.action.system.keys.exported': 'تصدير سلسلة المفاتيح',
   'audit.action.system.keys.discarded': 'مسح الأسرار التي لا يمكن فتحها',

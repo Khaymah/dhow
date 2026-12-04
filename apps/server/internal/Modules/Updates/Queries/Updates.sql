@@ -5,7 +5,7 @@ ON CONFLICT DO NOTHING;
 
 -- name: GetUpdateFeedState :one
 SELECT "Id", "StateSealed", "TimestampExpiresAt", "VerifiedAt", "CheckedAt", "NextCheckAt", "LastErrorCode", "ClockSkewSeconds",
-       "ClockSkewed", "LatestVersion", "LatestRelease", "NotifiedVersion"
+       "ClockSkewed", "LatestVersion", "LatestRelease", "NotifiedVersion", "StateResetAt"
 FROM "UpdateFeedState"
 WHERE NOT "IsDeleted";
 
@@ -13,8 +13,14 @@ WHERE NOT "IsDeleted";
 UPDATE "UpdateFeedState"
 SET "StateSealed" = @state_sealed, "TimestampExpiresAt" = @timestamp_expires_at, "VerifiedAt" = @verified_at,
     "CheckedAt" = @checked_at, "NextCheckAt" = @next_check_at, "LastErrorCode" = '', "ClockSkewSeconds" = @clock_skew_seconds,
-    "ClockSkewed" = @clock_skewed, "LatestVersion" = @latest_version, "LatestRelease" = @latest_release, "UpdatedAt" = now()
-WHERE NOT "IsDeleted";
+    "ClockSkewed" = @clock_skewed, "LatestVersion" = @latest_version, "LatestRelease" = @latest_release, "StateResetAt" = NULL,
+    "UpdatedAt" = now()
+WHERE NOT "IsDeleted" AND "StateSealed" IS NOT DISTINCT FROM sqlc.narg('old_state_sealed')::bytea;
+
+-- name: MarkUpdateStateReset :exec
+UPDATE "UpdateFeedState"
+SET "StateResetAt" = @reset_at, "UpdatedAt" = now()
+WHERE NOT "IsDeleted" AND "StateResetAt" IS NULL;
 
 -- name: SaveUnchangedUpdateFeedState :exec
 UPDATE "UpdateFeedState"
