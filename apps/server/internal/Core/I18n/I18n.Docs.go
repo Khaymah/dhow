@@ -58,7 +58,7 @@ var (
 	refLocked         = docsRef{pageSettings, "الإعدادات-المقفلة-وdoctor", "locked-settings-and-doctor"}
 	refSaving         = docsRef{pageSettings, "الحفظ", "saving"}
 	refUpdatesOff     = docsRef{pageUpdates, "إيقاف-الفحص", "turning-the-check-off"}
-	refUpdateButton   = docsRef{pageUpgrades, "الترقية-بزر-التحديث", "the-update-button"}
+	refUpdateButton   = docsRef{pageUpgrades, "الترقية-بزر-التحديث", "upgrading-with-the-update-button"}
 	refMail           = docsRef{pageSettings, "تجربة-البريد", "testing-mail"}
 	refGitHostKey     = docsRef{pageGit, "مفتاح-سيرفر-المستودع", "the-host-key"}
 	refGitDeployKey   = docsRef{pageGit, "مفتاح-المستودع", "the-deploy-key"}
