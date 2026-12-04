@@ -8,7 +8,9 @@ This page is for whoever runs a Dhow server. It explains how the server learns t
 
 The server checks the official update feed about every 6 hours, plus a random delay of up to 30 minutes so that servers do not all check at the same moment. It reads signed files, verifies their signatures, and stores the latest announced version. In this release Dhow downloads no binary and installs nothing. It only shows the instance owner the new version on the **Updates** page, and sends an email when a security update is released.
 
-When a check fails the server waits one hour, then doubles the wait up to 12 hours. The instance owner can press **Check now**, limited to one check per minute.
+When a check fails the server waits one hour, then doubles the wait up to 12 hours. The instance owner can press **Check now**, limited to one check per minute. If you ask before a minute has passed since the last check, or while another server instance is checking, the server answers `429 RATE_LIMITED` with a `Retry-After` header, makes no connection, and writes no check request to the audit log.
+
+The server needs a direct connection to PostgreSQL, because the check lock is tied to the session. Do not run it through PgBouncer in transaction mode, where the session changes between statements and the lock is lost.
 
 ## What reaches the update feed
 
@@ -40,7 +42,7 @@ The first `root.json` is built into the Dhow binary. Every downloaded file is ch
 - The file has not expired.
 - Its size is within the limit for its type.
 
-If any check fails the server rejects the whole file, what is stored stays as it was, and the error code appears on the page. The stored state is sealed with the server's key, so nothing written to the database outside that seal is believed. If it cannot be opened, the server starts again from the built-in root and verifies again.
+If any check fails the server rejects the whole file, what is stored stays as it was, and the error code appears on the page. The stored state is sealed with the server's key, so nothing written to the database outside that seal is believed. If it cannot be opened, the server starts again from the built-in root and verifies again, writes the audit event `system.updates.state_reset`, and `dhow-server doctor` shows a warning until a check succeeds. The old state stays in the database until a check succeeds and replaces it.
 
 ## Policy
 
@@ -72,7 +74,8 @@ HTTPS_PROXY=http://proxy.internal:3128
 DHOW_UPDATE_URL=https://updates.internal.example.com/dhow/
 ```
 
-- **The proxy.** Dhow reads `HTTPS_PROXY` (or `https_proxy`) for this check only, and ignores other proxy variables. The address must be `http://` or `https://` with no path. We validate the proxy address before connecting to it, and we never write its credentials in an error message.
+- **The proxy.** Dhow reads `HTTPS_PROXY` (or `https_proxy`) and uses it for the update check. The server's connection to sign-in providers (OIDC) also goes through it, and that connection reads `HTTP_PROXY` and `NO_PROXY` too, by the Go rules. No other program the server starts inherits the proxy: the backup tools start after `HTTPS_PROXY`, `HTTP_PROXY` and `ALL_PROXY` are removed from their environment. The runner and the `dhow` command each use the environment of their own process. The address must be `http://` or `https://` with no path, and credentials are not accepted with `http://` because they would be sent in clear text, so the server refuses to start. We validate the proxy address before connecting to it, and we never write its credentials in an error message.
+- **The proxy limit.** With a proxy, the proxy resolves the final host name and follows redirects, so we do not check the final destination address ourselves. What protects the content is the signature and the hash, and redirects are limited to known hosts.
 - **The mirror.** `DHOW_UPDATE_URL` is an `https://` address with no credentials and no query. Dhow reads both the signed files and the release description file from it. The signature is checked as usual, so a mirror cannot change anything.
 - **Private networks.** Dhow connects to a private address only when the proxy or the mirror is on it. Link-local addresses and cloud metadata addresses are always refused, even when a host name points to one.
 
@@ -101,4 +104,4 @@ When a new version with a security fix appears (severity other than `none`), Dho
 
 ## Checking with the doctor command
 
-`dhow-server doctor` and the **Server status** page show two checks: the health of the update check (when it last succeeded, whether it expired, whether it failed), and the difference between the server clock and the feed clock. A large difference is a warning, because it makes files look expired or from the future.
+`dhow-server doctor` and the **Server status** page show two checks: the health of the update check (when it last succeeded, whether it expired, whether it failed), and the difference between the server clock and the clock the feed server reported (a value the feed server itself supplies, which we cannot verify). A large difference is a warning, because it makes files look expired or from the future.
