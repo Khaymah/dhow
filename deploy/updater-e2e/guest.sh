@@ -69,6 +69,18 @@ sandbox_probe() {
     for i in "${!props[@]}"; do
       probe_exec "$target" "${props[@]:0:i}" "${props[@]:i+1}" && printf 'probe: works without %s\n' "${props[$i]}"
     done
+    probe_exec "$target" NoNewPrivileges=yes || printf 'probe: fails with NoNewPrivileges=yes alone\n'
+    for i in "${!props[@]}"; do
+      [[ ${props[$i]} == NoNewPrivileges=* ]] && continue
+      probe_exec "$target" NoNewPrivileges=yes "${props[$i]}" || printf 'probe: fails with NoNewPrivileges=yes and %s\n' "${props[$i]}"
+    done
+    systemd-run --quiet --wait --pipe --collect -p User=root -p NoNewPrivileges=yes -- \
+      /usr/bin/setpriv --reuid=dhow --regid=dhow --clear-groups -- "$target" version 2>&1 | tail -n 3
+    systemd-run --quiet --wait --pipe --collect -p User=root -p NoNewPrivileges=yes -- \
+      /usr/bin/grep -E '^(NoNewPrivs|Seccomp|CapBnd|CapEff)' /proc/self/status 2>&1 | tr '\n' ' '
+    printf '\n'
+    cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns /sys/kernel/security/lsm 2>&1 | tr '\n' ' '
+    printf '\n'
   fi
   rm -f "$target"
   journalctl -k --no-pager -n 200 2>&1 | grep -i -E 'apparmor|audit|denied|seccomp|landlock' | tail -n 20
