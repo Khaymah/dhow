@@ -26,6 +26,7 @@ const (
 	keepEnvironment     = "DHOW_BACKUP_KEEP="
 	databaseURLFileEnv  = "DHOW_DATABASE_URL_FILE="
 	credentialsDirEnv   = "CREDENTIALS_DIRECTORY="
+	homeEnv             = "HOME="
 	databaseTimeout     = 15 * time.Second
 	databaseQuery       = "SELECT current_setting('server_version_num')::int, pg_database_size(current_database())"
 	versionNumberDivide = 10000
@@ -171,7 +172,7 @@ func (t CommandTools) DryRun(ctx context.Context, binary, backup, workDir string
 	}
 	_, err = t.Runner.Run(ctx, Command{
 		Name: binary, Args: args, Inherit: inherit, User: t.ServiceUser,
-		Env: []string{databaseURLFileEnv + path(1), credentialsDirEnv},
+		Env: []string{databaseURLFileEnv + path(1), credentialsDirEnv, homeEnv + workDir},
 	})
 	return err
 }

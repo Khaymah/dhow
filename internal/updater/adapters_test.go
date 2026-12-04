@@ -396,7 +396,7 @@ func TestDryRunHandsTheSecretsOverAsDescriptorsAndLeavesNothingOnDisk(t *testing
 	dry := runner.commands[0]
 	if dry.User != me.Username || dry.Name != stagePath ||
 		strings.Join(dry.Args, " ") != "migrate dry-run --against-backup /b/file.dhowbak --key-file /dev/fd/3 --work-dir /dryrun --admin-url-file /dev/fd/5" ||
-		!slices.Equal(dry.Env, []string{"DHOW_DATABASE_URL_FILE=/dev/fd/4", "CREDENTIALS_DIRECTORY="}) {
+		!slices.Equal(dry.Env, []string{"DHOW_DATABASE_URL_FILE=/dev/fd/4", "CREDENTIALS_DIRECTORY=", "HOME=/dryrun"}) {
 		t.Fatalf("dry run %+v", dry)
 	}
 	if !slices.Equal(runner.inherited[0], []string{"key bytes\n", "postgres://dhow@db/dhow\n", "postgres://admin\n"}) {
