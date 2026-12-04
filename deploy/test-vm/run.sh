@@ -223,4 +223,8 @@ grep -aE '^\s+(ok|FAIL)\s' "$work/console.log" | tr -d '\r' || true
 if [[ $result != "$marker PASS" ]]; then
   fail "the checks failed on $distro"
 fi
-printf '\nAll runner install checks passed on %s\n' "$distro"
+if [[ -n ${VM_SEED_DIR:-} ]]; then
+  printf '\nAll guest checks passed on %s\n' "$distro"
+else
+  printf '\nAll runner install checks passed on %s\n' "$distro"
+fi

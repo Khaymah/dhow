@@ -1,4 +1,4 @@
-name: Runner install on VMs
+name: Install on VMs
 
 on:
   workflow_dispatch:
@@ -8,6 +8,11 @@ on:
         type: choice
         options: [debian-13]
         default: debian-13
+      server_distro:
+        description: The distribution to install the server on
+        type: choice
+        options: [all, debian-13, ubuntu-26.04]
+        default: all
   push:
     branches: [main]
   schedule:
@@ -52,6 +57,37 @@ jobs:
         env:
           DISTRO: ${{ matrix.distro }}
         run: make vm-test DISTRO="$DISTRO"
+
+  server:
+    if: github.event_name != 'schedule' || github.event.schedule == '17 3 * * 1'
+    name: dhow-server install and doctor on ${{ matrix.distro }} under QEMU/KVM
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: ${{ fromJSON(inputs.server_distro && inputs.server_distro != 'all' && format('["{0}"]', inputs.server_distro) || '["debian-13","ubuntu-26.04"]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Give the runner user access to /dev/kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -w /dev/kvm
+      - name: Install QEMU and the seed image tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 qemu-utils genisoimage gnupg
+      - name: Boot the cloud image, install the server and run doctor in it
+        env:
+          DISTRO: ${{ matrix.distro }}
+        run: make server-vm-test SERVER_VM_DISTROS="$DISTRO"
 
   updater:
     if: github.event_name != 'schedule' || github.event.schedule == '41 2 * * *'

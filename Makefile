@@ -94,6 +94,12 @@ vm-test: build build-runner ## Install, check and uninstall the runner in a clou
 	@test -n "$(DISTRO)" || { echo "vm-test: set DISTRO=debian-13, fedora or rocky-10" >&2; exit 2; }
 	deploy/test-vm/run.sh $(DISTRO) bin/dhow-server bin/dhow-runner
 
+SERVER_VM_DISTROS ?= debian-13 ubuntu-26.04
+
+.PHONY: server-vm-test
+server-vm-test: build ## Install the server with dhow-server install, then run doctor, the update helper and a backup in a cloud image under QEMU/KVM (SERVER_VM_DISTROS="debian-13 ubuntu-26.04")
+	@for distro in $(SERVER_VM_DISTROS); do deploy/server-vm/run.sh "$$distro" bin/dhow-server || exit 1; done
+
 UPDATER_E2E_DISTROS ?= debian-13 ubuntu-26.04
 
 .PHONY: updater-e2e
