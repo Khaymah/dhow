@@ -58,26 +58,33 @@ func (s *Service) sealWebhookSecret(ctx context.Context, q *sqlc.Queries, projec
 	return s.webhooks.SealIn(ctx, q, keys.ProjectOwner(project), sealContext(contextWebhook, repo), []byte(secret))
 }
 
-func (s *Service) newDeployKey(ctx context.Context, q *sqlc.Queries, project, repo uuid.UUID) (deployKey, error) {
+func generateDeployKey() (string, []byte, error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
-		return deployKey{}, fmt.Errorf("generate the deploy key: %w", err)
+		return "", nil, fmt.Errorf("generate the deploy key: %w", err)
 	}
 	sshPub, err := ssh.NewPublicKey(pub)
 	if err != nil {
-		return deployKey{}, fmt.Errorf("encode the deploy key: %w", err)
+		return "", nil, fmt.Errorf("encode the deploy key: %w", err)
 	}
 	block, err := ssh.MarshalPrivateKey(priv, config.DeployKeyComment)
 	if err != nil {
-		return deployKey{}, fmt.Errorf("encode the deploy key: %w", err)
+		return "", nil, fmt.Errorf("encode the deploy key: %w", err)
 	}
-	private := pem.EncodeToMemory(block)
+	public := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshPub))) + " " + config.DeployKeyComment
+	return public, pem.EncodeToMemory(block), nil
+}
+
+func (s *Service) newDeployKey(ctx context.Context, q *sqlc.Queries, project, repo uuid.UUID) (deployKey, error) {
+	public, private, err := generateDeployKey()
+	if err != nil {
+		return deployKey{}, err
+	}
 	defer clear(private)
 	sealed, err := s.deployKeys.SealIn(ctx, q, keys.ProjectOwner(project), sealContext(contextDeploy, repo), private)
 	if err != nil {
 		return deployKey{}, err
 	}
-	public := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshPub))) + " " + config.DeployKeyComment
 	return deployKey{public: public, sealed: sealed}, nil
 }
 

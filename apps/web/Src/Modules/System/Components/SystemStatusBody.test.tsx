@@ -18,21 +18,12 @@ const open = (onOpenCheck = vi.fn()) =>
 const readinessCalls = (calls: Request[]) => calls.filter((call) => call.url.endsWith('/health/ready'));
 
 describe('SystemStatusBody', () => {
-  it('shows the version, the commit and the setup state', async () => {
+  it('shows the setup state and not the version or the commit', async () => {
     apiUp();
     open();
-    expect(await screen.findByText('v0.1.0')).toBeInTheDocument();
-    expect(screen.getByText('2e39188')).toBeInTheDocument();
-    expect(screen.getByText(Ar['status.build.setupDone'])).toBeInTheDocument();
-  });
-
-  it('isolates version and commit values so they read correctly inside Arabic text', async () => {
-    apiUp();
-    open();
-    const version = await screen.findByText('v0.1.0');
-    expect(version.tagName).toBe('BDI');
-    expect(version).toHaveAttribute('dir', 'ltr');
-    expect(screen.getByText('2e39188').tagName).toBe('BDI');
+    expect(await screen.findByText(Ar['status.build.setupDone'])).toBeInTheDocument();
+    expect(screen.queryByText(Ar['status.build.version'])).not.toBeInTheDocument();
+    expect(screen.queryByText(Ar['status.build.commit'])).not.toBeInTheDocument();
   });
 
   it('lists every check with a word and not only a color', async () => {
@@ -81,7 +72,7 @@ describe('SystemStatusBody', () => {
     expect(alert).toHaveTextContent(Ar['api.error.network']);
     apiUp();
     await user.click(screen.getByRole('button', { name: Ar['status.retry'] }));
-    expect(await screen.findByText('v0.1.0')).toBeInTheDocument();
+    expect(await screen.findByText(Ar['status.build.setupDone'])).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -94,7 +85,7 @@ describe('SystemStatusBody', () => {
   it('refreshes on demand and disables the button while it works', async () => {
     const { calls } = apiUp();
     const { user } = open();
-    await screen.findByText('v0.1.0');
+    await screen.findByText(Ar['status.build.setupDone']);
     const before = readinessCalls(calls).length;
     await user.click(screen.getByRole('button', { name: Ar['status.refresh'] }));
     await waitFor(() => {

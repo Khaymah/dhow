@@ -37,6 +37,7 @@ func (b *Builder) composeSteps() []Step {
 		FileStep(b.Sys, b.M.T(KeyStepComposeFile), ComposeFilePath, ComposeFile, modeRootPublic),
 		DirStep(b.Sys, b.M.T(KeyStepSecretsDir), ComposeSecrets, modeRootDir),
 		b.track(ContainerSecretFileStep(b.Sys, b.M.T(KeyStepKeyring), ComposeKeyring, generateKeyring)),
+		SecretFileStep(b.Sys, b.M.T(KeyStepBackupKey), ComposeBackup, generateSecretKey),
 		b.composeEnvStep(),
 		b.answersStep(),
 		CommandStep(b.Sys, b.M.T(KeyStepComposeUp), nil, []Command{composeUp()}, nil),

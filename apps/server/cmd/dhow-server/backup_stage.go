@@ -16,9 +16,12 @@ const (
 	workDirForbiddenBits = fs.FileMode(0o077)
 )
 
-var errWorkDir = errors.New("the work directory is not private")
+var errWorkDir = errors.New("the work or output directory is not private")
 
-var reStagingName = regexp.MustCompile(`^\.staging-[0-9]+$`)
+var (
+	reStagingName = regexp.MustCompile(`^\.staging-[0-9]+$`)
+	reHalfBackup  = regexp.MustCompile(`^dhow-backup-[A-Za-z0-9._-]+-\d{8}T\d{6}Z\.dhowbak` + regexp.QuoteMeta(partialSuffix) + `$`)
+)
 
 func sweepStaging(host backupHost, dir string) error {
 	entries, err := os.ReadDir(dir)
@@ -31,29 +34,37 @@ func sweepStaging(host backupHost, dir string) error {
 		return l.err
 	}
 	for _, e := range entries {
-		if !e.IsDir() || !reStagingName.MatchString(e.Name()) {
+		staging := e.IsDir() && reStagingName.MatchString(e.Name())
+		half := e.Type().IsRegular() && reHalfBackup.MatchString(e.Name())
+		if !staging && !half {
 			continue
 		}
 		info, err := e.Info()
 		if err != nil || host.Now().Sub(info.ModTime()) < staleStagingAge {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil { //nolint:gosec // Only a directory of this tool, matched by name and age, in the directory the operator chose.
-			l.printf("Warning: %v", errors.Join(errors.New("could not remove an old staging directory"), err))
+		path := filepath.Join(dir, e.Name())
+		if staging {
+			err = os.RemoveAll(path) //nolint:gosec // Only a directory of this tool, matched by name and age, in the directory the operator chose.
+		} else {
+			err = os.Remove(path) //nolint:gosec // Only a regular file of this tool, matched by name and age, in the directory the operator chose.
+		}
+		if err != nil {
+			l.printf("Warning: %v", errors.Join(errors.New("could not remove an old unfinished file"), err))
 			continue
 		}
-		l.printf("Removed an old staging directory: %s", e.Name())
+		l.printf("Removed an old unfinished file: %s", e.Name())
 	}
 	return l.err
 }
 
 func checkWorkDir(dir string, mayBeMissing bool) error {
-	info, err := os.Lstat(dir)
+	info, err := os.Lstat(dir) //nolint:gosec // The directory is the one the operator chose, and the next checks refuse anything but a private directory of this user.
 	if mayBeMissing && errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("check the work directory: %w", err)
+		return fmt.Errorf("check the private directory: %w", err)
 	}
 	if !info.IsDir() || info.Mode().Perm()&workDirForbiddenBits != 0 {
 		return fmt.Errorf("%w: %s must be a directory that only its owner can open (mode 0700)", errWorkDir, dir)

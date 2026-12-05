@@ -109,6 +109,10 @@ func LastOwner() *AppError {
 	return New(http.StatusConflict, CodeLastOwner, KeyLastOwner)
 }
 
+func OrganizationLimit() *AppError {
+	return New(http.StatusConflict, CodeOrganizationLimit, KeyOrganizationLimit)
+}
+
 func RoleNotAllowed() *AppError {
 	return New(http.StatusForbidden, CodeRoleNotAllowed, KeyRoleNotAllowed)
 }

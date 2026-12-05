@@ -31,6 +31,18 @@ func dsn(t testing.TB) string {
 
 func NewEmptyPool(t testing.TB) *pgxpool.Pool {
 	t.Helper()
+	return newEmptyPool(t, nil)
+}
+
+func NewTracedPool(t testing.TB, tracer pgx.QueryTracer) *pgxpool.Pool {
+	t.Helper()
+	pool := newEmptyPool(t, tracer)
+	migrate(t, pool)
+	return pool
+}
+
+func newEmptyPool(t testing.TB, tracer pgx.QueryTracer) *pgxpool.Pool {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 	defer cancel()
 
@@ -49,6 +61,7 @@ func NewEmptyPool(t testing.TB) *pgxpool.Pool {
 	require.NoError(t, err)
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema
 	cfg.MaxConns = 20
+	cfg.ConnConfig.Tracer = tracer
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -69,10 +82,15 @@ func NewEmptyPool(t testing.TB) *pgxpool.Pool {
 func NewPool(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	pool := NewEmptyPool(t)
+	migrate(t, pool)
+	return pool
+}
+
+func migrate(t testing.TB, pool *pgxpool.Pool) {
+	t.Helper()
 	m, err := migrations.NewMigrator(pool, migrations.Binary{})
 	require.NoError(t, err)
 	defer func() { require.NoError(t, m.Close()) }()
 	_, err = m.Up(context.Background())
 	require.NoError(t, err)
-	return pool
 }

@@ -72,6 +72,7 @@ export const RunnersEn: Record<keyof typeof RunnersAr, string> = {
   'runners.new.expiry.1': 'One hour',
   'runners.new.expiry.6': '6 hours',
   'runners.new.expiry.24': '24 hours',
+  'runners.new.factor.about': 'A registration token lets a machine receive the secrets of matching jobs. Type your second step to create it.',
   'runners.new.submit': 'Create the registration token',
   'runners.new.submitting': 'Creating…',
   'runners.new.error.labels': 'A label is not valid. Use lowercase letters and digits, up to 32 labels, and never start with {prefix}',

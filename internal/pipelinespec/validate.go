@@ -62,8 +62,11 @@ func analyze(spec *Spec) *analysis {
 	a := &analysis{
 		spec: spec, issues: &issueList{positions: positions}, jobs: map[string]*jobAnalysis{}, budget: &exprBudget{},
 	}
-	if spec.Version != SupportedVersion {
+	switch VersionVerdict(spec.Version, SupportedVersion, OldestSupportedVersion) {
+	case CodeVersionUnsupported:
 		a.issues.add(CodeVersionUnsupported, "version")
+	case CodeVersionDeprecated:
+		a.issues.warn(CodeVersionDeprecated, "version")
 	}
 	if spec.Name != "" && !validText(spec.Name) {
 		a.issues.add(CodeNameInvalid, "name")
@@ -297,3 +300,14 @@ func (a *analysis) needs(needs []string, path string) []string {
 }
 
 func ValidEnvironmentName(name string) bool { return environmentPattern.MatchString(name) }
+
+func VersionVerdict(version, current, oldest int) string {
+	switch {
+	case version == current:
+		return ""
+	case version >= oldest && version < current:
+		return CodeVersionDeprecated
+	default:
+		return CodeVersionUnsupported
+	}
+}

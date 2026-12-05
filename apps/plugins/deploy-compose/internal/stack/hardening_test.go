@@ -101,7 +101,7 @@ func TestTheComponentsOfAPathAreWalkedBeforeThePullToo(t *testing.T) {
 	require.NoError(t, h.MkdirAll(rel.Path, 0o755))
 	require.NoError(t, os.WriteFile(h.path(rel.Path+"/compose.yaml"), []byte(composeFile(1, "    volumes: ['./conf/sub:/c:ro']\n")), 0o644))
 	require.NoError(t, os.Symlink("/etc", h.path(rel.Path+"/conf")))
-	act := &stack.Activator{Project: project, File: "compose.yaml"}
+	act := &stack.Activator{Project: project, TargetID: ownerID, File: "compose.yaml"}
 	err := act.Prepare(context.Background(), h, rel)
 	require.Error(t, err)
 	assert.Equal(t, stack.CodeSource, violationCode(t, err))

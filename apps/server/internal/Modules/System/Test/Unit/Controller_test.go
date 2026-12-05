@@ -13,14 +13,13 @@ import (
 	system "github.com/Khaymah/dhow/apps/server/internal/Modules/System"
 	gen "github.com/Khaymah/dhow/apps/server/internal/Modules/System/Gen"
 	support "github.com/Khaymah/dhow/apps/server/internal/Modules/System/Test/Support"
-	"github.com/Khaymah/dhow/internal/buildinfo"
 )
 
 func newController(db support.FakeDB, migrations support.FakeMigrations, queries support.FakeQueries) *system.Controller {
 	log := support.DiscardLogger()
 	return system.NewController(
 		system.NewHealthService(db, migrations, log),
-		system.NewMetaService(queries, buildinfo.Info{Version: "v1", Commit: "c1"}),
+		system.NewMetaService(queries),
 	)
 }
 
@@ -72,7 +71,7 @@ func TestControllerMeta(t *testing.T) {
 		body, ok := res.(gen.GetMeta200JSONResponse)
 		require.True(t, ok)
 		require.NotNil(t, body.Data)
-		assert.Equal(t, gen.Meta{Version: "v1", Commit: "c1", ServerBuild: &gen.ServerBuild{Version: "v1", Commit: "c1"}, SetupRequired: true}, *body.Data)
+		assert.Equal(t, gen.Meta{SetupRequired: true}, *body.Data)
 		require.NotNil(t, body.Message)
 		assert.Equal(t, "system.meta.loaded", *body.Message)
 	})

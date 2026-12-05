@@ -178,6 +178,16 @@ type CommitStatusReport struct {
 	AbandonedAt    *time.Time
 }
 
+type ConfigImport struct {
+	Id         uuid.UUID
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	IsDeleted  bool
+	Name       string
+	ImportedAt time.Time
+	Version    string
+}
+
 type DataKey struct {
 	Id             uuid.UUID
 	CreatedAt      time.Time
@@ -231,6 +241,7 @@ type DeployTargetHost struct {
 	HostKeyConfirmedBy *uuid.UUID
 	PendingHostKey     pgtype.Text
 	PendingFingerprint pgtype.Text
+	ComposeProject     pgtype.Text
 }
 
 type Deployment struct {
@@ -398,6 +409,32 @@ type GitConnection struct {
 	TokenExpiresAt  *time.Time
 	State           string
 	CreatedByUserId uuid.UUID
+	AccountLogin    pgtype.Text
+}
+
+type GitHubApp struct {
+	Id                  uuid.UUID
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	IsDeleted           bool
+	AppId               int64
+	Slug                string
+	ClientId            string
+	PrivateKeySealed    []byte
+	WebhookSecretSealed []byte
+	ClientSecretSealed  []byte
+	CreatedByUserId     uuid.UUID
+}
+
+type GitLabApplication struct {
+	Id                 uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	IsDeleted          bool
+	BaseUrl            string
+	ClientId           string
+	ClientSecretSealed []byte
+	CreatedByUserId    uuid.UUID
 }
 
 type GitSetupFlow struct {
@@ -411,6 +448,9 @@ type GitSetupFlow struct {
 	OrganizationId *uuid.UUID
 	ExpiresAt      time.Time
 	ConsumedAt     *time.Time
+	ProjectId      *uuid.UUID
+	BaseUrl        pgtype.Text
+	RemoteProject  pgtype.Text
 }
 
 type IngestToken struct {
@@ -907,33 +947,39 @@ type RegistryCredential struct {
 }
 
 type Repository struct {
-	Id                         uuid.UUID
-	CreatedAt                  time.Time
-	UpdatedAt                  time.Time
-	IsDeleted                  bool
-	OrganizationId             uuid.UUID
-	ProjectId                  uuid.UUID
-	Provider                   string
-	ConnectionId               *uuid.UUID
-	ExternalId                 pgtype.Text
-	FullName                   string
-	CloneUrl                   string
-	Transport                  string
-	DefaultBranch              string
-	HostKey                    pgtype.Text
-	HostKeyConfirmedAt         *time.Time
-	HostKeyConfirmedByUserId   *uuid.UUID
-	PendingHostKey             pgtype.Text
-	PendingHostKeyFetchedAt    *time.Time
-	DeployKeyPublic            pgtype.Text
-	DeployKeySealed            []byte
-	PreviousDeployKeyPublic    pgtype.Text
-	PreviousDeployKeySealed    []byte
-	PreviousDeployKeyExpiresAt *time.Time
-	WebhookSecretSealed        []byte
-	HookId                     pgtype.Text
-	LastDeliveryAt             *time.Time
-	CreatedByUserId            uuid.UUID
+	Id                           uuid.UUID
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+	IsDeleted                    bool
+	OrganizationId               uuid.UUID
+	ProjectId                    uuid.UUID
+	Provider                     string
+	ConnectionId                 *uuid.UUID
+	ExternalId                   pgtype.Text
+	FullName                     string
+	CloneUrl                     string
+	Transport                    string
+	DefaultBranch                string
+	HostKey                      pgtype.Text
+	HostKeyConfirmedAt           *time.Time
+	HostKeyConfirmedByUserId     *uuid.UUID
+	PendingHostKey               pgtype.Text
+	PendingHostKeyFetchedAt      *time.Time
+	DeployKeyPublic              pgtype.Text
+	DeployKeySealed              []byte
+	PreviousDeployKeyPublic      pgtype.Text
+	PreviousDeployKeySealed      []byte
+	PreviousDeployKeyExpiresAt   *time.Time
+	WebhookSecretSealed          []byte
+	HookId                       pgtype.Text
+	LastDeliveryAt               *time.Time
+	CreatedByUserId              uuid.UUID
+	SetupMode                    pgtype.Text
+	ApiTokenSealed               []byte
+	ApiTokenExpiresAt            *time.Time
+	ApiTokenRenewingUntil        *time.Time
+	ApiTokenLostAt               *time.Time
+	ApiTokenRenewalUnsupportedAt *time.Time
 }
 
 type RoleBinding struct {
@@ -1178,6 +1224,35 @@ type TotpFactor struct {
 	LastUsedStep pgtype.Int8
 }
 
+type UpdateFeedState struct {
+	Id                 uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	IsDeleted          bool
+	StateSealed        []byte
+	TimestampExpiresAt *time.Time
+	VerifiedAt         *time.Time
+	CheckedAt          *time.Time
+	NextCheckAt        *time.Time
+	LastErrorCode      string
+	ClockSkewSeconds   int32
+	ClockSkewed        bool
+	LatestVersion      string
+	LatestRelease      []byte
+	NotifiedVersion    string
+	StateResetAt       *time.Time
+	ReportedRequestId  string
+}
+
+type UpdateHelperRequest struct {
+	Id         uuid.UUID
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	IsDeleted  bool
+	RequestId  string
+	ReportedAt *time.Time
+}
+
 type User struct {
 	Id                uuid.UUID
 	CreatedAt         time.Time
@@ -1259,4 +1334,5 @@ type WebhookDelivery struct {
 	Sha            pgtype.Text
 	Outcome        string
 	Reason         pgtype.Text
+	Note           pgtype.Text
 }

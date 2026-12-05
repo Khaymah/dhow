@@ -15,10 +15,12 @@ import { legacyStackHref } from '@/App/LegacyLinks';
 import { parseJobsSearch } from '@/App/Navigation/JobsSearch';
 import { SHELL_PAGES } from '@/App/Navigation/ShellPages';
 import { parseShellSearch } from '@/App/Panels';
+import { GitLabCallbackRoute, preloadGitLabCallbackPage } from '@/App/Routes/GitLabCallbackRoute';
 import { LoginRoute, preloadLoginPage } from '@/App/Routes/LoginRoute';
 import { InviteRoute, preloadInvitePage } from '@/App/Routes/InviteRoute';
 import { OidcCallbackRoute, preloadOidcCallbackPage } from '@/App/Routes/OidcCallbackRoute';
 import { preloadSetupPage, SetupRoute } from '@/App/Routes/SetupRoute';
+import { GITLAB_CALLBACK_PATH } from '@/Modules/Projects/Types/GitLabFlow';
 import { INVITE_PATH, takeInviteTokenFromHash } from '@/Modules/Identity/Store/InviteToken';
 import { SETUP_PATH, takeSetupTokenFromHash } from '@/Modules/Identity/Store/SetupToken';
 import { OIDC_CALLBACK_PATH, takeOidcCallbackFromSearch } from '@/Modules/Session/Store/OidcCallback';
@@ -82,6 +84,7 @@ const auditEventRoute = page('audit/$eventId', SHELL_PAGES.auditEvent);
 const systemRoute = page('system', SHELL_PAGES.system);
 const checkRoute = page('system/checks/$check', SHELL_PAGES.check);
 const systemSettingsRoute = page('system/settings', SHELL_PAGES.systemSettings);
+const systemUpdatesRoute = page('system/updates', SHELL_PAGES.systemUpdates);
 const aboutRoute = page('about', SHELL_PAGES.about);
 const helpRoute = page('help', SHELL_PAGES.help);
 const profileRoute = page('account/profile', SHELL_PAGES.profile);
@@ -132,6 +135,13 @@ const oidcCallbackRoute = createRoute({
   component: OidcCallbackRoute,
 });
 
+const gitLabCallbackRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: GITLAB_CALLBACK_PATH,
+  loader: preloadGitLabCallbackPage,
+  component: GitLabCallbackRoute,
+});
+
 const routeTree = rootRoute.addChildren([
   shellRoute.addChildren([
     homeRoute,
@@ -165,6 +175,7 @@ const routeTree = rootRoute.addChildren([
     systemRoute,
     checkRoute,
     systemSettingsRoute,
+    systemUpdatesRoute,
     aboutRoute,
     helpRoute,
     profileRoute,
@@ -178,6 +189,7 @@ const routeTree = rootRoute.addChildren([
   inviteRoute,
   loginRoute,
   oidcCallbackRoute,
+  gitLabCallbackRoute,
 ]);
 
 export const createAppRouter = (history?: RouterHistory) => createRouter({ routeTree, history });

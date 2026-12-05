@@ -9,6 +9,17 @@ import (
 	"context"
 )
 
+const advanceFencingTokens = `-- name: AdvanceFencingTokens :one
+SELECT setval('"FencingTokens"', GREATEST(COALESCE(pg_sequence_last_value('"FencingTokens"'::regclass), 0), $1::bigint, (extract(epoch FROM clock_timestamp()) * 1000000)::bigint))::bigint
+`
+
+func (q *Queries) AdvanceFencingTokens(ctx context.Context, hostFloor int64) (int64, error) {
+	row := q.db.QueryRow(ctx, advanceFencingTokens, hostFloor)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getSchemaFloor = `-- name: GetSchemaFloor :one
 SELECT "SchemaFloor" FROM "Instance" WHERE "Id" = 1
 `

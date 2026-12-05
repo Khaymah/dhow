@@ -5,7 +5,10 @@ import (
 	"strings"
 )
 
-const invalidEntry = "INVALID_ENTRY"
+const (
+	invalidEntry   = "INVALID_ENTRY"
+	mountNotPinned = "MOUNT_NOT_PINNED"
+)
 
 var (
 	boolKeys   = []string{"privileged", "use_api_socket", "init", "read_only"}

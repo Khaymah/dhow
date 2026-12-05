@@ -5,10 +5,11 @@ from .common import GENERATED_PATH, is_test, new_lines
 CLI_ROOT = "apps/cli/"
 CLI_INTERNAL = "apps/cli/internal/"
 CLI_IMPORT_PREFIX = "github.com/Khaymah/dhow/apps/cli/internal/"
-CLI_LAYERS = ("App", "Lint", "Output")
+CLI_LAYERS = ("App", "Lint", "Migrate", "Output")
 CLI_ALLOWED_IMPORTS = {
-    "App": {"Lint", "Output"},
+    "App": {"Lint", "Migrate", "Output"},
     "Output": {"Lint"},
+    "Migrate": {"Lint"},
     "Lint": set(),
 }
 PASCAL_DIR = re.compile(r"^[A-Z][A-Za-z0-9]*$")

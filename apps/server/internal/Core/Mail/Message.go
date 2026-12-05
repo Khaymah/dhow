@@ -15,6 +15,8 @@ import (
 
 var ErrHeaderInjection = errors.New("a mail header value contains a line break")
 
+var ErrRecipientNotRepresentable = errors.New("the recipient cannot be written as a single mail address")
+
 type Message struct {
 	To      string
 	Subject string
@@ -37,6 +39,10 @@ func build(from netmail.Address, m Message, now time.Time) ([]byte, error) {
 	to, err := netmail.ParseAddress(m.To)
 	if err != nil {
 		return nil, fmt.Errorf("parse recipient: %w", err)
+	}
+	written, err := netmail.ParseAddress(to.String())
+	if err != nil || written.Address != to.Address {
+		return nil, ErrRecipientNotRepresentable
 	}
 	id := make([]byte, 16)
 	if _, err := rand.Read(id); err != nil {

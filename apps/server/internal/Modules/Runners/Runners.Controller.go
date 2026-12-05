@@ -3,6 +3,7 @@ package runners
 import (
 	"context"
 
+	auth "github.com/Khaymah/dhow/apps/server/internal/Core/Auth"
 	apperrors "github.com/Khaymah/dhow/apps/server/internal/Core/Errors"
 	response "github.com/Khaymah/dhow/apps/server/internal/Core/Response"
 	gen "github.com/Khaymah/dhow/apps/server/internal/Modules/Runners/Gen"
@@ -93,7 +94,7 @@ func (c *Controller) CreateRunnerRegistrationToken(ctx context.Context, req gen.
 	}
 	created, err := c.service.CreateRegistrationToken(ctx, req.Id, models.TokenInput{
 		Description: req.Body.Description, Labels: req.Body.Labels, MaxUses: req.Body.MaxUses, ExpiresIn: req.Body.ExpiresInSeconds,
-	})
+	}, factorOf(req.Body.CurrentFactor))
 	if err != nil {
 		return nil, err
 	}
@@ -110,6 +111,23 @@ func (c *Controller) RevokeRunnerRegistrationToken(ctx context.Context, req gen.
 	}
 	data := tokenToGen(t)
 	return gen.RevokeRunnerRegistrationToken200JSONResponse{Success: true, Message: ptr(messageTokenRevoked), Data: &data}, nil
+}
+
+func factorOf(f gen.CurrentFactor) auth.Factor {
+	out := auth.Factor{Method: string(f.Method)}
+	if f.Password != nil {
+		out.Password = *f.Password
+	}
+	if f.Code != nil {
+		out.Code = *f.Code
+	}
+	if f.ChallengeId != nil {
+		out.ChallengeID = *f.ChallengeId
+	}
+	if f.Credential != nil {
+		out.Credential = *f.Credential
+	}
+	return out
 }
 
 func runnerToGen(r models.Runner) gen.Runner {

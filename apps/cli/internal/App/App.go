@@ -15,6 +15,7 @@ const (
 	ExitUsage   = 2
 
 	CommandLint    = "lint"
+	CommandMigrate = "migrate"
 	CommandVersion = "version"
 	CommandHelp    = "help"
 )
@@ -43,6 +44,8 @@ func Main(args []string, env Env) int {
 	switch args[0] {
 	case CommandLint:
 		return runLint(args[1:], env)
+	case CommandMigrate:
+		return runMigrate(args[1:], env)
 	case CommandArtifact:
 		return runArtifact(args[1:], env)
 	case CommandVersion:

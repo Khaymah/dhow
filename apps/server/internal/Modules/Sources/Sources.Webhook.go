@@ -92,6 +92,18 @@ func (s *Service) ReceiveFor(ctx context.Context, h Hook, header http.Header, bo
 		return models.Received{}, apperrors.ValidationFailed(apperrors.IErrorDetail{Field: "Payload", Message: messageInvalidValue})
 	}
 	digest := sha256.Sum256(in.Body)
+	seen, err := s.queries().WebhookDeliverySeen(ctx, sqlc.WebhookDeliverySeenParams{
+		Provider: in.Provider, HookID: h.repo.HookId.String, DeliveryID: proof.DeliveryID, DeliverySince: req.Now.Add(-config.WebhookDedupeWindow),
+		PayloadDigest: digest[:], DigestSince: req.Now.Add(-config.WebhookDigestWindow),
+	})
+	if err != nil {
+		return models.Received{}, err
+	}
+	if !seen {
+		if err := s.checkHead(ctx, provider, h.repo, &ev); err != nil {
+			return models.Received{}, err
+		}
+	}
 	var out models.Received
 	err = dbtx.Run(ctx, s.db, func(q *sqlc.Queries) error {
 		var err error
@@ -146,7 +158,7 @@ func (s *Service) record(
 	}
 	row, err := q.InsertWebhookDelivery(ctx, sqlc.InsertWebhookDeliveryParams{
 		Provider: in.Provider, HookID: hookID, DeliveryID: proof.DeliveryID, PayloadDigest: digest, OrganizationID: &repo.OrganizationId,
-		RepositoryID: &repo.Id, Event: ev.Name, Ref: text(ev.Ref), Sha: text(ev.Sha), Outcome: out.Outcome, Reason: text(reason),
+		RepositoryID: &repo.Id, Event: ev.Name, Ref: text(ev.Ref), Sha: text(ev.Sha), Outcome: out.Outcome, Reason: text(reason), Note: text(ev.Note),
 		Now: req.Now,
 	})
 	if err != nil {

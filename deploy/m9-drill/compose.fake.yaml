@@ -1,0 +1,5 @@
+volumes:
+  runner-state:
+    name: ${COMPOSE_PROJECT_NAME}_fake-runner-state
+  runner-dev:
+    name: ${COMPOSE_PROJECT_NAME}_fake-runner-dev

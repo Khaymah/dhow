@@ -69,7 +69,7 @@ func (c *Controller) CreateInvitation(ctx context.Context, req gen.CreateInvitat
 	if req.Body == nil {
 		return nil, apperrors.BadRequest()
 	}
-	issued, err := c.service.CreateInvitation(ctx, req.Id, req.Body.Email, string(req.Body.Role))
+	issued, err := c.service.CreateInvitation(ctx, req.Id, req.Body.Email, string(req.Body.Role), optionalFactorOf(req.Body.CurrentFactor))
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +86,11 @@ func (c *Controller) RevokeInvitation(ctx context.Context, req gen.RevokeInvitat
 }
 
 func (c *Controller) ResendInvitation(ctx context.Context, req gen.ResendInvitationRequestObject) (gen.ResendInvitationResponseObject, error) {
-	issued, err := c.service.ResendInvitation(ctx, req.Id, req.InvitationId)
+	var factor *gen.CurrentFactor
+	if req.Body != nil {
+		factor = req.Body.CurrentFactor
+	}
+	issued, err := c.service.ResendInvitation(ctx, req.Id, req.InvitationId, optionalFactorOf(factor))
 	if err != nil {
 		return nil, err
 	}

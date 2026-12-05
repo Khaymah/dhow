@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	config "github.com/Khaymah/dhow/apps/runner/internal/Config"
 	engine "github.com/Khaymah/dhow/internal/installer"
@@ -58,12 +59,16 @@ func ParseAnswers(r io.Reader) (Answers, error) {
 	return a, nil
 }
 
+func trimServerURL(v string) string {
+	return strings.TrimFunc(v, func(r rune) bool { return r == '/' || unicode.IsSpace(r) })
+}
+
 func (a *Answers) normalize() {
 	a.Lang = strings.ToLower(strings.TrimSpace(a.Lang))
-	a.URL = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(a.URL), "/"))
+	a.URL = trimServerURL(a.URL)
 	a.TokenFile = strings.TrimSpace(a.TokenFile)
 	a.Name = strings.TrimSpace(a.Name)
-	a.ServerOrigin = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(a.ServerOrigin), "/"))
+	a.ServerOrigin = trimServerURL(a.ServerOrigin)
 	a.CAFile = strings.TrimSpace(a.CAFile)
 	a.Driver = strings.ToLower(strings.TrimSpace(a.Driver))
 	if a.Driver == "" {

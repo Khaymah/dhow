@@ -67,7 +67,7 @@ func (s *Service) withLease(ctx context.Context, ref *runnerv1.LeaseRef, fn func
 func (s *Service) Heartbeat(ctx context.Context, ref *runnerv1.LeaseRef) (*runnerv1.LeaseControl, error) {
 	var ctrl *runnerv1.LeaseControl
 	err := s.withLease(ctx, ref, func(q *sqlc.Queries, _ runnerauth.Principal, l sqlc.LockActiveLeaseRow) error {
-		if _, err := q.ExtendLease(ctx, sqlc.ExtendLeaseParams{ID: l.Id, TtlSeconds: leaseTTL()}); err != nil {
+		if _, err := q.ExtendLease(ctx, sqlc.ExtendLeaseParams{OrganizationID: l.OrganizationId, ID: l.Id, TtlSeconds: leaseTTL()}); err != nil {
 			return err
 		}
 		ctrl = control(l.CancelRequestedAt)
@@ -136,13 +136,13 @@ func (s *Service) markStarted(ctx context.Context, q *sqlc.Queries, l sqlc.LockA
 	if !models.AttemptCanMove(l.AttemptState, models.AttemptRunning) {
 		return errInvalidTransition
 	}
-	if _, err := q.StartAttempt(ctx, l.AttemptId); err != nil {
+	if _, err := q.StartAttempt(ctx, sqlc.StartAttemptParams{OrganizationID: l.OrganizationId, ID: l.AttemptId}); err != nil {
 		return err
 	}
-	if _, err := q.MarkJobRunning(ctx, sqlc.MarkJobRunningParams{ID: l.JobId, TimeoutSeconds: float64(spec.GetTimeoutSeconds())}); err != nil {
+	if _, err := q.MarkJobRunning(ctx, sqlc.MarkJobRunningParams{OrganizationID: l.OrganizationId, ID: l.JobId, TimeoutSeconds: float64(spec.GetTimeoutSeconds())}); err != nil {
 		return err
 	}
-	_, err := q.ExtendLease(ctx, sqlc.ExtendLeaseParams{ID: l.Id, TtlSeconds: leaseTTL()})
+	_, err := q.ExtendLease(ctx, sqlc.ExtendLeaseParams{OrganizationID: l.OrganizationId, ID: l.Id, TtlSeconds: leaseTTL()})
 	return err
 }
 
@@ -261,7 +261,7 @@ func (s *Service) BeginStep(ctx context.Context, ref *runnerv1.LeaseRef, index i
 			return err
 		}
 		if step.GetMutating() {
-			if err := q.MarkMutationStarted(ctx, l.AttemptId); err != nil {
+			if err := q.MarkMutationStarted(ctx, sqlc.MarkMutationStartedParams{OrganizationID: l.OrganizationId, ID: l.AttemptId}); err != nil {
 				return err
 			}
 		}

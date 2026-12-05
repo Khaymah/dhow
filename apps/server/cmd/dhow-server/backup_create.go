@@ -69,6 +69,10 @@ func backupCreateCommand(ctx context.Context, host backupHost, opts backupOption
 	if err != nil {
 		return fmt.Errorf("invalid configuration:\n%w", err)
 	}
+	limits, err := config.LoadBackupLimits(host.Getenv)
+	if err != nil {
+		return fmt.Errorf("invalid configuration:\n%w", err)
+	}
 	key, err := loadBackupKey(host, opts.KeyFile)
 	if err != nil {
 		return err
@@ -98,6 +102,9 @@ func backupCreateCommand(ctx context.Context, host backupHost, opts backupOption
 	if err != nil {
 		return err
 	}
+	if err := checkWorkDir(out, true); err != nil {
+		return err
+	}
 	pool, err := config.OpenDatabase(ctx, dbCfg.DatabaseURL)
 	if err != nil {
 		return err
@@ -114,6 +121,9 @@ func backupCreateCommand(ctx context.Context, host backupHost, opts backupOption
 	if err := verifyKeyring(ctx, pool, provider.Keyring()); err != nil {
 		return err
 	}
+	if err := requireWithinLimit(limits.MaxBytes, uint64(max(info.sizeBytes, 0)+max(configBytes, 0))); err != nil {
+		return err
+	}
 	if err := sweepStaging(host, out); err != nil {
 		return err
 	}
@@ -125,7 +135,17 @@ func backupCreateCommand(ctx context.Context, host backupHost, opts backupOption
 		CreatedAt: host.Now().UTC().Truncate(time.Second), Excluded: []string{"DHOW_BLOB_DIR"}, Keyring: info.keks,
 		KeyringEntry: keyringEntry, ConfigRoots: roots,
 	}
-	return writeBackup(ctx, host, backupJob{out: out, key: key, manifest: m, tool: tool, target: target, entries: entries})
+	final, err := writeBackup(ctx, host, backupJob{out: out, key: key, manifest: m, tool: tool, target: target, entries: entries})
+	if err != nil {
+		return err
+	}
+	if err := requireFileWithinLimit(final, limits.MaxBytes); err != nil {
+		return err
+	}
+	if limits.Keep == 0 {
+		return nil
+	}
+	return pruneBackups(ctx, host, out, limits.Keep, filepath.Base(final), verifyWithKey(ctx, key))
 }
 
 type backupJob struct {
@@ -137,30 +157,33 @@ type backupJob struct {
 	entries  []configEntry
 }
 
-func writeBackup(ctx context.Context, host backupHost, job backupJob) (retErr error) {
+func writeBackup(ctx context.Context, host backupHost, job backupJob) (final string, retErr error) {
 	if err := os.MkdirAll(job.out, backupDirPerm); err != nil {
-		return fmt.Errorf("create the output directory: %w", err)
+		return "", fmt.Errorf("create the output directory: %w", err)
+	}
+	if err := checkWorkDir(job.out, false); err != nil {
+		return "", err
 	}
 	stage, err := os.MkdirTemp(job.out, stagingPrefix)
 	if err != nil {
-		return fmt.Errorf("create the staging directory: %w", err)
+		return "", fmt.Errorf("create the staging directory: %w", err)
 	}
 	defer func() { retErr = errors.Join(retErr, os.RemoveAll(stage)) }()
 	parts, err := stageParts(ctx, stage, job)
 	if err != nil {
-		return err
+		return "", err
 	}
 	job.manifest.Parts = parts
-	final := filepath.Join(job.out, backupFileName(job.manifest.DhowVersion, job.manifest.CreatedAt.Format(timestampLayout)))
+	final = filepath.Join(job.out, backupFileName(job.manifest.DhowVersion, job.manifest.CreatedAt.Format(timestampLayout)))
 	size, err := writeBackupFile(final, stage, job)
 	if err != nil {
-		return err
+		return "", err
 	}
 	l := &lines{w: host.Out}
 	l.printf("Backup written: %s", final)
 	l.printf("Size: %d bytes; schema %d; floor %s; %d parts", size, job.manifest.SchemaVersion, job.manifest.SchemaFloor, len(parts))
 	l.printf("Not included: DHOW_BLOB_DIR (artifacts and caches are built again)")
-	return l.err
+	return final, l.err
 }
 
 func stageParts(ctx context.Context, stage string, job backupJob) ([]backup.Part, error) {

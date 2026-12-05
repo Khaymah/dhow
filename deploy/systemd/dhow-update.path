@@ -1,0 +1,12 @@
+[Unit]
+Description=Start the Dhow update when the server writes a request
+Documentation=https://github.com/Khaymah/dhow/blob/main/docs/install/upgrades.md
+
+[Path]
+PathChanged=/var/lib/dhow/update/request.json
+TriggerLimitIntervalSec=1min
+TriggerLimitBurst=10
+Unit=dhow-update.service
+
+[Install]
+WantedBy=multi-user.target

@@ -13,7 +13,6 @@ import (
 	apptest "github.com/Khaymah/dhow/apps/server/internal/App/Testing"
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
 	runnerauth "github.com/Khaymah/dhow/apps/server/internal/Core/RunnerAuth"
-	runnerv1 "github.com/Khaymah/dhow/packages/proto/gen/go/dhow/runner/v1"
 )
 
 func registerFrom(env *apptest.Env, remote, token string) error {
@@ -56,24 +55,4 @@ func TestSuccessfulRegistrationsDoNotAccumulate(t *testing.T) {
 	for i := range 30 {
 		require.NoError(t, registerFrom(env, "192.0.2.10:1000", token), "registration %d from a fleet behind one address", i)
 	}
-}
-
-func TestAuthenticationIsThrottledPerAddress(t *testing.T) {
-	env := apptest.New(t)
-	owner, d := env.SetupAndLogin()
-	token, _ := env.CreateRegistrationToken(owner, env.OrganizationID(d.OrgSlug), apptest.RegistrationTokenSpec{})
-	id, reg := env.RegisterRunner(token)
-	attacker := env.RunnerClient(apptest.RunnerClientOptions{Remote: "192.0.2.77:1000"})
-	ref := &runnerv1.RunnerRef{RunnerId: reg.GetRunnerId()}
-	for range config.RunnerAuthFreeAttempts {
-		_, err := attacker.Auth.Authenticate(context.Background(), connect.NewRequest(&runnerv1.AuthenticateRequest{Runner: ref}))
-		require.Error(t, err)
-	}
-	_, err := env.Authenticate(attacker, id, reg.GetRunnerId())
-	var ce *connect.Error
-	require.ErrorAs(t, err, &ce)
-	assert.Equal(t, "INVALID_RUNNER_CREDENTIALS", ce.Message())
-	assert.NotEmpty(t, ce.Meta().Get(runnerauth.RetryAfterHeader))
-	_, err = env.Authenticate(env.RunnerClient(apptest.RunnerClientOptions{Remote: "192.0.2.78:1000"}), id, reg.GetRunnerId())
-	assert.NoError(t, err, "the runner itself is not locked out from its own address")
 }

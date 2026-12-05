@@ -152,3 +152,35 @@ WHERE "OrganizationId" = @organization_id AND "EnvironmentId" = @environment_id 
 SELECT "KeySecretName"::text
 FROM "DeployTargets"
 WHERE "OrganizationId" = @organization_id AND "EnvironmentId" = @environment_id AND NOT "IsDeleted" AND "KeySecretName" IS NOT NULL;
+
+-- name: ComposeProjectTaken :one
+SELECT EXISTS (
+    SELECT 1
+    FROM "DeployTargetHosts" h
+    JOIN "DeployTargets" t ON t."Id" = h."TargetId" AND t."OrganizationId" = h."OrganizationId"
+    WHERE h."OrganizationId" = @organization_id AND h."Host" = @host AND h."Port" = @port AND NOT h."IsDeleted"
+      AND NOT t."IsDeleted" AND t."Kind" = 'compose' AND t."Id" <> @target_id
+      AND t."Settings" -> 'Compose' ->> 'ProjectName' = @project::text
+)::boolean;
+
+-- name: SyncDeployTargetHostProjects :exec
+UPDATE "DeployTargetHosts"
+SET "ComposeProject" = sqlc.narg('compose_project')::text, "UpdatedAt" = @now
+WHERE "Id" = ANY(@host_ids::uuid[]) AND "OrganizationId" = @organization_id AND NOT "IsDeleted"
+  AND "ComposeProject" IS DISTINCT FROM sqlc.narg('compose_project')::text;
+
+-- name: ListUnenforcedComposeProjects :many
+SELECT t."OrganizationId" AS organization_id, t."Id" AS target_id, h."Host" AS host, h."Port" AS port,
+       (t."Settings" -> 'Compose' ->> 'ProjectName')::text AS project
+FROM "DeployTargetHosts" h
+JOIN "DeployTargets" t ON t."Id" = h."TargetId" AND t."OrganizationId" = h."OrganizationId"
+WHERE h."ComposeProject" IS NULL AND NOT h."IsDeleted" AND NOT t."IsDeleted" AND t."Kind" = 'compose'
+  AND EXISTS (
+      SELECT 1
+      FROM "DeployTargetHosts" other
+      JOIN "DeployTargets" ot ON ot."Id" = other."TargetId" AND ot."OrganizationId" = other."OrganizationId"
+      WHERE other."OrganizationId" = h."OrganizationId" AND other."Host" = h."Host" AND other."Port" = h."Port"
+        AND other."Id" <> h."Id" AND NOT other."IsDeleted" AND NOT ot."IsDeleted" AND ot."Kind" = 'compose'
+        AND ot."Settings" -> 'Compose' ->> 'ProjectName' = t."Settings" -> 'Compose' ->> 'ProjectName'
+  )
+ORDER BY t."OrganizationId", h."Host", h."Port", t."CreatedAt", t."Id";

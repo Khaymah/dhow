@@ -19,14 +19,15 @@ import (
 const (
 	image   = "reg.example.com/shop/web@sha256:0000000000000000000000000000000000000000000000000000000000000001"
 	release = "/srv/shop/releases/r1"
+	owner   = "0190a1b2-0000-7000-8000-000000000001"
 )
 
 func expect() resolved.Expect {
-	return resolved.Expect{Project: "shop", ReleaseDir: release, Images: map[string]string{"web": image}}
+	return resolved.Expect{Project: "shop", TargetID: owner, ReleaseDir: release, Images: map[string]string{"web": image}}
 }
 
 func model(edit func(m, web map[string]any)) []byte {
-	web := map[string]any{"image": image, "volumes": []any{
+	web := map[string]any{"image": image, "labels": map[string]any{policy.OwnerLabel: owner}, "volumes": []any{
 		map[string]any{"type": "bind", "source": release + "/conf", "target": "/conf", "read_only": true},
 		map[string]any{"type": "volume", "source": "data", "target": "/data"},
 	}}
@@ -103,6 +104,18 @@ func TestWhateverTheParserMissedFailsClosedAfterInterpolation(t *testing.T) {
 		"volume options": func(m, _ map[string]any) {
 			m["volumes"] = map[string]any{"data": map[string]any{"driver_opts": map[string]any{"device": "/"}}}
 		},
+		"a reserved label in the map form": func(_, web map[string]any) {
+			web["labels"] = map[string]any{"ok": "1", "com.docker.compose.project": "other"}
+		},
+		"a reserved label in the list form": func(_, web map[string]any) {
+			web["labels"] = []any{"ok=1", "Com.Docker.compose.service=x"}
+		},
+		"a reserved label on a volume": func(m, _ map[string]any) {
+			m["volumes"] = map[string]any{"data": map[string]any{"labels": map[string]any{"com.docker.compose.volume": "x"}}}
+		},
+		"a reserved label on a network": func(m, _ map[string]any) {
+			m["networks"] = map[string]any{"n": map[string]any{"labels": []any{"com.docker.x=y"}}}
+		},
 		"an external volume":  func(m, _ map[string]any) { m["volumes"] = map[string]any{"data": map[string]any{"external": true}} },
 		"an external network": func(m, _ map[string]any) { m["networks"] = map[string]any{"n": map[string]any{"external": true}} },
 		"userns host":         func(_, web map[string]any) { web["userns_mode"] = "host" },
@@ -148,6 +161,77 @@ func TestASecretOrAConfigFromAFileOfTheReleasePasses(t *testing.T) {
 		m["configs"] = map[string]any{"conf": map[string]any{"name": "shop_conf", "file": release + "/conf/app.toml", "x-note": "kept"}}
 	})
 	require.NoError(t, resolved.Check(out, expect()))
+}
+
+const (
+	assets = "reg.example.com/shop/assets@sha256:0000000000000000000000000000000000000000000000000000000000000003"
+	other  = "reg.example.com/shop/assets@sha256:0000000000000000000000000000000000000000000000000000000000000004"
+)
+
+func withImageMount(source string) func(_, web map[string]any) {
+	return func(_, web map[string]any) {
+		web["volumes"] = []any{map[string]any{"type": "image", "source": source, "target": "/m"}}
+	}
+}
+
+func TestAnImageMountIsOnlyTheOneThatWasChecked(t *testing.T) {
+	e := expect()
+	e.MountImages = []string{assets}
+	require.NoError(t, resolved.Check(model(withImageMount(assets)), e))
+	for name, source := range map[string]string{
+		"another digest": other,
+		"a tag":          "reg.example.com/shop/assets:1",
+		"no source":      "",
+	} {
+		assert.Equal(t, resolved.Code, code(t, resolved.Check(model(withImageMount(source)), e)), name)
+	}
+	assert.Equal(t, resolved.Code, code(t, resolved.Check(model(withImageMount(assets)), expect())), "nothing was checked")
+	e.AllowUnsafe = true
+	assert.Equal(t, resolved.Code, code(t, resolved.Check(model(withImageMount(other)), e)), "the administrator option")
+}
+
+func TestAReservedLabelIsRefusedEvenWithTheAdministratorOption(t *testing.T) {
+	e := expect()
+	e.AllowUnsafe = true
+	edit := func(_, web map[string]any) {
+		web["labels"] = map[string]any{policy.OwnerLabel: owner, "com.docker.compose.project": "other"}
+	}
+	assert.Equal(t, resolved.Code, code(t, resolved.Check(model(edit), e)))
+}
+
+func TestTheOwnerLabelMustBeThereAndBeTheOnlyOneOfItsNamespace(t *testing.T) {
+	for name, edit := range map[string]func(m, web map[string]any){
+		"no labels": func(_, web map[string]any) { delete(web, "labels") },
+		"no owner":  func(_, web map[string]any) { web["labels"] = map[string]any{"a": "b"} },
+		"another owner": func(_, web map[string]any) {
+			web["labels"] = map[string]any{policy.OwnerLabel: "0190a1b2-0000-7000-8000-000000000002"}
+		},
+		"an empty owner": func(_, web map[string]any) { web["labels"] = map[string]any{policy.OwnerLabel: ""} },
+		"a second key": func(_, web map[string]any) {
+			web["labels"] = map[string]any{policy.OwnerLabel: owner, "io.dhow.extra": "x"}
+		},
+		"a capital variant": func(_, web map[string]any) {
+			web["labels"] = map[string]any{policy.OwnerLabel: owner, "IO.DHOW.TARGET": owner}
+		},
+		"a list of labels": func(_, web map[string]any) { web["labels"] = []any{policy.OwnerLabel + "=" + owner} },
+		"on a volume": func(m, _ map[string]any) {
+			m["volumes"] = map[string]any{"data": map[string]any{"labels": map[string]any{policy.OwnerLabel: owner}}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, resolved.Code, code(t, resolved.Check(model(edit), expect())))
+		})
+	}
+	noTarget := expect()
+	noTarget.TargetID = ""
+	assert.Equal(t, resolved.Code, code(t, resolved.Check(model(nil), noTarget)))
+}
+
+func TestOtherLabelsPass(t *testing.T) {
+	edit := func(_, web map[string]any) {
+		web["labels"] = map[string]any{policy.OwnerLabel: owner, "com.example.a": "b", "traefik.enable": "true"}
+	}
+	require.NoError(t, resolved.Check(model(edit), expect()))
 }
 
 func TestTheAdministratorOptionRelaxesTheSecurityFieldsButNotTheImagesTheProjectOrTheVolumes(t *testing.T) {
@@ -206,6 +290,7 @@ func TestRealComposeOutputOfAcceptedFilesPassesAndOfDangerousFilesDoesNot(t *tes
 		"services:\n  web:\n    image: " + image + "\n    read_only: true\n    tmpfs: [/tmp]\n    command: ['run', '$$HOME']\n    healthcheck:\n      test: ['CMD', 'true']\n    init: true\n    volumes:\n      - /cache\n",
 		"name: shop\nservices:\n  web:\n    image: " + image + "\n    volumes:\n      - type: bind\n        source: ./conf\n        target: /conf\n        read_only: true\n",
 		"services:\n  web:\n    image: " + image + "\n    secrets: [key]\n    configs: [app]\n    logging:\n      driver: json-file\n      options:\n        max-size: 10m\nsecrets:\n  key:\n    file: ./conf/key\nconfigs:\n  app:\n    file: ./conf/app.toml\n",
+		"services:\n  web:\n    image: " + image + "\n    volumes:\n      - type: image\n        source: " + assets + "\n        target: /assets\n",
 	}
 	for i, file := range accepted {
 		dir := t.TempDir()
@@ -213,35 +298,36 @@ func TestRealComposeOutputOfAcceptedFilesPassesAndOfDangerousFilesDoesNot(t *tes
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte(file), 0o644))
 		res, err := policy.Check([]byte(file), policy.Options{DeployPath: "/srv/shop", Project: "shop"})
 		require.NoError(t, err, "case %d", i)
-		override, err := policy.Override(res.Images)
+		override, err := policy.Override(res.Images, owner)
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "compose.dhow.yaml"), override, 0o644))
-		require.NoError(t, resolved.Check(realModel(t, dir), resolved.Expect{Project: "shop", ReleaseDir: dir, Images: res.Images}), "case %d", i)
+		require.NoError(t, resolved.Check(realModel(t, dir), resolved.Expect{Project: "shop", TargetID: owner, ReleaseDir: dir, Images: res.Images, MountImages: res.MountImages}), "case %d", i)
 	}
 
 	dangerous := map[string]string{
-		"privileged":                    "    privileged: true\n",
-		"network host":                  "    network_mode: host\n",
-		"cap_add":                       "    cap_add: [SYS_ADMIN]\n",
-		"pid host":                      "    pid: host\n",
-		"a writable bind":               "    volumes:\n      - ./conf:/conf\n",
-		"userns host":                   "    userns_mode: host\n",
-		"cgroup host":                   "    cgroup: host\n",
-		"sysctls":                       "    sysctls:\n      net.ipv4.ip_forward: 1\n",
-		"group_add":                     "    group_add: [docker]\n",
-		"a runtime":                     "    runtime: runc\n",
-		"a cgroup parent":               "    cgroup_parent: /system.slice\n",
-		"a secret outside":              "    secrets: [key]\nsecrets:\n  key:\n    file: /etc/hostname\n",
-		"a secret from the environment": "    secrets: [key]\nsecrets:\n  key:\n    environment: HOME\n",
+		"a reserved label through interpolation": "    labels:\n      - ${P:-com.docker}.compose.project=other\n",
+		"privileged":                             "    privileged: true\n",
+		"network host":                           "    network_mode: host\n",
+		"cap_add":                                "    cap_add: [SYS_ADMIN]\n",
+		"pid host":                               "    pid: host\n",
+		"a writable bind":                        "    volumes:\n      - ./conf:/conf\n",
+		"userns host":                            "    userns_mode: host\n",
+		"cgroup host":                            "    cgroup: host\n",
+		"sysctls":                                "    sysctls:\n      net.ipv4.ip_forward: 1\n",
+		"group_add":                              "    group_add: [docker]\n",
+		"a runtime":                              "    runtime: runc\n",
+		"a cgroup parent":                        "    cgroup_parent: /system.slice\n",
+		"a secret outside":                       "    secrets: [key]\nsecrets:\n  key:\n    file: /etc/hostname\n",
+		"a secret from the environment":          "    secrets: [key]\nsecrets:\n  key:\n    environment: HOME\n",
 	}
 	for name, extra := range dangerous {
 		dir := t.TempDir()
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, "conf"), 0o755))
 		file := "services:\n  web:\n    image: " + image + "\n" + extra
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte(file), 0o644))
-		override, err := policy.Override(map[string]string{"web": image})
+		override, err := policy.Override(map[string]string{"web": image}, owner)
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "compose.dhow.yaml"), override, 0o644))
-		assert.Equal(t, resolved.Code, code(t, resolved.Check(realModel(t, dir), resolved.Expect{Project: "shop", ReleaseDir: dir, Images: map[string]string{"web": image}})), name)
+		assert.Equal(t, resolved.Code, code(t, resolved.Check(realModel(t, dir), resolved.Expect{Project: "shop", TargetID: owner, ReleaseDir: dir, Images: map[string]string{"web": image}})), name)
 	}
 }

@@ -98,6 +98,7 @@ func organizationPath(env *apptest.Env, fx fixture, rule policy.Rule) string {
 	path = targetsPath(env, path, project)
 	path = ingestPath(env, path, project, uuid.MustParse(fx.byRole[policy.RoleOwner]))
 	path = notificationsPath(env, path, uuid.MustParse(fx.orgA), project)
+	path = gitConnectionsPath(env, path, uuid.MustParse(fx.orgA))
 	if strings.Contains(path, "{invitationId}") {
 		path = strings.ReplaceAll(path, "{invitationId}", seedInvitation(env, fx.orgA, fx.byRole[policy.RoleOwner], string(policy.RoleViewer)))
 	}
@@ -145,6 +146,6 @@ func organizationBody(env *apptest.Env, fx fixture, rule policy.Rule) any {
 	case "POST /invitations/accept":
 		return map[string]string{"Token": "not-a-token", "Name": "Route Table", "Password": "a long enough password"}
 	default:
-		return ingestBody(env, rule)
+		return gitBody(env, rule)
 	}
 }

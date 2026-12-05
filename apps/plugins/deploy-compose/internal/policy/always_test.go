@@ -138,13 +138,21 @@ func TestTheEnvFileOfTheServerCanBeReadEvenThoughItCannotBeMounted(t *testing.T)
 }
 
 func TestTheOverrideFileIsReadBackStrictly(t *testing.T) {
-	raw, err := policy.Override(map[string]string{"web": webDigest})
+	raw, err := policy.Override(map[string]string{"web": webDigest}, ownerID)
 	assert.NoError(t, err)
-	got, err := policy.ParseOverride(raw)
+	got, owner, err := policy.ParseOverride(raw)
 	assert.NoError(t, err)
 	assert.Equal(t, map[string]string{"web": webDigest}, got)
-	for _, bad := range []string{"", "services: {}\n", "services:\n  web:\n    image: x:1\n", "services:\n  web:\n    image: " + webDigest + "\n    privileged: true\n"} {
-		_, err := policy.ParseOverride([]byte(bad))
+	assert.Equal(t, ownerID, owner)
+	for _, bad := range []string{
+		"", "services: {}\n", "services:\n  web:\n    image: x:1\n",
+		"services:\n  web:\n    image: " + webDigest + "\n    privileged: true\n",
+		"services:\n  web:\n    image: " + webDigest + "\n",
+		"services:\n  web:\n    image: " + webDigest + "\n    labels:\n      io.dhow.target: other\n",
+		"services:\n  web:\n    image: " + webDigest + "\n    labels:\n      io.dhow.target: " + ownerID + "\n      a: b\n",
+		"services:\n  web:\n    image: " + webDigest + "\n    labels:\n      io.dhow.target: " + ownerID + "\n  db:\n    image: " + dbDigest + "\n    labels:\n      io.dhow.target: 0190a1b2-0000-7000-8000-000000000002\n",
+	} {
+		_, _, err := policy.ParseOverride([]byte(bad))
 		assert.Error(t, err, bad)
 	}
 }

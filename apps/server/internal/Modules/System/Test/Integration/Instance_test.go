@@ -14,7 +14,6 @@ import (
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 	dbtest "github.com/Khaymah/dhow/apps/server/internal/Database/Testing"
 	system "github.com/Khaymah/dhow/apps/server/internal/Modules/System"
-	"github.com/Khaymah/dhow/internal/buildinfo"
 )
 
 func testPool(t *testing.T) *pgxpool.Pool {
@@ -98,7 +97,7 @@ func TestMetaServiceAgainstPostgres(t *testing.T) {
 	_, err := m.Up(ctx)
 	require.NoError(t, err)
 
-	svc := system.NewMetaService(sqlc.New(pool), buildinfo.Info{Version: "v0", Commit: "c"})
+	svc := system.NewMetaService(sqlc.New(pool))
 	meta, err := svc.Get(ctx)
 	require.NoError(t, err)
 	assert.True(t, meta.SetupRequired)

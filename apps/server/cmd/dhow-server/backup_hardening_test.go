@@ -172,7 +172,7 @@ func TestACommandNeverPutsThePasswordInTheArgumentList(t *testing.T) {
 		assert.NotContains(t, strings.Join(args, " "), password)
 		assert.Contains(t, strings.Join(args, " "), "dhow@db.example")
 	}
-	assert.Contains(t, config.BackupChildEnv(target.password), "PGPASSWORD="+password)
+	assert.Contains(t, config.BackupChildEnv(target.password, "pg_dump"), "PGPASSWORD="+password)
 	for _, bad := range []string{"password", "PASSWORD", "sslpassword"} {
 		_, err := newPgTarget("postgres://dhow@db.example/dhow?" + bad + "=" + password)
 		require.ErrorIs(t, err, errPgPassword, bad)

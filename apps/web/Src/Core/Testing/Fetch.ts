@@ -16,7 +16,12 @@ export const stubFetch = (handler: TFetchHandler) => {
   return { stub, calls };
 };
 
-export const META_BODY = { Success: true, Message: 'system.meta.loaded', Data: { Version: 'v0.1.0', Commit: '2e39188', SetupRequired: false } };
+export const META_BODY = { Success: true, Message: 'system.meta.loaded', Data: { SetupRequired: false } };
+
+export const DOCTOR_BODY = {
+  Success: true,
+  Data: { ServerBuild: { Version: 'v0.1.0', Commit: '2e39188' }, Health: { Status: 'ok', Checks: [] } },
+};
 
 export const READY_BODY = {
   Success: true,

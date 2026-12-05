@@ -1,16 +1,25 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
-import { useApiErrorText } from '@/Core/Hooks/useApiErrorText';
+import type { TFactorMethod } from '@/Core/Auth/Factor';
+import { formatClock } from '@/Core/Format/TimeFormat';
+import { useFactorAction } from '@/Core/Hooks/useFactorAction';
 import { Button } from '@/Core/Ui/Button';
 import { Card } from '@/Core/Ui/Card';
 import { ChoiceList } from '@/Core/Ui/ChoiceList';
 import { EmptyState } from '@/Core/Ui/EmptyState';
+import { FactorFields } from '@/Core/Ui/FactorFields';
+import { FactorGate } from '@/Core/Ui/FactorGate';
 import { InlineAlert } from '@/Core/Ui/InlineAlert';
 import { Input } from '@/Core/Ui/Input';
 import { Skeleton } from '@/Core/Ui/Skeleton';
 import { useT } from '@/I18n/useT';
-import { createRegistrationToken, registrationTokensKey, type TCreatedRegistrationToken } from '@/Modules/Runners/Api/RunnersApi';
+import {
+  createRegistrationToken,
+  registrationTokensKey,
+  type TCreatedRegistrationToken,
+  type TCreateRegistrationToken,
+} from '@/Modules/Runners/Api/RunnersApi';
 import { HintedField } from '@/Modules/Runners/Components/HintedField';
 import { useRunnerAccess } from '@/Modules/Runners/Hooks/useRunnerAccess';
 import { RunnerTokenCreated } from '@/Modules/Runners/Components/RunnerTokenCreated';
@@ -33,21 +42,27 @@ export interface IRunnerNewBodyProps {
 
 interface IFormProps {
   organizationId: string;
+  methods: readonly TFactorMethod[];
   onCreated: (created: TCreatedRegistrationToken) => void;
 }
 
 const usesValid = (raw: string): boolean => /^\d+$/.test(raw) && Number(raw) >= 1 && Number(raw) <= MAX_USES_LIMIT;
 
-const TokenForm = ({ organizationId, onCreated }: IFormProps) => {
+const TokenForm = ({ organizationId, methods, onCreated }: IFormProps) => {
   const t = useT();
-  const errorText = useApiErrorText();
   const client = useQueryClient();
   const [Description, setDescription] = useState('');
   const [Labels, setLabels] = useState('');
   const [Uses, setUses] = useState('1');
   const [Expiry, setExpiry] = useState<TExpiryHours>(DEFAULT_EXPIRY);
-  const [Problem, setProblem] = useState<{ Labels?: string; Uses?: string; Server?: string }>({});
-  const [Busy, setBusy] = useState(false);
+  const [Problem, setProblem] = useState<{ Labels?: string; Uses?: string }>({});
+  const Pending = useRef<TCreateRegistrationToken>({ MaxUses: 1, ExpiresInSeconds: expirySeconds(DEFAULT_EXPIRY) });
+  const action = useFactorAction<TCreatedRegistrationToken>(methods, async (proof) =>
+    createRegistrationToken(organizationId, Pending.current, await proof()),
+  );
+  const Busy = action.Busy;
+  const Locked = action.Countdown.Remaining > 0;
+  const submitText = Locked ? t('throttle.retryIn', { time: formatClock(action.Countdown.Remaining) }) : Busy ? t('runners.new.submitting') : t('runners.new.submit');
 
   const HandleSubmit = () => {
     const labels = splitLabels(Labels);
@@ -57,19 +72,12 @@ const TokenForm = ({ organizationId, onCreated }: IFormProps) => {
     };
     setProblem(next);
     if (next.Labels !== undefined || next.Uses !== undefined) return;
-    setBusy(true);
-    const body = { Description: Description.trim(), Labels: labels, MaxUses: Number(Uses.trim()), ExpiresInSeconds: expirySeconds(Expiry) };
-    createRegistrationToken(organizationId, body)
-      .then((created) => {
-        void client.invalidateQueries({ queryKey: registrationTokensKey(organizationId) });
-        onCreated(created);
-      })
-      .catch((error: unknown) => {
-        setProblem({ Server: errorText(error) });
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    Pending.current = { Description: Description.trim(), Labels: labels, MaxUses: Number(Uses.trim()), ExpiresInSeconds: expirySeconds(Expiry) };
+    void action.Run().then((created) => {
+      if (created === null) return;
+      void client.invalidateQueries({ queryKey: registrationTokensKey(organizationId) });
+      onCreated(created);
+    });
   };
 
   return (
@@ -82,7 +90,7 @@ const TokenForm = ({ organizationId, onCreated }: IFormProps) => {
       }}
     >
       <p className="m-0 text-body-sm text-secondary">{t('runners.new.lead')}</p>
-      {Problem.Server ? <InlineAlert accent="failed" title={Problem.Server} /> : null}
+      {action.Notice ? <InlineAlert accent="failed" title={action.Notice} /> : null}
       <HintedField label={t('runners.new.description')} hint={t('runners.new.description.hint')}>
           <Input
             maxLength={TOKEN_DESCRIPTION_MAX}
@@ -130,9 +138,13 @@ const TokenForm = ({ organizationId, onCreated }: IFormProps) => {
           disabled={Busy}
         />
       </div>
-      <Button type="submit" variant="primary" iconStart="key" className="justify-self-start" disabled={Busy}>
-        {Busy ? t('runners.new.submitting') : t('runners.new.submit')}
-      </Button>
+      <div className="grid gap-3 border-t border-line pt-4">
+        <p className="m-0 text-body-sm text-secondary">{t('runners.new.factor.about')}</p>
+        <FactorFields methods={methods} draft={action.Draft} onChange={action.SetDraft} disabled={Busy} />
+        <Button type="submit" variant="primary" iconStart="key" className="justify-self-start" disabled={Busy || Locked}>
+          {submitText}
+        </Button>
+      </div>
     </form>
   );
 };
@@ -151,5 +163,5 @@ export const RunnerNewBody = ({ onDone }: IRunnerNewBodyProps) => {
     );
   }
   if (Created !== null) return <RunnerTokenCreated created={Created} onDone={onDone} />;
-  return <TokenForm organizationId={access.OrganizationId} onCreated={setCreated} />;
+  return <FactorGate>{(methods) => <TokenForm organizationId={access.OrganizationId} methods={methods} onCreated={setCreated} />}</FactorGate>;
 };

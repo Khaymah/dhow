@@ -17,7 +17,7 @@ import (
 
 func failUp(id string) func(argv []string) deployrelease.ExecResult {
 	return func(argv []string) deployrelease.ExecResult {
-		if strings.Contains(strings.Join(argv, " "), "releases/"+id) && argv[len(argv)-5] == "up" {
+		if strings.Contains(strings.Join(argv, " "), "releases/"+id) && argv[len(argv)-6] == "up" {
 			return deployrelease.ExecResult{ExitCode: 1}
 		}
 		return deployrelease.ExecResult{}
@@ -69,7 +69,7 @@ func TestAResumedReleaseIsCheckedBeforeItIsStartedToo(t *testing.T) {
 	r := newRig(t, "a")
 	okDeploy(t, r, 1)
 	h := r.hosts[0]
-	act := &stack.Activator{Project: project, File: "compose.yaml"}
+	act := &stack.Activator{Project: project, TargetID: ownerID, File: "compose.yaml"}
 	rel := deployrelease.Release{DeployPath: "/srv/app", Path: "/srv/app/releases/r1", ID: "r1"}
 	mark := len(r.log.forHost("a"))
 
@@ -91,7 +91,7 @@ func TestAReleaseThatWasNeverPreparedIsPreparedAgainBeforeItStarts(t *testing.T)
 	require.NoError(t, h.MkdirAll("/srv/app/releases/r7", 0o755))
 	require.NoError(t, h.MkdirAll("/srv/app/.dhow", 0o755))
 	require.NoError(t, os.WriteFile(h.path("/srv/app/releases/r7/compose.yaml"), []byte(composeFile(1, "")), 0o644))
-	act := &stack.Activator{Project: project, File: "compose.yaml"}
+	act := &stack.Activator{Project: project, TargetID: ownerID, File: "compose.yaml"}
 	rel := deployrelease.Release{DeployPath: "/srv/app", Path: "/srv/app/releases/r7", ID: "r7"}
 	require.NoError(t, act.Activate(context.Background(), h, rel))
 	assert.Len(t, onlyDocker(r.log.forHost("a")), 2, "pull and start")
@@ -144,7 +144,7 @@ func TestAFileOrBindSourceThatIsALinkIsNotStarted(t *testing.T) {
 			f, _ := r.deploy("r1", rollout{files: map[string]string{"compose.yaml": composeFile(1, tc.extra), "conf/x": "x", "a.env": "A=1\n"}})
 			require.Nil(t, f)
 			tc.plant(r.hosts[0])
-			act := &stack.Activator{Project: project, File: "compose.yaml"}
+			act := &stack.Activator{Project: project, TargetID: ownerID, File: "compose.yaml"}
 			err := act.Activate(context.Background(), r.hosts[0], deployrelease.Release{DeployPath: "/srv/app", Path: "/srv/app/releases/r1", ID: "r1"})
 			require.Error(t, err)
 			assert.Equal(t, stack.CodeSource, violationCode(t, err))
@@ -194,7 +194,7 @@ func TestEveryComponentOfAPathIsCheckedForLinks(t *testing.T) {
 			f, _ := r.deploy("r1", rollout{files: map[string]string{"compose.yaml": composeFile(1, tc.extra), "data/sub/a.env": "A=1\n"}})
 			require.Nil(t, f)
 			tc.plant(t, h)
-			act := &stack.Activator{Project: project, File: "compose.yaml"}
+			act := &stack.Activator{Project: project, TargetID: ownerID, File: "compose.yaml"}
 			err := act.Activate(context.Background(), h, deployrelease.Release{DeployPath: "/srv/app", Path: "/srv/app/releases/r1", ID: "r1"})
 			require.Error(t, err)
 			assert.Equal(t, stack.CodeSource, violationCode(t, err))
@@ -259,7 +259,7 @@ func TestTheOverrideMustPinEveryServiceOfTheFile(t *testing.T) {
 	rec, err := os.ReadFile(h.path("/srv/app/.dhow/compose-r1.json"))
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(h.path("/srv/app/.dhow/compose-r1.json"), []byte(strings.ReplaceAll(string(rec), `"OverrideSum":"`, `"OverrideSum":"00`)), 0o644))
-	act := &stack.Activator{Project: project, File: "compose.yaml"}
+	act := &stack.Activator{Project: project, TargetID: ownerID, File: "compose.yaml"}
 	err = act.Activate(context.Background(), h, deployrelease.Release{DeployPath: "/srv/app", Path: "/srv/app/releases/r1", ID: "r1"})
 	require.Error(t, err)
 	assert.Equal(t, stack.CodeChanged, violationCode(t, err))
@@ -295,7 +295,7 @@ func TestTheHomeFolderOfTheAccountMustLookLikeAPath(t *testing.T) {
 	require.NoError(t, h.MkdirAll(rel.Path, 0o755))
 	require.NoError(t, os.WriteFile(h.path(rel.Path+"/compose.yaml"), []byte(composeFile(1, "")), 0o644))
 	h.home = "relative/path; rm -rf /"
-	act := &stack.Activator{Project: project, File: "compose.yaml"}
+	act := &stack.Activator{Project: project, TargetID: ownerID, File: "compose.yaml"}
 	err := act.Prepare(context.Background(), h, rel)
 	require.Error(t, err)
 	assert.Empty(t, onlyDocker(r.log.all()))

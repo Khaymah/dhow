@@ -18,6 +18,7 @@ const (
 	CodeTypeMismatch           = "TYPE_MISMATCH"
 	CodeTriggerNotSupported    = "TRIGGER_NOT_SUPPORTED_YET"
 	CodeVersionUnsupported     = "VERSION_UNSUPPORTED"
+	CodeVersionDeprecated      = "VERSION_DEPRECATED"
 	CodeNameInvalid            = "NAME_INVALID"
 	CodeTriggersRequired       = "TRIGGERS_REQUIRED"
 	CodePatternInvalid         = "PATTERN_INVALID"
@@ -157,6 +158,8 @@ func jobMessage(code string) string {
 	switch code {
 	case CodeVersionUnsupported:
 		return "version must be 1"
+	case CodeVersionDeprecated:
+		return "this file version still works but will stop working in a coming release: run dhow migrate"
 	case CodeNameInvalid:
 		return "the name must be 1 to 100 characters without control characters"
 	case CodeTriggersRequired:

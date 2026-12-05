@@ -71,21 +71,21 @@ WHERE "Kind" = 'internal-email' AND "RecipientUserId" = @user_id AND "EventName"
   AND "State" IN ('pending', 'sending') AND NOT "IsDeleted";
 
 -- name: RemoveNotificationRulesOfChannel :exec
-UPDATE "NotificationRules" SET "IsDeleted" = true, "UpdatedAt" = now() WHERE "ChannelId" = @channel_id AND NOT "IsDeleted";
+UPDATE "NotificationRules" SET "IsDeleted" = true, "UpdatedAt" = now() WHERE "OrganizationId" = @organization_id AND "ChannelId" = @channel_id AND NOT "IsDeleted";
 
 -- name: RecordNotificationSuccess :exec
 UPDATE "NotificationChannels" SET "ConsecutiveFailures" = 0, "UpdatedAt" = now()
-WHERE "Id" = @id AND "ConsecutiveFailures" <> 0;
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "ConsecutiveFailures" <> 0;
 
 -- name: RecordNotificationFailure :one
 UPDATE "NotificationChannels" SET "ConsecutiveFailures" = "ConsecutiveFailures" + 1, "UpdatedAt" = now()
-WHERE "Id" = @id AND NOT "IsDeleted"
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND NOT "IsDeleted"
 RETURNING "ConsecutiveFailures", "Enabled";
 
 -- name: DisableNotificationChannel :one
 UPDATE "NotificationChannels"
 SET "Enabled" = false, "DisabledReason" = @reason::text, "Version" = "Version" + 1, "UpdatedAt" = now()
-WHERE "Id" = @id AND "Enabled" AND NOT "IsDeleted"
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "Enabled" AND NOT "IsDeleted"
 RETURNING *;
 
 -- name: DisableNotificationChannelsOfCreator :many
@@ -131,7 +131,7 @@ RETURNING *;
 UPDATE "NotificationRules"
 SET "Events" = @events, "Environments" = @environments, "Statuses" = @statuses, "Roles" = @roles,
     "Version" = "Version" + 1, "UpdatedAt" = now()
-WHERE "ChannelId" = @channel_id AND NOT "IsDeleted"
+WHERE "OrganizationId" = @organization_id AND "ChannelId" = @channel_id AND NOT "IsDeleted"
 RETURNING *;
 
 -- name: ListRoutingRules :many

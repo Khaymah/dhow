@@ -152,7 +152,7 @@ func runLogs(ctx context.Context, w *loadWorld, res *ScenarioResult) {
 	}
 	defer runners.Stop()
 	capacities := split(jobs + 1)
-	if err := runners.Register(ctx, w.API, &w.Owner, w.Org, len(capacities)); err != nil {
+	if err := runners.Register(ctx, w.API, &w.Owner, w.Org, w.Password, len(capacities)); err != nil {
 		res.Problem = "register the runner: " + err.Error()
 		return
 	}

@@ -151,9 +151,21 @@ func TestDocsPathsPointToRealPagesAndAnchors(t *testing.T) {
 		i18n.En: filepath.Join(docsRoot, "docs", "en"),
 	}
 	checked := 0
+	type docsRoute struct {
+		code string
+		path func(i18n.Locale, string) string
+	}
+	var routes []docsRoute
 	for _, code := range i18n.DocsCodes() {
+		routes = append(routes, docsRoute{code, i18n.DocsPath})
+	}
+	for _, code := range i18n.DoctorDocsCodes() {
+		routes = append(routes, docsRoute{code, i18n.DoctorDocsPath})
+	}
+	for _, route := range routes {
+		code := route.code
 		for locale, root := range roots {
-			path := i18n.DocsPath(locale, code)
+			path := route.path(locale, code)
 			require.NotEmpty(t, path, "%s %s", locale, code)
 			page, anchor := i18n.SplitDocsPath(path)
 			assert.False(t, strings.HasPrefix(page, "/") || strings.Contains(page, ".."), "%s %s must be a relative path", locale, code)

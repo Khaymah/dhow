@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/pem"
 	"log/slog"
 	"os"
@@ -89,6 +90,31 @@ func TestEveryFormOfAValueIsFound(t *testing.T) {
 		require.NoError(t, err)
 		assert.Len(t, hits, 1, "form %d (%q)", i, form)
 	}
+}
+
+func TestAValueBase64EncodedAndWrappedAt76ColumnsIsFound(t *testing.T) {
+	value := bytes.Repeat([]byte("wrapped-secret-"), 12)
+	n, err := leaksweep.Encoded("wrapped secret", value)
+	require.NoError(t, err)
+	encoded := base64.StdEncoding.EncodeToString(value)
+	var wrapped strings.Builder
+	for len(encoded) > 76 {
+		wrapped.WriteString(encoded[:76] + "\n")
+		encoded = encoded[76:]
+	}
+	wrapped.WriteString(encoded + "\n")
+	for name, text := range map[string]string{"lf": wrapped.String(), "crlf": strings.ReplaceAll(wrapped.String(), "\n", "\r\n")} {
+		dir := t.TempDir()
+		write(t, dir, name+".txt", []byte("-----BEGIN SECRET-----\n"+text+"-----END SECRET-----\n"))
+		hits, _, err := leaksweep.Sweep([]string{dir}, []leaksweep.Needle{n}, nil, leaksweep.DefaultLimits())
+		require.NoError(t, err)
+		assert.Len(t, hits, 1, name)
+	}
+	clean := t.TempDir()
+	write(t, clean, "clean.txt", []byte(strings.Repeat("A", 200)+"\n"))
+	hits, _, err := leaksweep.Sweep([]string{clean}, []leaksweep.Needle{n}, nil, leaksweep.DefaultLimits())
+	require.NoError(t, err)
+	assert.Empty(t, hits)
 }
 
 func TestAKeyInsideAnArtifactIsFound(t *testing.T) {

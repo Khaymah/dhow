@@ -1073,33 +1073,25 @@ export const HelpContentAr: IHelpContent = {
                 [
                   {
                     "Type": "strong",
-                    "Text": "مساعدة داخل التطبيق."
+                    "Text": "أول نسخة تجريبية."
                   },
                   {
                     "Type": "text",
-                    "Text": " في رأس كل صفحة زر "
-                  },
-                  {
-                    "Type": "strong",
-                    "Text": "مساعدة"
-                  },
-                  {
-                    "Type": "text",
-                    "Text": " يفتح صفحتها في الوثائق بلغة الواجهة، وسطر قصير يشرح الصفحة."
+                    "Text": " داو منصة نشر مستمر (CD) آمنة تثبّتها على سيرفرك. هذه نسخة تجريبية عامة، وليست جاهزة للأعمال الحرجة بعد."
                   }
                 ],
                 [
                   {
                     "Type": "strong",
-                    "Text": "صفحة الأسئلة الشائعة."
+                    "Text": "التثبيت."
                   },
                   {
                     "Type": "text",
-                    "Text": " تعمل بدون اتصال بالإنترنت، وفيها بحث. تجدها في "
+                    "Text": " Docker Compose، أو ملف تنفيذي مع systemd، أو المثبّت التفاعلي "
                   },
                   {
-                    "Type": "strong",
-                    "Text": "المساعدة"
+                    "Type": "code",
+                    "Text": "dhow-server install"
                   },
                   {
                     "Type": "text",
@@ -1109,27 +1101,164 @@ export const HelpContentAr: IHelpContent = {
                 [
                   {
                     "Type": "strong",
-                    "Text": "عن داو."
+                    "Text": "الهوية."
                   },
                   {
                     "Type": "text",
-                    "Text": " صفحة تعرض النسخة وحالة السيرفر وفحوصاته والترخيص."
+                    "Text": " كلمة السر وTOTP ومفاتيح المرور وOIDC، والمؤسسات والفرق والأدوار، وسجل أحداث للإضافة فقط."
                   }
                 ],
                 [
                   {
                     "Type": "strong",
-                    "Text": "الإشعارات."
+                    "Text": "خطوات النشر."
                   },
                   {
                     "Type": "text",
-                    "Text": " يرسل داو بريدًا أو webhook موقّعًا عند فشل نشر أو انتظاره موافقة. راجع "
+                    "Text": " ملف "
+                  },
+                  {
+                    "Type": "code",
+                    "Text": ".dhow.yml"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " في مستودعك، والأمر "
+                  },
+                  {
+                    "Type": "code",
+                    "Text": "dhow lint"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " للتحقق منه، وتشغيل الخطوات على أجهزة تشغيل (runners) معزولة."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "البيئات والأسرار."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " قواعد حماية وموافقات على النشر، وأسرار مشفّرة تُكتب ولا تُقرأ."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "النشر."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " إصدارات ذرية على سيرفر أو مجموعة سيرفرات بـ SSH، أو على Docker Compose، مع فحص صحة ورجوع تلقائي."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "الربط."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " مستودع Git عام، وGitHub App، وGitLab، واستقبال ملف ناتج من CI خارجي."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "الواجهة."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " عربية أولًا ومن اليمين إلى اليسار، مع إشعارات (بريد وwebhook وSlack وDiscord وTelegram) وعارض سجل ومساعدة داخل التطبيق."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "النسخ الاحتياطي."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " نسخة مشفّرة بالأمر "
+                  },
+                  {
+                    "Type": "code",
+                    "Text": "dhow-server backup"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "، واسترجاع كامل."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "التحديثات."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " فحص موقّع كل 6 ساعات تقريبًا، وزر "
+                  },
+                  {
+                    "Type": "strong",
+                    "Text": "حدّث الآن"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " على تثبيت systemd، ورجوع تلقائي إذا فشل فحص الصحة."
+                  }
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "Kind": "security",
+          "Title": "إصلاحات أمنية",
+          "Body": [
+            {
+              "Type": "paragraph",
+              "Inline": [
+                {
+                  "Type": "text",
+                  "Text": "لا يوجد. هذا هو الإصدار الأول."
+                }
+              ]
+            },
+            {
+              "Type": "heading",
+              "Text": "ملاحظات أمنية"
+            },
+            {
+              "Type": "list",
+              "Ordered": false,
+              "Items": [
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "تحديثات موقّعة."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " يتحقق السيرفر من توقيع TUF قبل أن يعرض أي تحديث، ويقف المحدّث عند أي ملف لا يطابق الطول والبصمة الموقّعين. التفاصيل في "
                   },
                   {
                     "Type": "link",
-                    "Doc": "guides/notifications.md",
+                    "Doc": "install/updates.md",
                     "Kind": "doc",
-                    "Text": "الإشعارات"
+                    "Text": "فحص التحديثات"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " و"
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "security/release-keys.md",
+                    "Kind": "doc",
+                    "Text": "مفاتيح الإصدارات"
                   },
                   {
                     "Type": "text",
@@ -1139,23 +1268,299 @@ export const HelpContentAr: IHelpContent = {
                 [
                   {
                     "Type": "strong",
-                    "Text": "سجل التشغيل."
+                    "Text": "مراجعة داخلية فقط."
                   },
                   {
                     "Type": "text",
-                    "Text": " بحث في السجل، ورابط لسطر محدد، وتنزيل. راجع "
+                    "Text": " راجعت الكود مراجعات داخلية مستقلة بسياق نظيف، ولم تُجرَ مراجعة خارجية ولا اختبار اختراق خارجي. القرار مكتوب في "
                   },
                   {
                     "Type": "link",
-                    "Doc": "guides/jobs.md",
+                    "Doc": "security-model.md",
                     "Kind": "doc",
-                    "Text": "تابع التشغيلات"
+                    "Text": "نموذج الأمان"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "مخاطر مقبولة."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " كل خطر قُبل أو أُجّل له سبب مكتوب في القسم 16 من "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "security-model.md",
+                    "Kind": "doc",
+                    "Text": "نموذج الأمان"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "، ومنها مفتاح "
+                  },
+                  {
+                    "Type": "code",
+                    "Text": "targets"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " الواحد للتحديثات."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "الإبلاغ."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " إذا وجدت مشكلة أمنية فلا تفتح بلاغًا عامًا. اتبع "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "community.md",
+                    "Kind": "doc",
+                    "Text": "المجتمع والدعم"
                   },
                   {
                     "Type": "text",
                     "Text": "."
                   }
                 ]
+              ]
+            }
+          ]
+        },
+        {
+          "Kind": "actions",
+          "Title": "إجراءات مطلوبة",
+          "Body": [
+            {
+              "Type": "paragraph",
+              "Inline": [
+                {
+                  "Type": "text",
+                  "Text": "لا ترقية من إصدار سابق، فهذا هو الإصدار الأول. ابدأ بهذه الخطوات:"
+                }
+              ]
+            },
+            {
+              "Type": "list",
+              "Ordered": true,
+              "Items": [
+                [
+                  {
+                    "Type": "text",
+                    "Text": "اختر طريقة التثبيت: "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "install/compose.md",
+                    "Kind": "doc",
+                    "Text": "Docker Compose"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " وهي الافتراضية، أو "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "install/binary-systemd.md",
+                    "Kind": "doc",
+                    "Text": "ملف تنفيذي مع systemd"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "، أو "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "install/installer.md",
+                    "Kind": "doc",
+                    "Text": "المثبّت التفاعلي"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": ". وتأكد من "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "requirements.md",
+                    "Kind": "doc",
+                    "Text": "متطلبات الأجهزة"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "."
+                  }
+                ],
+                [
+                  {
+                    "Type": "text",
+                    "Text": "انسخ "
+                  },
+                  {
+                    "Type": "code",
+                    "Text": "DHOW_SECRET_KEY"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " وسلسلة المفاتيح ومفتاح النسخ الاحتياطي إلى مكان غير جهاز السيرفر، وجرّب الاسترجاع مرة واحدة. راجع "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "install/backup.md",
+                    "Kind": "doc",
+                    "Text": "النسخ الاحتياطي والاسترجاع"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "."
+                  }
+                ],
+                [
+                  {
+                    "Type": "text",
+                    "Text": "إذا كان السيرفر بلا اتصال بالإنترنت فاضبط "
+                  },
+                  {
+                    "Type": "code",
+                    "Text": "DHOW_UPDATE_CHECK=off"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": ". وإذا أردت التحديث بالزر فاستخدم تثبيت systemd. راجع "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "install/upgrades.md",
+                    "Kind": "doc",
+                    "Text": "الترقية والرجوع"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "."
+                  }
+                ]
+              ]
+            },
+            {
+              "Type": "heading",
+              "Text": "حدود معروفة"
+            },
+            {
+              "Type": "list",
+              "Ordered": false,
+              "Items": [
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "GitHub وGitLab."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " التكاملان بُنيا وراجعتهما مراجعة داخلية، ولم يُجرَّبا بعد على GitHub وGitLab الحقيقيين."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "الشبكة."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " لم تُجرَّب DNS وCloudflare وIPv6 الحقيقية قبل هذا الإصدار."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "أجهزة التشغيل."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " مدعومة على Debian وUbuntu. وSELinux بوضع enforcing غير مدعوم."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "التحديث بالزر."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " يعمل على تثبيت systemd فقط. وفي Compose تعرض الصفحة أوامر الترقية لتنفذها بنفسك. والسياسة في هذه النسخة تنبيه فقط، ولا يُثبَّت شيء تلقائيًا."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "النقل من Deploy Center."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " لا توجد أداة نقل. يُنقل المشروع يدويًا."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "ما لم يُبنَ بعد."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " ميزات Business وEnterprise، وأهداف Kubernetes وStatic/CDN وSFTP، وBitbucket، ومُصدِر OIDC للأحمال. راجع "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "roadmap.md",
+                    "Kind": "doc",
+                    "Text": "خريطة الطريق"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "."
+                  }
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "Kind": "deprecations",
+          "Title": "ما سيتوقف لاحقًا",
+          "Body": [
+            {
+              "Type": "paragraph",
+              "Inline": [
+                {
+                  "Type": "text",
+                  "Text": "لا شيء مُعلن إيقافه حتى الآن. وقواعد توافق الـ API وملف "
+                },
+                {
+                  "Type": "code",
+                  "Text": ".dhow.yml"
+                },
+                {
+                  "Type": "text",
+                  "Text": " بين الإصدارات في "
+                },
+                {
+                  "Type": "link",
+                  "Doc": "install/upgrades.md",
+                  "Kind": "doc",
+                  "Text": "الترقية والرجوع"
+                },
+                {
+                  "Type": "text",
+                  "Text": "."
+                }
               ]
             }
           ]

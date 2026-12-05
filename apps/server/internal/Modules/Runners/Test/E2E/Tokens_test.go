@@ -46,7 +46,9 @@ func TestEveryTokenFailureLooksTheSame(t *testing.T) {
 
 	deletedOrgOwner := w.env.SeedUser(otherOrg, "other-owner@example.com", "a long password for other", "owner")
 	deletedClient := w.env.SeedSession(deletedOrgOwner)
-	ofDeletedOrg, _ := w.env.CreateRegistrationToken(deletedClient, otherOrg, apptest.RegistrationTokenSpec{})
+	ofDeletedOrg, _ := w.env.CreateRegistrationToken(deletedClient, otherOrg, apptest.RegistrationTokenSpec{
+		Factor: apptest.PasswordFactor("a long password for other"),
+	})
 	_, err := w.env.Pool.Exec(context.Background(), `UPDATE "Organizations" SET "IsDeleted" = true WHERE "Id" = $1`, otherOrg)
 	require.NoError(t, err)
 
@@ -88,7 +90,9 @@ func TestATokenOnlyRegistersIntoItsOwnOrganization(t *testing.T) {
 	w := newWorld(t)
 	orgB := w.env.SeedOrganization("Org B", "org-b")
 	ownerB := w.env.SeedSession(w.env.SeedUser(orgB, "owner-b@example.com", "a long password for owner b", "owner"))
-	tokenB, tokenBID := w.env.CreateRegistrationToken(ownerB, orgB, apptest.RegistrationTokenSpec{})
+	tokenB, tokenBID := w.env.CreateRegistrationToken(ownerB, orgB, apptest.RegistrationTokenSpec{
+		Factor: apptest.PasswordFactor("a long password for owner b"),
+	})
 	_, reg := w.env.RegisterRunner(tokenB)
 	assert.Equal(t, orgB.String(), reg.GetOrganizationId())
 
@@ -120,11 +124,12 @@ func TestTokenSettingsAreBounded(t *testing.T) {
 		{"Labels": make([]string, 33)},
 		{"Description": "line\nbreak"},
 	} {
+		body["CurrentFactor"] = w.factor()
 		res := w.owner.Do(apptest.Request{Method: http.MethodPost, Path: w.path("/runner-registration-tokens"), Body: body})
 		assert.Contains(t, []int{http.StatusBadRequest, http.StatusUnprocessableEntity}, res.Status, "%v: %s", body, res.Raw)
 	}
 	res := w.owner.Do(apptest.Request{Method: http.MethodPost, Path: w.path("/runner-registration-tokens"), Body: map[string]any{
-		"MaxUses": 50, "ExpiresInSeconds": 86400, "Description": "fleet", "Labels": []string{"b", "a", "a"},
+		"MaxUses": 50, "ExpiresInSeconds": 86400, "Description": "fleet", "Labels": []string{"b", "a", "a"}, "CurrentFactor": w.factor(),
 	}})
 	require.Equal(t, http.StatusCreated, res.Status, string(res.Raw))
 	var data struct {
@@ -160,7 +165,7 @@ func TestTheRegisterCommandAddsDevOnlyOnADevServer(t *testing.T) {
 			owner, d := env.SetupAndLogin()
 			res := owner.Do(apptest.Request{
 				Method: http.MethodPost, Path: "/organizations/" + env.OrganizationID(d.OrgSlug).String() + "/runner-registration-tokens",
-				Body: map[string]any{},
+				Body: map[string]any{"CurrentFactor": apptest.PasswordFactor(apptest.DefaultSetup().Password)},
 			})
 			require.Equal(t, http.StatusCreated, res.Status, string(res.Raw))
 			var data struct{ RegisterCommand string }

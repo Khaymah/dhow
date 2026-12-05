@@ -83,7 +83,7 @@ plant() {
   docker compose exec -T tools tar -czf "$canary/artifact/blob" -C "$canary/src" token.txt </dev/null
   printf '{"msg":"deploy","env":"%s"}\n' "$(grep -m1 '^environment secret=' "$work/needles" | cut -d= -f2-)" >"$canary/secret/job.log"
   printf '{"msg":"pull","auth":"%s"}\n' "$(printf 'demo:%s' "$(grep -m1 '^registry password=' "$work/needles" | cut -d= -f2-)" | base64 | tr -d '\n')" >"$canary/registry/pull.log"
-  printf '{"msg":"unseal","key":"%s"}\n' "$(awk 'NR == 1 { print $3 }' "$work/server/keyring")" >"$canary/kek/server.log"
+  printf '{"msg":"unseal","key":"%s"}\n' "$(docker compose exec -T tools awk 'NR == 1 { print $3 }' "$work/server/keyring" </dev/null)" >"$canary/kek/server.log"
   install -d -m 0700 "$canary/ingest"
   printf '{"msg":"upload","Authorization":"Bearer dhow_ing_%s"}\n' "$(od -An -tx1 -N24 /dev/urandom | tr -d ' \n')" >"$canary/ingest/upload.log"
   printf '{"msg":"renewed","token":"dhow_rat_%s"}\n' "$(od -An -tx1 -N24 /dev/urandom | tr -d ' \n')" >"$canary/shape/runner.log"

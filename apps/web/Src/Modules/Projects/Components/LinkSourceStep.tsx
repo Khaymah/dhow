@@ -7,6 +7,7 @@ import { InlineAlert } from '@/Core/Ui/InlineAlert';
 import { Input } from '@/Core/Ui/Input';
 import { useT } from '@/I18n/useT';
 import { linkRepository, type TRepository, type TRepositoryWithSecret } from '@/Modules/Projects/Api/ProjectsApi';
+import { GitLabConnect } from '@/Modules/Projects/Components/GitLabConnect';
 import { HintedField } from '@/Modules/Projects/Components/HintedField';
 import { useIssueText, type TIssues } from '@/Modules/Projects/Hooks/useIssueText';
 import { EXAMPLES, linkFormSchema } from '@/Modules/Projects/Types/LinkForm';
@@ -18,7 +19,9 @@ export interface ILinkSourceStepProps {
   onLinked: (result: TRepositoryWithSecret) => void;
 }
 
-const COMING = ['github', 'gitlab'] as const;
+const COMING = ['github'] as const;
+
+type TSource = 'generic' | 'gitlab';
 
 const Providers = () => {
   const t = useT();
@@ -48,6 +51,26 @@ const Providers = () => {
   );
 };
 
+const SourceSwitch = ({ source, onPick }: { source: TSource; onPick: (source: TSource) => void }) => {
+  const t = useT();
+  return (
+    <span role="group" aria-label={t('repository.source.providers')} className="flex flex-wrap gap-2">
+      {(['generic', 'gitlab'] as const).map((item) => (
+        <Button
+          key={item}
+          variant={source === item ? 'primary' : 'secondary'}
+          aria-pressed={source === item}
+          onClick={() => {
+            onPick(item);
+          }}
+        >
+          {t(`repository.source.pick.${item}`)}
+        </Button>
+      ))}
+    </span>
+  );
+};
+
 export const LinkSourceStep = ({ organizationId, projectId, current, onLinked }: ILinkSourceStepProps) => {
   const t = useT();
   const errorText = useApiErrorText();
@@ -57,6 +80,7 @@ export const LinkSourceStep = ({ organizationId, projectId, current, onLinked }:
   const [Problems, setProblems] = useState<TIssues>({});
   const [ServerError, setServerError] = useState<string | null>(null);
   const [Busy, setBusy] = useState(false);
+  const [Source, setSource] = useState<TSource>(current?.Provider === 'gitlab' ? 'gitlab' : 'generic');
 
   const HandleSubmit = () => {
     const parsed = linkFormSchema.safeParse({ CloneUrl, DefaultBranch: Branch });
@@ -77,6 +101,16 @@ export const LinkSourceStep = ({ organizationId, projectId, current, onLinked }:
       });
   };
 
+  if (Source === 'gitlab') {
+    return (
+      <div className="grid gap-5">
+        <Providers />
+        <SourceSwitch source={Source} onPick={setSource} />
+        <GitLabConnect organizationId={organizationId} projectId={projectId} onLinked={onLinked} />
+      </div>
+    );
+  }
+
   return (
     <form
       noValidate
@@ -87,6 +121,7 @@ export const LinkSourceStep = ({ organizationId, projectId, current, onLinked }:
       }}
     >
       <Providers />
+      <SourceSwitch source={Source} onPick={setSource} />
       {current === undefined ? null : <InlineAlert accent="awaiting" title={t('repository.source.relink.title')}>{t('repository.source.relink.body')}</InlineAlert>}
       {ServerError === null ? null : <InlineAlert accent="failed" title={ServerError} />}
       <HintedField label={t('repository.source.url')} hint={t('repository.source.url.hint', { ssh: EXAMPLES.ssh, scp: EXAMPLES.scp })} error={Problems.CloneUrl}>

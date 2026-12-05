@@ -31,14 +31,14 @@ describe('Toaster', () => {
         Accent: 'failed',
         Title: 'Could not save',
         Fix: 'Choose another name.',
-        HelpHref: 'https://github.com/Khaymah/dhow/blob/main/docs/en/guides/secrets.md',
+        HelpHref: 'https://khaymah.github.io/dhow/en/guides/secrets.html',
       });
     });
     const status = screen.getByRole('status');
     const fix = screen.getByText('Choose another name.');
     expect(status).toContainElement(fix);
     expect(status).not.toHaveAttribute('aria-describedby');
-    expect(screen.getByRole('link')).toHaveAttribute('href', 'https://github.com/Khaymah/dhow/blob/main/docs/en/guides/secrets.md');
+    expect(screen.getByRole('link')).toHaveAttribute('href', 'https://khaymah.github.io/dhow/en/guides/secrets.html');
   });
 
   it('does not stack the same toast twice', () => {

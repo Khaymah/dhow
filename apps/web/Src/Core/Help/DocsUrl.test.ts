@@ -5,14 +5,14 @@ import { DOCS_BASE_URL, docsUrl } from '@/Core/Help/DocsUrl';
 describe('docsUrl', () => {
   it('picks the folder from the UI language', () => {
     expect(docsUrl('guides/secrets.md#versions', 'en')).toBe(
-      'https://github.com/Khaymah/dhow/blob/main/docs/en/guides/secrets.md#versions',
+      'https://khaymah.github.io/dhow/en/guides/secrets.html#versions',
     );
-    expect(docsUrl('guides/secrets.md', 'ar')).toBe('https://github.com/Khaymah/dhow/blob/main/docs/guides/secrets.md');
+    expect(docsUrl('guides/secrets.md', 'ar')).toBe('https://khaymah.github.io/dhow/ar/guides/secrets.html');
   });
 
   it('encodes an Arabic anchor', () => {
     expect(docsUrl('guides/secrets.md#الإصدارات', 'ar')).toBe(
-      `${DOCS_BASE_URL}docs/guides/secrets.md#${encodeURIComponent('الإصدارات')}`,
+      `${DOCS_BASE_URL}ar/guides/secrets.html#${encodeURIComponent('الإصدارات')}`,
     );
   });
 

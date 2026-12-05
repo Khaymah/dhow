@@ -11,7 +11,6 @@ import (
 	migrations "github.com/Khaymah/dhow/apps/server/internal/Database/Migrations"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 	models "github.com/Khaymah/dhow/apps/server/internal/Modules/System/Models"
-	"github.com/Khaymah/dhow/internal/buildinfo"
 )
 
 const readinessTimeout = 2 * time.Second
@@ -96,11 +95,10 @@ func (s *HealthService) check(ctx context.Context, name models.HealthCheckName, 
 
 type MetaService struct {
 	instances InstanceQuerier
-	build     buildinfo.Info
 }
 
-func NewMetaService(instances InstanceQuerier, build buildinfo.Info) *MetaService {
-	return &MetaService{instances: instances, build: build}
+func NewMetaService(instances InstanceQuerier) *MetaService {
+	return &MetaService{instances: instances}
 }
 
 func (s *MetaService) Get(ctx context.Context) (models.Meta, error) {
@@ -109,12 +107,7 @@ func (s *MetaService) Get(ctx context.Context) (models.Meta, error) {
 		return models.Meta{}, apperrors.Internal(err)
 	}
 	inst := instanceFromRow(row)
-	return models.Meta{
-		Version:       s.build.Version,
-		Commit:        s.build.Commit,
-		Build:         buildOf(s.build),
-		SetupRequired: inst.SetupRequired(),
-	}, nil
+	return models.Meta{SetupRequired: inst.SetupRequired()}, nil
 }
 
 func instanceFromRow(row sqlc.Instance) models.Instance {

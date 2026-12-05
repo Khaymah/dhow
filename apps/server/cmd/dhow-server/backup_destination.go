@@ -122,7 +122,7 @@ func kindOf(dir bool) string {
 }
 
 func checkBaseTypes(base string) error {
-	info, err := os.Lstat(base)
+	info, err := os.Lstat(base) //nolint:gosec // The base is a destination that the allow list and the symlink checks already accepted.
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -168,14 +168,14 @@ func probeWritable(dir string) error {
 	if err != nil {
 		return fmt.Errorf("%w: %s cannot be written: %w", errConfigConflict, dir, err)
 	}
-	return errors.Join(f.Close(), os.Remove(f.Name()))
+	return errors.Join(f.Close(), os.Remove(f.Name())) //nolint:gosec // The file was created by this function in the directory that the checks already accepted.
 }
 
 func ensureBase(base string) error {
 	if err := checkBaseTypes(base); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(base, dirDefaultPerm); err != nil {
+	if err := os.MkdirAll(base, dirDefaultPerm); err != nil { //nolint:gosec // The base is a destination that the allow list and the symlink checks already accepted.
 		return fmt.Errorf("create %s: %w", base, err)
 	}
 	return checkBaseTypes(base)

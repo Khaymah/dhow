@@ -40,6 +40,8 @@ On Fedora, Rocky Linux, AlmaLinux and RHEL, the installer first checks that PGDG
 
 Debian 12, Ubuntu 24.04, Rocky Linux 9 and Fedora 44 are tested end to end in CI (see [How it is tested](#how-it-is-tested)); Ubuntu 22.04, AlmaLinux and RHEL take the same code paths as their tested relatives. On any other distribution the installer runs in **manual mode**: it installs no packages, lists what is missing, and does everything else the same. With an existing PostgreSQL and an existing proxy, manual mode needs no packages at all. The installer always needs systemd.
 
+Debian 13 and Ubuntu 26.04 are not in the table, so they run in the manual mode. Install PostgreSQL 18 from PGDG first, then give the installer an answers file with `database.mode: existing`, `database.url_file` and `install_packages: false`. It then installs the service, the secrets, the update units and the daily backup as on any other distribution. We try this path on a virtual machine of each of the two ([How it is tested](#how-it-is-tested)).
+
 The installer runs as root. Only `install --dry-run` works without it.
 
 ### Host size
@@ -123,6 +125,7 @@ The Compose install writes `/etc/dhow/compose/compose.yaml`, `/etc/dhow/compose/
 | `firewall` | `true`, `false` | `false` | Open ports 80 and 443 in ufw or firewalld. Only with `caddy` or `nginx` |
 | `install_packages` | `true`, `false` | `false` | Consent to install the missing packages the plan lists |
 | `breached_password_check` | `true`, `false` | `true` | `DHOW_BREACHED_PASSWORD_CHECK` |
+| `update_check` | `true`, `false` | `true` | `DHOW_UPDATE_CHECK`: the value `false` writes `DHOW_UPDATE_CHECK=off` |
 
 An example for a fresh Debian host with Caddy:
 
@@ -178,6 +181,7 @@ install_packages: false
 - CPU cores and memory against the [hardware requirements](../requirements.md): below the minimum is a failure, below the recommended size a warning.
 - Free disk space in `/var/lib` and in the PostgreSQL data directory: less than 1 GiB is a failure, less than 5 GiB a warning.
 - Where each server setting and the sign-in providers come from: the environment, the database or the default. It names the setting, never its value. When `DHOW_OIDC_PROVIDERS` is set and some accounts are linked to providers saved in the database under an id the variable does not list, that is a warning with the number of accounts and providers, because those accounts cannot sign in with them. This check reads the database, so it is skipped with Compose.
+- Age of the last backup: a warning when it is 48 hours old or more, and a note if no backup was taken yet. And that the update timers (`dhow-update.path`, `dhow-update.timer` and `dhow-update-recover.service`) and the daily backup timer, if installed, are enabled. The same sentences appear in the **About Dhow** page, and they are explained in [host checks](../guides/about-and-doctor.md#host-checks-the-update-helper-writes).
 - Multipath TCP in the kernel (`/proc/sys/net/mptcp/enabled`), with the kernel release: a warning while it is on, for [CVE-2026-98432](../security/kernel-advisories.md). Doctor never changes the setting.
 
 Every finding comes with its fix: a command, such as restarting the service, renewing the certificate or restoring a file mode, or advice when a person must decide. In a terminal doctor asks before each fix. `--fix` applies them all, and without a terminal doctor only lists them. It exits with status `0` when everything is fine. The MPTCP warning and the keyring export and age warnings alone do not change that: doctor then ends with "Nothing blocks Dhow, but read the warnings above."
@@ -185,6 +189,8 @@ Every finding comes with its fix: a command, such as restarting the service, ren
 ## Upgrade
 
 Run the installer of the newer release, for example `bash get.sh --version 1.3.0`. With the saved answers as defaults, the plan replaces the binary and the unit if they changed, keeps the secrets, the configuration and the data, and restarts the service. Migrations run automatically when Dhow starts, under a lock. If a migration fails Dhow does not start and the old schema stays in place. Take a backup first, and see [Upgrades and rolling back](upgrades.md) for when going back to the previous release is enough.
+
+On a systemd install the installer places the units of the update helper, so the instance owner can press **Update now** in the **Updates** page. The steps are in [Upgrading with the update button](upgrades.md#upgrading-with-the-update-button). To go back after an update, run `sudo dhow-server update rollback`, as in [Rolling back after an update with a root command](upgrades.md#rolling-back-after-an-update-with-a-root-command). If an update fails and the service stops in the state `NEEDS_ATTENTION`, follow the command that `sudo dhow-server update status` prints, and see the end of the same section.
 
 For Compose, the installer pins `DHOW_IMAGE` to its own version unless you pinned a digest in `.env`, which it keeps.
 
@@ -209,3 +215,4 @@ Back up the database and `/etc/dhow` together, as shown in [Back up and restore]
 
 - Unit tests run the installer against a fake system: detection, plan building, the answers file, idempotency, rollback, doctor and uninstall, and that no secret reaches the output, a command line or the answers file. A test drives the interactive path through a real pseudo-terminal and checks that the database URL is not echoed.
 - The [Installer workflow](../../../.github/workflows/installer.yml) runs [`deploy/install/e2e/run.sh`](../../../deploy/install/e2e/run.sh) on Debian 12, Ubuntu 24.04, Rocky Linux 9 and Fedora 44 in a container that boots systemd. It installs from an answers file with PostgreSQL 18 from PGDG, checks readiness, the setup link in the journal, the file modes, the `systemd-analyze security` rating and an idempotent re-run, then runs `doctor`, `uninstall` and `uninstall --purge`. `make installer-e2e E2E_BASE=ubuntu:24.04` runs it locally.
+- The [VM workflow](../../../.github/workflows/vm-test.yml) runs [`deploy/server-vm/run.sh`](../../../deploy/server-vm/run.sh) on Debian 13 and Ubuntu 26.04 in a cloud image under QEMU/KVM, on manual dispatch, on every push to `main` and every week. The guest installs PostgreSQL 18 from PGDG, runs `dhow-server install --answers`, and checks readiness, a green `doctor`, the host report of the update helper, the age of a real backup in `doctor`, and that a switched-off timer is noticed. `make server-vm-test SERVER_VM_DISTROS=debian-13` runs it on a machine with KVM.

@@ -69,6 +69,15 @@ Without a path, it checks `.dhow.yml` in the current folder. A folder means the 
 
 Options may come before or after the path. Write `--` before a path that starts with `-`.
 
+## `dhow migrate`
+
+```sh
+dhow migrate --check
+dhow migrate --check path/to/.dhow.yml
+```
+
+Tells whether `.dhow.yml` needs to move to a newer version of the file format. Only version 1 exists today, so it says the file needs no migration and exits with 0. When version 2 is released, the command exits with 1 for a file still on version 1 and tells you to run `dhow migrate --write`. The command writes no file before a newer version exists. It reads the file with the same rules as `dhow lint`, and opens no network connection.
+
 ## Exit codes
 
 | Code | Meaning |

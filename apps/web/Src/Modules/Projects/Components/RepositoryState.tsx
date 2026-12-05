@@ -11,6 +11,34 @@ export const RepositoryState = ({ repository }: { repository: TRepository }) => 
       </Badge>
     );
   }
+  if (repository.State === 'connection_suspended') {
+    return (
+      <Badge tone="warn" icon="alert">
+        {t('repository.state.connection_suspended')}
+      </Badge>
+    );
+  }
+  if (repository.State === 'connection_revoked') {
+    return (
+      <Badge tone="bad" icon="alert">
+        {t('repository.state.connection_revoked')}
+      </Badge>
+    );
+  }
+  if (repository.State === 'gitlab_token_lost') {
+    return (
+      <Badge tone="warn" icon="alert">
+        {t('repository.state.gitlab_token_lost')}
+      </Badge>
+    );
+  }
+  if (repository.State === 'gitlab_token_renewal_unsupported') {
+    return (
+      <Badge tone="warn" icon="alert">
+        {t('repository.state.gitlab_token_renewal_unsupported')}
+      </Badge>
+    );
+  }
   if (repository.LastDeliveryAt === undefined) {
     return (
       <Badge tone="queue" icon="queue">

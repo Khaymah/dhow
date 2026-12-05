@@ -36,6 +36,9 @@ func (app App) Uninstall(ctx context.Context, opts UninstallOptions) error {
 	}
 	u := uninstaller{sys: app.Sys, det: det, a: a, m: m}
 	steps := u.steps(opts.Purge)
+	if path := foreignBackupUnit(app.Sys); path != "" && u.a.Mode != ModeCompose {
+		app.say("%s\n", m.T(KeyNoteBackupUnitsKept, path))
+	}
 	app.say("%s\n", m.T(KeyUninstallPlan))
 	for i, s := range steps {
 		app.say("  %2d. %s\n", i+1, s.Title)
@@ -49,7 +52,11 @@ func (app App) Uninstall(ctx context.Context, opts UninstallOptions) error {
 		if a.Mode == ModeCompose || a.Database.Mode == DatabaseInstall {
 			dbNote = m.T(KeyPurgeLocalDatabase)
 		}
-		app.say("\n%s\n%s\n", m.T(KeyPurgeWarning, ConfigDir, StateDir), dbNote)
+		keyPath := BackupKeyPath
+		if a.Mode == ModeCompose {
+			keyPath = ComposeBackup
+		}
+		app.say("\n%s\n%s\n%s\n", m.T(KeyPurgeWarning, ConfigDir, StateDir), m.T(KeyPurgeBackupKey, keyPath, BackupDir), dbNote)
 		match, err := p.Typed(m.T(KeyPurgeType), PurgePhrase)
 		if err != nil {
 			return err
@@ -120,12 +127,11 @@ func (u uninstaller) nativeSteps() []Step {
 		_, err := run(ctx, u.sys, Cmd("systemctl", "daemon-reload"))
 		return err
 	}
-	return []Step{
-		stop,
-		unit,
+	steps := append(append(updateUnitsOffSteps(u.sys, u.m), backupTimerOffSteps(u.sys, u.m)...), stop, unit)
+	return append(steps,
 		u.removeStep(u.m.T(KeyStepRemoveBinary), BinaryPath),
 		u.removeStep(u.m.T(KeyStepRemoveConfig), EnvFilePath),
-	}
+	)
 }
 
 func (u uninstaller) composeSteps(purge bool) []Step {
@@ -185,11 +191,11 @@ func (u uninstaller) purgeSteps() []Step {
 		d := u.det.Distro
 		steps = append(steps, Step{
 			Title:    u.m.T(KeyStepDropDatabase),
-			Commands: []string{"DROP DATABASE dhow; DROP ROLE dhow"},
+			Commands: []string{"DROP DATABASE dhow; DROP ROLE dhow_updater; DROP ROLE dhow"},
 			Apply:    func(ctx context.Context) error { return dropLocalDatabase(ctx, u.sys, d) },
 		})
 	}
-	steps = append(steps, u.removeStep(u.m.T(KeyStepRemoveData), ConfigDir, StateDir))
+	steps = append(steps, u.removeStep(u.m.T(KeyStepRemoveData), ConfigDir, StateDir, UpdateDryRunDir))
 	if u.a.Mode == ModeNative {
 		check := Cmd("getent", "passwd", ServiceUser)
 		steps = append(steps, Step{

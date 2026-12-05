@@ -68,7 +68,16 @@ func OrgPath(org uuid.UUID, rest string) string { return "/organizations/" + org
 
 func (c *Client) Invite(org uuid.UUID, email, role string) Issued {
 	c.Env.T.Helper()
-	res := c.Do(Request{Method: http.MethodPost, Path: OrgPath(org, "/invitations"), Body: map[string]string{"Email": email, "Role": role}})
+	return c.InviteWith(org, email, role, nil)
+}
+
+func (c *Client) InviteWith(org uuid.UUID, email, role string, factor map[string]any) Issued {
+	c.Env.T.Helper()
+	body := map[string]any{"Email": email, "Role": role}
+	if factor != nil {
+		body["CurrentFactor"] = factor
+	}
+	res := c.Do(Request{Method: http.MethodPost, Path: OrgPath(org, "/invitations"), Body: body})
 	out := Issued{Response: res}
 	if res.Status == http.StatusCreated {
 		res.Decode(c.Env.T, &out)
@@ -79,7 +88,12 @@ func (c *Client) Invite(org uuid.UUID, email, role string) Issued {
 
 func (c *Client) MustInvite(org uuid.UUID, email, role string) Issued {
 	c.Env.T.Helper()
-	issued := c.Invite(org, email, role)
+	return c.MustInviteWith(org, email, role, nil)
+}
+
+func (c *Client) MustInviteWith(org uuid.UUID, email, role string, factor map[string]any) Issued {
+	c.Env.T.Helper()
+	issued := c.InviteWith(org, email, role, factor)
 	require.Equal(c.Env.T, http.StatusCreated, issued.Response.Status, string(issued.Response.Raw))
 	return issued
 }

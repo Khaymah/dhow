@@ -172,6 +172,12 @@ func (b *Builder) notes() []string {
 	if !b.A.BreachedCheck() {
 		out = append(out, b.M.T(KeyNoteBreachedOff))
 	}
+	if !b.A.UpdateCheckEnabled() {
+		out = append(out, b.M.T(KeyNoteUpdateCheckOff))
+	}
+	if path := foreignBackupUnit(b.Sys); path != "" && !b.A.DailyBackup {
+		out = append(out, b.M.T(KeyNoteBackupUnitsKept, path))
+	}
 	return out
 }
 

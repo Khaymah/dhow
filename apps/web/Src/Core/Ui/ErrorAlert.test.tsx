@@ -36,7 +36,7 @@ describe('ErrorAlert', () => {
     const link = screen.getByRole('link', { name: /Learn more/ });
     expect(link).toHaveAttribute(
       'href',
-      'https://github.com/Khaymah/dhow/blob/main/docs/en/install/troubleshooting.md#finding-the-setup-link',
+      'https://khaymah.github.io/dhow/en/install/troubleshooting.html#finding-the-setup-link',
     );
     expect(link).toHaveAttribute('rel', 'noreferrer noopener');
     expect(link.getAttribute('aria-describedby')).toBe(screen.getByText('Reload the page and try again.').id);
@@ -53,7 +53,7 @@ describe('ErrorAlert', () => {
     const other = new ApiError({ Code: 'X', Message: 'm', Fix: 'f', DocsPath: 'install/troubleshooting.md#finding-the-setup-link' }, 403, null, 'ar');
     renderWithProviders(<ErrorAlert error={other} />);
     const href = screen.getByRole('link').getAttribute('href') ?? '';
-    expect(href).toMatch(/docs\/en\/install\/troubleshooting\.md$/);
+    expect(href).toMatch(/\/en\/install\/troubleshooting\.html$/);
   });
 
   it('uses the Arabic docs folder when the UI is Arabic', () => {
@@ -61,7 +61,7 @@ describe('ErrorAlert', () => {
     renderWithProviders(<ErrorAlert error={withFix} />);
     expect(screen.getByRole('link')).toHaveAttribute(
       'href',
-      expect.stringContaining('/blob/main/docs/install/troubleshooting.md#finding-the-setup-link'),
+      expect.stringContaining('/ar/install/troubleshooting.html#finding-the-setup-link'),
     );
   });
 

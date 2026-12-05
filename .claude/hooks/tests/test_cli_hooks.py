@@ -48,9 +48,15 @@ class CliLayoutRules(unittest.TestCase):
 
 
 class CliImportRules(unittest.TestCase):
-    def test_app_wires_lint_and_output(self):
-        for layer in ("Lint", "Output"):
+    def test_app_wires_lint_migrate_and_output(self):
+        for layer in ("Lint", "Migrate", "Output"):
             self.assertIsNone(edit(CLI + "App/App.go", imp(layer)), layer)
+
+    def test_migrate_reads_lint_and_nothing_else(self):
+        self.assertIsNone(edit(CLI + "Migrate/Migrate.go", imp("Lint")))
+        self.assertIn("forbidden import", edit(CLI + "Migrate/Migrate.go", imp("Output")))
+        self.assertIn("composition root", edit(CLI + "Migrate/Migrate.go", imp("App")))
+        self.assertIn("forbidden import", edit(CLI + "Lint/Lint.go", imp("Migrate")))
 
     def test_output_renders_lint_results(self):
         self.assertIsNone(edit(CLI + "Output/Text.go", imp("Lint")))

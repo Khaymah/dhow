@@ -1,4 +1,5 @@
 import type { TRole } from '@/Core/Auth/AuthTypes';
+import { DOCS_BASE_URL } from '@/Core/Help/DocsUrl';
 import type { TStatus } from '@/Core/Ui/StatusDot';
 import type { TLocale } from '@/I18n/Locale';
 import type { TJob, TJobAttemptState, TJobState } from '@/Modules/Jobs/Api/JobsApi';
@@ -30,8 +31,8 @@ const STATUS: Record<TJobState, TStatus> = {
 export const NO_MATCHING_RUNNER = 'NO_MATCHING_RUNNER';
 
 export const JOBS_GUIDE_URL: Record<TLocale, string> = {
-  ar: 'https://github.com/Khaymah/dhow/blob/main/docs/guides/jobs.md#إنشاء-تشغيل-عبر-api',
-  en: 'https://github.com/Khaymah/dhow/blob/main/docs/en/guides/jobs.md#create-a-job-through-the-api',
+  ar: `${DOCS_BASE_URL}ar/guides/jobs.html#إنشاء-تشغيل-عبر-api`,
+  en: `${DOCS_BASE_URL}en/guides/jobs.html#create-a-job-through-the-api`,
 };
 
 export const FAILURE_REASONS = [

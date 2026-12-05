@@ -14,8 +14,10 @@ const (
 	TransportHTTPS = "https"
 	TransportSSH   = "ssh"
 
-	StateReady              = "ready"
-	StateHostKeyUnconfirmed = "host_key_unconfirmed"
+	StateReady                    = "ready"
+	StateHostKeyUnconfirmed       = "host_key_unconfirmed"
+	StateGitLabAccessLost         = "gitlab_token_lost"
+	StateGitLabRenewalUnsupported = "gitlab_token_renewal_unsupported"
 
 	DefaultBranch = "main"
 )
@@ -37,6 +39,8 @@ type Repository struct {
 	HostKeyFingerprint         string
 	PendingHostKeyFingerprint  string
 	State                      string
+	SetupMode                  string
+	CommitStatuses             bool
 	LastDeliveryAt             *time.Time
 	CreatedAt                  time.Time
 	UpdatedAt                  time.Time
@@ -45,6 +49,8 @@ type Repository struct {
 type LinkInput struct {
 	CloneURL      string
 	DefaultBranch *string
+	ConnectionID  *uuid.UUID
+	ExternalID    string
 }
 
 type Linked struct {

@@ -62,7 +62,7 @@ func TestPrompter(t *testing.T) {
 
 func TestInterviewInArabicWithoutATerminal(t *testing.T) {
 	det := Detect(context.Background(), debianHost())
-	in := "dhow.example.com\n1\n1\n\n\n"
+	in := "dhow.example.com\n1\n1\n\n\n\n\n"
 	var out bytes.Buffer
 	m := NewMessages(LangAr)
 	iv := Interview{P: NewPrompter(strings.NewReader(in), &out, -1, m), M: m, Det: det, Out: &out}
@@ -72,6 +72,7 @@ func TestInterviewInArabicWithoutATerminal(t *testing.T) {
 	assert.Equal(t, DatabaseInstall, a.Database.Mode)
 	assert.Equal(t, ProxyCaddy, a.Proxy.Kind)
 	assert.True(t, a.BreachedCheck())
+	assert.True(t, a.UpdateCheckEnabled())
 	assert.True(t, a.InstallPackages)
 	assert.Contains(t, out.String(), "النطاق الذي يفتحه المستخدمون")
 	assert.Contains(t, out.String(), "postgresql-18 caddy")
@@ -86,13 +87,14 @@ func TestInterviewOffersComposeWithTheDockerWarning(t *testing.T) {
 	det := Detect(context.Background(), f)
 	var out bytes.Buffer
 	m := NewMessages(LangEn)
-	in := "2\ndhow.example.com\n2\nops@example.com\nn\ny\n"
+	in := "2\ndhow.example.com\n2\nops@example.com\nn\nn\ny\n"
 	iv := Interview{P: NewPrompter(strings.NewReader(in), &out, -1, m), M: m, Det: det, Out: &out}
 	a, err := iv.Run(context.Background(), DefaultAnswers())
 	require.NoError(t, err, out.String())
 	assert.Equal(t, ModeCompose, a.Mode)
 	assert.Equal(t, ProxyNginx, a.Proxy.Kind)
 	assert.False(t, a.BreachedCheck())
+	assert.False(t, a.UpdateCheckEnabled())
 	assert.Contains(t, out.String(), "anyone in the docker group is effectively root")
 	assert.Contains(t, out.String(), "1) Native: binary + systemd")
 	assert.NotContains(t, out.String(), "PostgreSQL 18:", "compose brings its own database")

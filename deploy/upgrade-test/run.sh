@@ -402,7 +402,7 @@ secret_value() { printf 'upgrade-%s-%s' "$1" "$(od -An -tx1 -N12 /dev/urandom | 
 
 register_runner() {
   local token
-  call POST /runner-registration-tokens '{"Labels":["pool=upgrade"]}' || return 1
+  call POST /runner-registration-tokens "$(printf '{"Labels":["pool=upgrade"],%s}' "$(factor)")" || return 1
   token=$(json_field "$work/call.body" Token)
   [[ -n $token ]] || return 1
   install -d -m 0700 "$work/runner-state"
@@ -523,7 +523,8 @@ old_smoke() {
   curl -fsS --max-time 5 -o "$work/ready.body" -- "$base/api/v1/health/ready" && grep -q '"Status":"ok"' "$work/ready.body" || return 1
   list_has /projects "$project_slug" || return 1
   job_logs_visible "$seed_job_id" || return 1
-  call POST /runner-registration-tokens '{"Labels":["pool=smoke"]}' || return 1
+  call POST /runner-registration-tokens "$(printf '{"Labels":["pool=smoke"],"CurrentFactor":{"Method":"recovery_code","Code":"%s"}}' "${recovery_codes[0]}")" || return 1
+  recovery_codes=("${recovery_codes[@]:1}")
   status=$(api "$work/smoke-secret" PUT "/api/v1/organizations/$org_id/secrets/UPGRADE_SMOKE_SECRET" "$(printf '{"Value":"%s"}' "$(secret_value smoke)")" "${session[@]}")
   ok2xx "$status" "$work/smoke-secret.body"
 }

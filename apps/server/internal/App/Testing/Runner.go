@@ -143,11 +143,16 @@ type RegistrationTokenSpec struct {
 	Labels    []string
 	MaxUses   int
 	ExpiresIn time.Duration
+	Factor    map[string]any
 }
 
 func (e *Env) CreateRegistrationToken(c *Client, org uuid.UUID, spec RegistrationTokenSpec) (string, string) {
 	e.T.Helper()
-	body := map[string]any{}
+	factor := spec.Factor
+	if factor == nil {
+		factor = PasswordFactor(DefaultSetup().Password)
+	}
+	body := map[string]any{"CurrentFactor": factor}
 	if spec.Labels != nil {
 		body["Labels"] = spec.Labels
 	}

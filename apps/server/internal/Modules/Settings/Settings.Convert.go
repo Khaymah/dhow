@@ -72,6 +72,13 @@ func settingsToGen(snap *instancesettings.Snapshot) gen.InstanceSettings {
 			RetentionDays:  v.number(settingspec.EnvLogRetentionDays, int64(values.Logs.RetentionDays)),
 			JobLogMaxBytes: v.number(settingspec.EnvJobLogMaxBytes, values.Logs.JobLogMaxBytes),
 		},
+		Updates: gen.UpdateSettings{
+			Version: snap.Version(settingspec.GroupUpdates),
+			Check:   v.text(settingspec.EnvUpdateCheck, updateCheckText(values.Updates.Check)),
+			Policy:  v.text(settingspec.EnvUpdatePolicy, values.Updates.Policy),
+			Window:  v.text(settingspec.EnvUpdateWindow, values.Updates.Window),
+			Channel: v.text(settingspec.EnvUpdateChannel, values.Updates.Channel),
+		},
 	}
 }
 
@@ -143,4 +150,28 @@ func logChanges(b *gen.UpdateLogSettingsRequest) changes {
 	out.small("RetentionDays", b.RetentionDays)
 	out.number("JobLogMaxBytes", b.JobLogMaxBytes)
 	return out
+}
+
+func updateCheckText(on bool) string {
+	if on {
+		return settingspec.UpdateCheckOn
+	}
+	return settingspec.UpdateCheckOff
+}
+
+func updateChanges(b *gen.SetUpdateSettingsRequest) changes {
+	var out changes
+	out.text("Check", enumText(b.Check))
+	out.text("Policy", enumText(b.Policy))
+	out.text("Window", b.Window)
+	out.text("Channel", enumText(b.Channel))
+	return out
+}
+
+func enumText[T ~string](v *T) *string {
+	if v == nil {
+		return nil
+	}
+	s := string(*v)
+	return &s
 }

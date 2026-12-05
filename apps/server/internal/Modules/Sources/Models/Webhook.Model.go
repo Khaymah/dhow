@@ -18,6 +18,7 @@ type Event struct {
 	Sha    string
 	Actor  string
 	Ignore string
+	Note   string
 }
 
 type Received struct {

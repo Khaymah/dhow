@@ -1,0 +1,12 @@
+[Unit]
+Description=Retry a waiting Dhow update request and finish an interrupted one
+Documentation=https://github.com/Khaymah/dhow/blob/main/docs/install/upgrades.md
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=10min
+RandomizedDelaySec=1min
+Unit=dhow-update.service
+
+[Install]
+WantedBy=timers.target

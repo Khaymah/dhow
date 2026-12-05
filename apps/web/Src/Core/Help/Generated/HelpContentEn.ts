@@ -1073,33 +1073,25 @@ export const HelpContentEn: IHelpContent = {
                 [
                   {
                     "Type": "strong",
-                    "Text": "Help inside the app."
+                    "Text": "The first beta."
                   },
                   {
                     "Type": "text",
-                    "Text": " The header of every page has a "
-                  },
-                  {
-                    "Type": "strong",
-                    "Text": "Help"
-                  },
-                  {
-                    "Type": "text",
-                    "Text": " button that opens the page's documentation in the interface language, and a short line that explains the page."
+                    "Text": " Dhow is a secure continuous deployment (CD) platform that you install on your own server. This is a public beta, and it is not ready for critical work yet."
                   }
                 ],
                 [
                   {
                     "Type": "strong",
-                    "Text": "A frequently asked questions page."
+                    "Text": "Install."
                   },
                   {
                     "Type": "text",
-                    "Text": " It works without an internet connection, and it has search. Find it in "
+                    "Text": " Docker Compose, a binary with systemd, or the interactive installer "
                   },
                   {
-                    "Type": "strong",
-                    "Text": "Help"
+                    "Type": "code",
+                    "Text": "dhow-server install"
                   },
                   {
                     "Type": "text",
@@ -1109,27 +1101,164 @@ export const HelpContentEn: IHelpContent = {
                 [
                   {
                     "Type": "strong",
-                    "Text": "About Dhow."
+                    "Text": "Identity."
                   },
                   {
                     "Type": "text",
-                    "Text": " A page that shows the version, the server's health and checks, and the license."
+                    "Text": " Password, TOTP, passkeys and OIDC, organizations, teams and roles, and an append-only audit log."
                   }
                 ],
                 [
                   {
                     "Type": "strong",
-                    "Text": "Notifications."
+                    "Text": "Pipelines."
                   },
                   {
                     "Type": "text",
-                    "Text": " Dhow sends an email or a signed webhook when a deployment fails or waits for approval. See "
+                    "Text": " A "
+                  },
+                  {
+                    "Type": "code",
+                    "Text": ".dhow.yml"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " file in your repository, the "
+                  },
+                  {
+                    "Type": "code",
+                    "Text": "dhow lint"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " command to check it, and steps that run on isolated runners."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "Environments and secrets."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " Protection rules and deployment approvals, and encrypted secrets that you write and never read back."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "Deployment."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " Atomic releases to one server or a group of servers over SSH, or to Docker Compose, with health checks and automatic rollback."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "Connections."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " A public Git repository, a GitHub App, GitLab, and receiving an artifact from an outside CI."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "The interface."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " Arabic first and right to left, with notifications (email, webhook, Slack, Discord and Telegram), a log viewer and help inside the app."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "Backup."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " An encrypted backup with the "
+                  },
+                  {
+                    "Type": "code",
+                    "Text": "dhow-server backup"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " command, and a full restore."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "Updates."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " A signed check about every 6 hours, an "
+                  },
+                  {
+                    "Type": "strong",
+                    "Text": "Update now"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " button on a systemd install, and an automatic rollback if the health check fails."
+                  }
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "Kind": "security",
+          "Title": "Security fixes",
+          "Body": [
+            {
+              "Type": "paragraph",
+              "Inline": [
+                {
+                  "Type": "text",
+                  "Text": "None. This is the first release."
+                }
+              ]
+            },
+            {
+              "Type": "heading",
+              "Text": "Security notes"
+            },
+            {
+              "Type": "list",
+              "Ordered": false,
+              "Items": [
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "Signed updates."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " The server verifies the TUF signature before it shows any update, and the updater stops at any file that does not match the signed length and hash. The details are in "
                   },
                   {
                     "Type": "link",
-                    "Doc": "guides/notifications.md",
+                    "Doc": "install/updates.md",
                     "Kind": "doc",
-                    "Text": "Notifications"
+                    "Text": "The update check"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " and "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "security/release-keys.md",
+                    "Kind": "doc",
+                    "Text": "Release keys"
                   },
                   {
                     "Type": "text",
@@ -1139,23 +1268,299 @@ export const HelpContentEn: IHelpContent = {
                 [
                   {
                     "Type": "strong",
-                    "Text": "The run log."
+                    "Text": "Internal review only."
                   },
                   {
                     "Type": "text",
-                    "Text": " Search the log, link to a specific line, and download it. See "
+                    "Text": " Independent internal reviews with a clean context reviewed the code, and there was no external review and no external penetration test. The decision is written in the "
                   },
                   {
                     "Type": "link",
-                    "Doc": "guides/jobs.md",
+                    "Doc": "security-model.md",
                     "Kind": "doc",
-                    "Text": "Follow runs"
+                    "Text": "Security model"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "Accepted risks."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " Every risk that was accepted or deferred has its reason written in section 16 of the "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "security-model.md",
+                    "Kind": "doc",
+                    "Text": "Security model"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": ", including the single "
+                  },
+                  {
+                    "Type": "code",
+                    "Text": "targets"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " key for updates."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "Reporting."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " If you find a security problem, do not open a public issue. Follow "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "community.md",
+                    "Kind": "doc",
+                    "Text": "Community and support"
                   },
                   {
                     "Type": "text",
                     "Text": "."
                   }
                 ]
+              ]
+            }
+          ]
+        },
+        {
+          "Kind": "actions",
+          "Title": "Actions required",
+          "Body": [
+            {
+              "Type": "paragraph",
+              "Inline": [
+                {
+                  "Type": "text",
+                  "Text": "There is no upgrade from an earlier release, because this is the first one. Start with these steps:"
+                }
+              ]
+            },
+            {
+              "Type": "list",
+              "Ordered": true,
+              "Items": [
+                [
+                  {
+                    "Type": "text",
+                    "Text": "Choose an install method: "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "install/compose.md",
+                    "Kind": "doc",
+                    "Text": "Docker Compose"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": ", which is the default, a "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "install/binary-systemd.md",
+                    "Kind": "doc",
+                    "Text": "binary with systemd"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": ", or the "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "install/installer.md",
+                    "Kind": "doc",
+                    "Text": "interactive installer"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": ". And check the "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "requirements.md",
+                    "Kind": "doc",
+                    "Text": "hardware requirements"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "."
+                  }
+                ],
+                [
+                  {
+                    "Type": "text",
+                    "Text": "Copy "
+                  },
+                  {
+                    "Type": "code",
+                    "Text": "DHOW_SECRET_KEY"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": ", the keyring and the backup key to a place other than the server machine, and try a restore once. See "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "install/backup.md",
+                    "Kind": "doc",
+                    "Text": "Backup and restore"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "."
+                  }
+                ],
+                [
+                  {
+                    "Type": "text",
+                    "Text": "If the server has no internet connection, set "
+                  },
+                  {
+                    "Type": "code",
+                    "Text": "DHOW_UPDATE_CHECK=off"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": ". If you want to update with the button, use a systemd install. See "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "install/upgrades.md",
+                    "Kind": "doc",
+                    "Text": "Upgrades and rolling back"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "."
+                  }
+                ]
+              ]
+            },
+            {
+              "Type": "heading",
+              "Text": "Known limits"
+            },
+            {
+              "Type": "list",
+              "Ordered": false,
+              "Items": [
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "GitHub and GitLab."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " Both integrations were built and reviewed internally, and have not yet been tried on the real GitHub and GitLab."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "The network."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " The real DNS, Cloudflare and IPv6 were not tried before this release."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "Runners."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " Supported on Debian and Ubuntu. SELinux in enforcing mode is not supported."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "Updating with the button."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " It works on a systemd install only. On Compose the page shows the upgrade commands for you to run yourself. The policy in this release is notify only, and nothing is installed automatically."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "Moving from Deploy Center."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " There is no migration tool. Move a project by hand."
+                  }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "Not built yet."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " Business and Enterprise features, Kubernetes and Static/CDN and SFTP targets, Bitbucket, and the OIDC issuer for workloads. See the "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "roadmap.md",
+                    "Kind": "doc",
+                    "Text": "roadmap"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "."
+                  }
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "Kind": "deprecations",
+          "Title": "Deprecations",
+          "Body": [
+            {
+              "Type": "paragraph",
+              "Inline": [
+                {
+                  "Type": "text",
+                  "Text": "Nothing is deprecated yet. The compatibility rules for the API and the "
+                },
+                {
+                  "Type": "code",
+                  "Text": ".dhow.yml"
+                },
+                {
+                  "Type": "text",
+                  "Text": " file between releases are in "
+                },
+                {
+                  "Type": "link",
+                  "Doc": "install/upgrades.md",
+                  "Kind": "doc",
+                  "Text": "Upgrades and rolling back"
+                },
+                {
+                  "Type": "text",
+                  "Text": "."
+                }
               ]
             }
           ]

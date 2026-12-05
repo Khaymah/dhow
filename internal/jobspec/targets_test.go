@@ -249,6 +249,7 @@ func TestTheEnvironmentOfATargetStep(t *testing.T) {
 	spec := targetSpec()
 	env, err := jobspec.TargetEnv(spec.GetTargets()[0], 0, "/run/dhow/secrets/")
 	require.NoError(t, err)
+	assert.Equal(t, spec.GetTargets()[0].GetTargetId(), env[jobspec.EnvTargetID])
 	assert.Equal(t, "web", env[jobspec.EnvTargetName])
 	assert.Equal(t, "ssh", env[jobspec.EnvTargetKind])
 	assert.Equal(t, "deploy", env[jobspec.EnvTargetUser])

@@ -22,6 +22,18 @@ func checkRoleChange(actor policy.Role, target member, next policy.Role) error {
 	return nil
 }
 
+func grantsAdmin(role policy.Role) bool { return policy.AtLeast(role, policy.RoleAdmin) }
+
+func (s *Service) confirmGrant(ctx context.Context, p auth.Principal, factor *auth.Factor) error {
+	if p.ViaToken() {
+		return apperrors.SessionRequired()
+	}
+	if factor == nil {
+		return apperrors.ValidationFailed(detail(fieldCurrentFactor, messageFactorRequired))
+	}
+	return s.factors.ConfirmFactor(ctx, p, *factor)
+}
+
 func (s *Service) ChangeRole(ctx context.Context, org, target uuid.UUID, role string, factor *auth.Factor) (models.MemberChange, error) {
 	p, actor, err := actorIn(ctx, org)
 	if err != nil {
@@ -45,11 +57,8 @@ func (s *Service) ChangeRole(ctx context.Context, org, target uuid.UUID, role st
 		return models.MemberChange{UserID: target, Role: string(next)}, nil
 	}
 	owner := current.Direct == policy.RoleOwner || next == policy.RoleOwner
-	if owner {
-		if factor == nil {
-			return models.MemberChange{}, apperrors.ValidationFailed(detail(fieldCurrentFactor, messageFactorRequired))
-		}
-		if err := s.factors.ConfirmFactor(ctx, p, *factor); err != nil {
+	if owner || grantsAdmin(next) {
+		if err := s.confirmGrant(ctx, p, factor); err != nil {
 			return models.MemberChange{}, err
 		}
 	}

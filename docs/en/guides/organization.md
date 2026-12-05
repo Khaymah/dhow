@@ -30,7 +30,7 @@ Pick a member to open their details (`/org/members/<id>`):
 
 The details show the role (and the higher role a team grants, if any), the second step (owners and admins only), the member's teams, each a link to the team, and the join date. The teams come with the members list (`Teams` on each member), so opening a member sends no extra request. Owners and admins can also:
 
-- **Change the role** from a list. Giving or taking the owner role asks for your current factor. The member is signed out everywhere so the new role applies at once.
+- **Change the role** from a list. Giving the admin role or a higher one, or taking the owner role away, asks for your current factor and works only from a browser session. The member is signed out everywhere so the new role applies at once.
 - **Reset the second step** of a member who lost every factor and recovery code.
 - **Remove the member.** A slide asks you to confirm before anything is sent. An owner must be given another role first.
 
@@ -40,11 +40,11 @@ Owners and admins also see when the member was last active in this organization:
 
 ## Teams (`/org/teams`)
 
-A team groups members and can grant them one role in the organization; a member gets the higher of their own role and their teams' roles. Teams work like members: the team opens beside the list from 1280px up, and alone with **All teams** below that. Owners and admins can rename a team, add and remove members, change its role and delete it. **New team** is the page's primary button.
+A team groups members and can grant them one role in the organization; a member gets the higher of their own role and their teams' roles. Teams work like members: the team opens beside the list from 1280px up, and alone with **All teams** below that. Owners and admins can rename a team, add and remove members, change its role and delete it. Giving a team the admin role, and adding any member to a team that holds that role, ask for your current factor, like inviting an admin. **New team** is the page's primary button.
 
 ## Invitations (`/org/invitations`)
 
-One list holds the pending invitations first and the expired ones after them, each with its role, its expiry date and who sent it. **New link** replaces the link with a fresh one valid for 7 days, so the old one stops working, and emails it when email is set up (at most 5 sends per invitation). **Revoke** stops the link at once. **Invite a member** opens the invite slide. Accepted invitations are not listed: the member appears in Members instead. The API can list them with `GET /api/v1/organizations/<id>/invitations?Status=accepted`, newest first, with when each was accepted (`AcceptedAt`) and who accepted it (`AcceptedByUserId`, `AcceptedByName`). It needs the same permission as the list.
+One list holds the pending invitations first and the expired ones after them, each with its role, its expiry date and who sent it. Inviting someone as an admin asks for your current factor and works only from a browser session, so an API key cannot create that invitation. The same goes for **New link** on an admin invitation. **New link** replaces the link with a fresh one valid for 7 days, so the old one stops working, and emails it when email is set up (at most 5 sends per invitation). **Revoke** stops the link at once. **Invite a member** opens the invite slide. Accepted invitations are not listed: the member appears in Members instead. The API can list them with `GET /api/v1/organizations/<id>/invitations?Status=accepted`, newest first, with when each was accepted (`AcceptedAt`) and who accepted it (`AcceptedByUserId`, `AcceptedByName`). It needs the same permission as the list.
 
 ## API keys (`/org/api-keys`)
 

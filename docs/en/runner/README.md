@@ -15,7 +15,7 @@ A runner is the `dhow-runner` process that takes jobs from a Dhow server and run
 
 ## Status
 
-The runner registers, signs in, takes jobs, fences itself, masks secrets and ships logs, and runs each job in rootless Podman at the `container` isolation level (M3.6), with network egress only through its own proxy (M3.7). gVisor (M3.8) and the Kubernetes driver (M3.11) come next. Test builds (`-tags dhowtest`) carry a fake driver that replays recorded output and runs no process.
+The runner registers, signs in, takes jobs, fences itself, masks secrets and ships logs, and runs each job in rootless Podman at the `container` isolation level (M3.6), with network egress only through its own proxy (M3.7). It does not offer the `gvisor` isolation level until gVisor is built (ADR-0130). The Kubernetes driver (M3.11) comes next. Test builds (`-tags dhowtest`) carry a fake driver that replays recorded output and runs no process.
 
 ## The sandbox
 

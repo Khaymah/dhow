@@ -16,12 +16,16 @@ const (
 	pageDeploySSH       = "guides/deploy-ssh.md"
 	pageOidc            = "guides/oidc.md"
 	pageGit             = "guides/git.md"
+	pageGitHub          = "guides/github.md"
 	pageOrganization    = "guides/organization.md"
 	pageSettings        = "guides/instance-settings.md"
 	pageJobs            = "guides/jobs.md"
 	pageProjects        = "guides/projects.md"
 	pageRunnerRegister  = "runner/register.md"
 	pageNotifications   = "guides/notifications.md"
+	pageBackup          = "install/backup.md"
+	pageUpdates         = "install/updates.md"
+	pageUpgrades        = "install/upgrades.md"
 )
 
 var (
@@ -53,9 +57,16 @@ var (
 	refProviders      = docsRef{pageSettings, "مزودو-الدخول", "sign-in-providers"}
 	refLocked         = docsRef{pageSettings, "الإعدادات-المقفلة-وdoctor", "locked-settings-and-doctor"}
 	refSaving         = docsRef{pageSettings, "الحفظ", "saving"}
+	refUpdatesOff     = docsRef{pageUpdates, "إيقاف-الفحص", "turning-the-check-off"}
+	refUpdateButton   = docsRef{pageUpgrades, "الترقية-بزر-التحديث", "upgrading-with-the-update-button"}
 	refMail           = docsRef{pageSettings, "تجربة-البريد", "testing-mail"}
 	refGitHostKey     = docsRef{pageGit, "مفتاح-سيرفر-المستودع", "the-host-key"}
 	refGitDeployKey   = docsRef{pageGit, "مفتاح-المستودع", "the-deploy-key"}
+	refGitHubApp      = docsRef{pageGitHub, "إنشاء-التطبيق", "create-the-app"}
+	refGitHubConnect  = docsRef{pageGitHub, "ربط-مؤسسة", "connect-an-organization"}
+	refGitHubTrouble  = docsRef{pageGitHub, "استكشاف-الأخطاء", "troubleshooting"}
+	refGitLab         = docsRef{pageGit, "ربط-gitlab", "connect-gitlab"}
+	refGitLabApp      = docsRef{pageGit, "تسجيل-تطبيق-gitlab", "register-a-gitlab-application"}
 	refProjectLink    = docsRef{pageProjects, "ربط-مستودع", "link-a-repository"}
 	refProjectRuns    = docsRef{pageProjects, "التنفيذات", "runs"}
 	refProjectManual  = docsRef{pageProjects, "التنفيذ-اليدوي", "manual-runs"}
@@ -67,6 +78,11 @@ var (
 	refRefused        = docsRef{pageNotifications, "ما-يرفض-داو-الوصول-إليه", "what-dhow-refuses-to-reach"}
 	refDelivery       = docsRef{pageNotifications, "التسليم-وإعادة-المحاولة", "delivery-and-retries"}
 	refNotifyTrouble  = docsRef{pageNotifications, "استكشاف-الأخطاء", "troubleshooting"}
+	refBackupKey      = docsRef{pageBackup, "المفتاح-وسلسلة-المفاتيح", "the-key-and-the-keyring"}
+	refBackupCreate   = docsRef{pageBackup, "أخذ-نسخة", "take-a-backup"}
+	refBackupRestore  = docsRef{pageBackup, "الاسترجاع", "restore"}
+	refBackupDryRun   = docsRef{pageBackup, "تجربة-الترقية-على-نسخة", "try-an-upgrade-on-a-backup"}
+	refBackupExit     = docsRef{pageBackup, "رموز-الخروج", "exit-codes"}
 )
 
 var docsRefs = map[string]docsRef{
@@ -95,6 +111,7 @@ var docsRefs = map[string]docsRef{
 	"TOO_MANY_STREAMS":                     refJobPage,
 	"RATE_LIMITED":                         refRateLimit,
 	"LAST_OWNER":                           refOrgRoles,
+	"ORGANIZATION_LIMIT":                   refOrgRoles,
 	"ROLE_NOT_ALLOWED":                     refOrgRoles,
 	"OIDC_FLOW_INVALID":                    refOidcTrouble,
 	"OIDC_SIGN_IN_FAILED":                  refOidcTrouble,
@@ -147,6 +164,10 @@ var docsRefs = map[string]docsRef{
 	"SETTING_INVALID":                      refSaving,
 	"MAIL_NOT_CONFIGURED":                  refMail,
 	"MAIL_TEST_FAILED":                     refMail,
+	"UPDATE_CHECK_OFF":                     refUpdatesOff,
+	"UPDATE_NOT_AVAILABLE":                 refUpdateButton,
+	"UPDATE_APPLY_UNAVAILABLE":             refUpdateButton,
+	"UPDATE_IN_PROGRESS":                   refUpdateButton,
 	"OIDC_PROVIDER_EXISTS":                 refProviders,
 	"OIDC_PROVIDER_LIMIT":                  refProviders,
 	"OIDC_PROVIDER_LINKED":                 refProviders,
@@ -157,12 +178,30 @@ var docsRefs = map[string]docsRef{
 	"HOST_KEY_NOT_PENDING":                 refGitHostKey,
 	"HOST_KEY_FINGERPRINT_MISMATCH":        refGitHostKey,
 	"DEPLOY_KEY_NOT_APPLICABLE":            refGitDeployKey,
+	"GITHUB_APP_NOT_CONFIGURED":            refGitHubApp,
+	"GITHUB_APP_EXISTS":                    refGitHubApp,
+	"GITHUB_SETUP_INVALID":                 refGitHubConnect,
+	"GITHUB_INSTALLATION_NOT_YOURS":        refGitHubConnect,
+	"GITHUB_INSTALLATION_TAKEN":            refGitHubConnect,
+	"GITHUB_REQUEST_FAILED":                refGitHubTrouble,
+	"GIT_CONNECTION_UNAVAILABLE":           refGitHubConnect,
+	"REPOSITORY_ALREADY_LINKED":            refProjectLink,
+	"GITLAB_APP_NOT_REGISTERED":            refGitLabApp,
+	"GITLAB_PUBLIC_URL_MISSING":            refGitLabApp,
+	"GITLAB_FLOW_INVALID":                  refGitLab,
+	"GITLAB_SCOPE_MISSING":                 refGitLabApp,
+	"GITLAB_PROJECT_ACCESS":                refGitLab,
+	"GITLAB_UNAVAILABLE":                   refGitLab,
+	"REPOSITORY_MANAGED_BY_PROVIDER":       refGitLab,
+	"GITHUB_MEMBERS_PERMISSION_MISSING":    refGitHubTrouble,
+	"GITHUB_REPOSITORIES_TOO_MANY":         refGitHubTrouble,
 	"RUN_NOT_RERUNNABLE":                   refProjectRuns,
 	"RUN_NOT_AWAITING_APPROVAL":            refProjectRuns,
 	"SHA_NOT_ON_REF":                       refProjectManual,
 	"REF_HEAD_UNKNOWN":                     refProjectManual,
 	"TARGET_EXISTS":                        refTargets,
 	"TARGET_DUPLICATE":                     refTargets,
+	"COMPOSE_PROJECT_TAKEN":                refTargets,
 	"TARGET_VERSION_CONFLICT":              refTargets,
 	"TARGET_HOST_BLOCKED":                  refPinKey,
 	"TARGET_HOST_UNREACHABLE":              refPinKey,
@@ -178,6 +217,28 @@ var docsRefs = map[string]docsRef{
 	"ROLLBACK_SETTINGS_INVALID":            refRollback,
 	"ENVIRONMENT_PAUSED":                   refEnvPause,
 	"TARGET_KEY_NEEDS_FACTOR":              refAccessKey,
+	"BACKUP_NOT_A_BACKUP":                  refBackupExit,
+	"BACKUP_FORMAT_UNSUPPORTED":            refBackupExit,
+	"BACKUP_WRONG_KEY":                     refBackupKey,
+	"BACKUP_CORRUPT":                       refBackupExit,
+	"BACKUP_TRUNCATED":                     refBackupExit,
+	"BACKUP_CHUNK_MISSING":                 refBackupExit,
+	"BACKUP_CHUNK_ORDER":                   refBackupExit,
+	"BACKUP_TRAILING_DATA":                 refBackupExit,
+	"BACKUP_MANIFEST_INVALID":              refBackupExit,
+	"BACKUP_PART_MISMATCH":                 refBackupExit,
+	"BACKUP_KEY_FILE_INVALID":              refBackupKey,
+	"BACKUP_NO_SPACE":                      refBackupCreate,
+	"BACKUP_TOO_LARGE":                     refBackupCreate,
+	"BACKUP_PRUNE_FAILED":                  refBackupCreate,
+	"BACKUP_RESTORE_REFUSED":               refBackupRestore,
+	"BACKUP_RESTORE_FAILED_AFTER_WIPE":     refBackupRestore,
+	"BACKUP_CONFIG_WRITE_FAILED":           refBackupRestore,
+	"BACKUP_FENCING_ADVANCE_FAILED":        refBackupRestore,
+	"BACKUP_NO_KEYRING":                    refBackupRestore,
+	"MIGRATE_DRYRUN_NO_DATABASE":           refBackupDryRun,
+	"MIGRATE_DRYRUN_RESTORE_FAILED":        refBackupDryRun,
+	"MIGRATE_DRYRUN_MIGRATION_FAILED":      refBackupDryRun,
 }
 
 func Fix(locale Locale, code string) string {
@@ -204,14 +265,7 @@ func DocsPath(locale Locale, code string) string {
 	if !ok {
 		return ""
 	}
-	anchor := ref.ArAnchor
-	if locale == En {
-		anchor = ref.EnAnchor
-	}
-	if anchor == "" {
-		return ref.Page
-	}
-	return ref.Page + "#" + anchor
+	return pathOf(locale, ref)
 }
 
 func DocsCodes() []string {

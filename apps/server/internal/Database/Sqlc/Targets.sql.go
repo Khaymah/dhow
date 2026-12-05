@@ -13,12 +13,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const composeProjectTaken = `-- name: ComposeProjectTaken :one
+SELECT EXISTS (
+    SELECT 1
+    FROM "DeployTargetHosts" h
+    JOIN "DeployTargets" t ON t."Id" = h."TargetId" AND t."OrganizationId" = h."OrganizationId"
+    WHERE h."OrganizationId" = $1 AND h."Host" = $2 AND h."Port" = $3 AND NOT h."IsDeleted"
+      AND NOT t."IsDeleted" AND t."Kind" = 'compose' AND t."Id" <> $4
+      AND t."Settings" -> 'Compose' ->> 'ProjectName' = $5::text
+)::boolean
+`
+
+type ComposeProjectTakenParams struct {
+	OrganizationID uuid.UUID
+	Host           string
+	Port           int32
+	TargetID       uuid.UUID
+	Project        string
+}
+
+func (q *Queries) ComposeProjectTaken(ctx context.Context, arg ComposeProjectTakenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, composeProjectTaken,
+		arg.OrganizationID,
+		arg.Host,
+		arg.Port,
+		arg.TargetID,
+		arg.Project,
+	)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const confirmDeployTargetHostKey = `-- name: ConfirmDeployTargetHostKey :one
 UPDATE "DeployTargetHosts"
 SET "HostKey" = "PendingHostKey", "HostKeyFingerprint" = "PendingFingerprint", "HostKeyConfirmedAt" = $1::timestamptz,
     "HostKeyConfirmedBy" = $2, "PendingHostKey" = NULL, "PendingFingerprint" = NULL, "UpdatedAt" = $1::timestamptz
 WHERE "Id" = $3 AND "OrganizationId" = $4 AND "PendingHostKey" IS NOT NULL AND NOT "IsDeleted"
-RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "TargetId", "Position", "Host", "Port", "DeployPath", "HostKey", "HostKeyFingerprint", "HostKeyConfirmedAt", "HostKeyConfirmedBy", "PendingHostKey", "PendingFingerprint"
+RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "TargetId", "Position", "Host", "Port", "DeployPath", "HostKey", "HostKeyFingerprint", "HostKeyConfirmedAt", "HostKeyConfirmedBy", "PendingHostKey", "PendingFingerprint", "ComposeProject"
 `
 
 type ConfirmDeployTargetHostKeyParams struct {
@@ -53,6 +85,7 @@ func (q *Queries) ConfirmDeployTargetHostKey(ctx context.Context, arg ConfirmDep
 		&i.HostKeyConfirmedBy,
 		&i.PendingHostKey,
 		&i.PendingFingerprint,
+		&i.ComposeProject,
 	)
 	return i, err
 }
@@ -246,7 +279,7 @@ func (q *Queries) InsertDeployTarget(ctx context.Context, arg InsertDeployTarget
 const insertDeployTargetHost = `-- name: InsertDeployTargetHost :one
 INSERT INTO "DeployTargetHosts" ("OrganizationId", "TargetId", "Position", "Host", "Port", "DeployPath", "CreatedAt", "UpdatedAt")
 VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
-RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "TargetId", "Position", "Host", "Port", "DeployPath", "HostKey", "HostKeyFingerprint", "HostKeyConfirmedAt", "HostKeyConfirmedBy", "PendingHostKey", "PendingFingerprint"
+RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "TargetId", "Position", "Host", "Port", "DeployPath", "HostKey", "HostKeyFingerprint", "HostKeyConfirmedAt", "HostKeyConfirmedBy", "PendingHostKey", "PendingFingerprint", "ComposeProject"
 `
 
 type InsertDeployTargetHostParams struct {
@@ -287,12 +320,13 @@ func (q *Queries) InsertDeployTargetHost(ctx context.Context, arg InsertDeployTa
 		&i.HostKeyConfirmedBy,
 		&i.PendingHostKey,
 		&i.PendingFingerprint,
+		&i.ComposeProject,
 	)
 	return i, err
 }
 
 const listDeployTargetHosts = `-- name: ListDeployTargetHosts :many
-SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "TargetId", "Position", "Host", "Port", "DeployPath", "HostKey", "HostKeyFingerprint", "HostKeyConfirmedAt", "HostKeyConfirmedBy", "PendingHostKey", "PendingFingerprint"
+SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "TargetId", "Position", "Host", "Port", "DeployPath", "HostKey", "HostKeyFingerprint", "HostKeyConfirmedAt", "HostKeyConfirmedBy", "PendingHostKey", "PendingFingerprint", "ComposeProject"
 FROM "DeployTargetHosts"
 WHERE "OrganizationId" = $1 AND "TargetId" = ANY($2::uuid[]) AND NOT "IsDeleted"
 ORDER BY "TargetId", "Position"
@@ -329,6 +363,7 @@ func (q *Queries) ListDeployTargetHosts(ctx context.Context, arg ListDeployTarge
 			&i.HostKeyConfirmedBy,
 			&i.PendingHostKey,
 			&i.PendingFingerprint,
+			&i.ComposeProject,
 		); err != nil {
 			return nil, err
 		}
@@ -422,6 +457,57 @@ func (q *Queries) ListDeployTargets(ctx context.Context, arg ListDeployTargetsPa
 	return items, nil
 }
 
+const listUnenforcedComposeProjects = `-- name: ListUnenforcedComposeProjects :many
+SELECT t."OrganizationId" AS organization_id, t."Id" AS target_id, h."Host" AS host, h."Port" AS port,
+       (t."Settings" -> 'Compose' ->> 'ProjectName')::text AS project
+FROM "DeployTargetHosts" h
+JOIN "DeployTargets" t ON t."Id" = h."TargetId" AND t."OrganizationId" = h."OrganizationId"
+WHERE h."ComposeProject" IS NULL AND NOT h."IsDeleted" AND NOT t."IsDeleted" AND t."Kind" = 'compose'
+  AND EXISTS (
+      SELECT 1
+      FROM "DeployTargetHosts" other
+      JOIN "DeployTargets" ot ON ot."Id" = other."TargetId" AND ot."OrganizationId" = other."OrganizationId"
+      WHERE other."OrganizationId" = h."OrganizationId" AND other."Host" = h."Host" AND other."Port" = h."Port"
+        AND other."Id" <> h."Id" AND NOT other."IsDeleted" AND NOT ot."IsDeleted" AND ot."Kind" = 'compose'
+        AND ot."Settings" -> 'Compose' ->> 'ProjectName' = t."Settings" -> 'Compose' ->> 'ProjectName'
+  )
+ORDER BY t."OrganizationId", h."Host", h."Port", t."CreatedAt", t."Id"
+`
+
+type ListUnenforcedComposeProjectsRow struct {
+	OrganizationID uuid.UUID
+	TargetID       uuid.UUID
+	Host           string
+	Port           int32
+	Project        string
+}
+
+func (q *Queries) ListUnenforcedComposeProjects(ctx context.Context) ([]ListUnenforcedComposeProjectsRow, error) {
+	rows, err := q.db.Query(ctx, listUnenforcedComposeProjects)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUnenforcedComposeProjectsRow{}
+	for rows.Next() {
+		var i ListUnenforcedComposeProjectsRow
+		if err := rows.Scan(
+			&i.OrganizationID,
+			&i.TargetID,
+			&i.Host,
+			&i.Port,
+			&i.Project,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDeployTarget = `-- name: LockDeployTarget :one
 SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "EnvironmentId", "Name", "Kind", "Username", "KeySecretName", "PublicKey", "DeployPath", "KeepReleases", "Settings", "AllowedImages", "Version", "CreatedByUserId"
 FROM "DeployTargets"
@@ -462,7 +548,7 @@ func (q *Queries) LockDeployTarget(ctx context.Context, arg LockDeployTargetPara
 }
 
 const lockDeployTargetHost = `-- name: LockDeployTargetHost :one
-SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "TargetId", "Position", "Host", "Port", "DeployPath", "HostKey", "HostKeyFingerprint", "HostKeyConfirmedAt", "HostKeyConfirmedBy", "PendingHostKey", "PendingFingerprint"
+SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "TargetId", "Position", "Host", "Port", "DeployPath", "HostKey", "HostKeyFingerprint", "HostKeyConfirmedAt", "HostKeyConfirmedBy", "PendingHostKey", "PendingFingerprint", "ComposeProject"
 FROM "DeployTargetHosts"
 WHERE "Id" = $1 AND "TargetId" = $2 AND "OrganizationId" = $3 AND NOT "IsDeleted"
 FOR UPDATE
@@ -494,6 +580,7 @@ func (q *Queries) LockDeployTargetHost(ctx context.Context, arg LockDeployTarget
 		&i.HostKeyConfirmedBy,
 		&i.PendingHostKey,
 		&i.PendingFingerprint,
+		&i.ComposeProject,
 	)
 	return i, err
 }
@@ -614,7 +701,7 @@ const setDeployTargetHostPendingKey = `-- name: SetDeployTargetHostPendingKey :o
 UPDATE "DeployTargetHosts"
 SET "PendingHostKey" = $1, "PendingFingerprint" = $2, "UpdatedAt" = $3
 WHERE "Id" = $4 AND "OrganizationId" = $5 AND NOT "IsDeleted"
-RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "TargetId", "Position", "Host", "Port", "DeployPath", "HostKey", "HostKeyFingerprint", "HostKeyConfirmedAt", "HostKeyConfirmedBy", "PendingHostKey", "PendingFingerprint"
+RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "TargetId", "Position", "Host", "Port", "DeployPath", "HostKey", "HostKeyFingerprint", "HostKeyConfirmedAt", "HostKeyConfirmedBy", "PendingHostKey", "PendingFingerprint", "ComposeProject"
 `
 
 type SetDeployTargetHostPendingKeyParams struct {
@@ -651,6 +738,7 @@ func (q *Queries) SetDeployTargetHostPendingKey(ctx context.Context, arg SetDepl
 		&i.HostKeyConfirmedBy,
 		&i.PendingHostKey,
 		&i.PendingFingerprint,
+		&i.ComposeProject,
 	)
 	return i, err
 }
@@ -759,6 +847,30 @@ func (q *Queries) SyncDeployTargetHostPaths(ctx context.Context, arg SyncDeployT
 	return err
 }
 
+const syncDeployTargetHostProjects = `-- name: SyncDeployTargetHostProjects :exec
+UPDATE "DeployTargetHosts"
+SET "ComposeProject" = $1::text, "UpdatedAt" = $2
+WHERE "Id" = ANY($3::uuid[]) AND "OrganizationId" = $4 AND NOT "IsDeleted"
+  AND "ComposeProject" IS DISTINCT FROM $1::text
+`
+
+type SyncDeployTargetHostProjectsParams struct {
+	ComposeProject pgtype.Text
+	Now            time.Time
+	HostIds        []uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+func (q *Queries) SyncDeployTargetHostProjects(ctx context.Context, arg SyncDeployTargetHostProjectsParams) error {
+	_, err := q.db.Exec(ctx, syncDeployTargetHostProjects,
+		arg.ComposeProject,
+		arg.Now,
+		arg.HostIds,
+		arg.OrganizationID,
+	)
+	return err
+}
+
 const touchDeployTarget = `-- name: TouchDeployTarget :one
 UPDATE "DeployTargets"
 SET "Version" = "Version" + 1, "UpdatedAt" = $1
@@ -862,7 +974,7 @@ UPDATE "DeployTargetHosts"
 SET "Host" = $1, "Port" = $2, "HostKey" = NULL, "HostKeyFingerprint" = NULL, "HostKeyConfirmedAt" = NULL,
     "HostKeyConfirmedBy" = NULL, "PendingHostKey" = NULL, "PendingFingerprint" = NULL, "UpdatedAt" = $3
 WHERE "Id" = $4 AND "OrganizationId" = $5 AND NOT "IsDeleted"
-RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "TargetId", "Position", "Host", "Port", "DeployPath", "HostKey", "HostKeyFingerprint", "HostKeyConfirmedAt", "HostKeyConfirmedBy", "PendingHostKey", "PendingFingerprint"
+RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "TargetId", "Position", "Host", "Port", "DeployPath", "HostKey", "HostKeyFingerprint", "HostKeyConfirmedAt", "HostKeyConfirmedBy", "PendingHostKey", "PendingFingerprint", "ComposeProject"
 `
 
 type UpdateDeployTargetHostAddressParams struct {
@@ -899,6 +1011,7 @@ func (q *Queries) UpdateDeployTargetHostAddress(ctx context.Context, arg UpdateD
 		&i.HostKeyConfirmedBy,
 		&i.PendingHostKey,
 		&i.PendingFingerprint,
+		&i.ComposeProject,
 	)
 	return i, err
 }

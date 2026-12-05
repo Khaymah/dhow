@@ -136,12 +136,15 @@ func runsFor(
 	in Infra, values *keys.Values, bus *eventbus.Bus, limiter ratelimit.Limiter, jobsService *jobs.Service, secrets *checkoutSecrets,
 	envs *environments.Service,
 ) (runServices, error) {
+	definitions := newProviderDefinitions(in)
+	in.Definitions = definitions
 	pipelinesService := pipelinesFor(in, bus, jobsService.Queue(), limiter)
 	jobsService.UseRunEvents(pipelinesService)
 	sourcesService, err := sourcesFor(in, values, bus, limiter, pipelinesService)
 	if err != nil {
 		return runServices{}, err
 	}
+	definitions.sources = sourcesService
 	artifactsService, err := artifactsFor(in)
 	if err != nil {
 		return runServices{}, err

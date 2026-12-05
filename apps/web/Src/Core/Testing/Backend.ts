@@ -1,6 +1,6 @@
 import { LATEST_RELEASE } from '@/Core/Help/Generated/ReleaseMeta';
 import { mfaReply, type IMfaFixture } from '@/Core/Testing/MfaBackend';
-import { envelope, META_BODY, meBody, ORG_ID, READY_BODY, SESSION_ID, stubFetch, UNAUTHENTICATED_BODY, USER_ID } from '@/Core/Testing/Fetch';
+import { DOCTOR_BODY, envelope, META_BODY, meBody, ORG_ID, READY_BODY, SESSION_ID, stubFetch, UNAUTHENTICATED_BODY, USER_ID } from '@/Core/Testing/Fetch';
 
 export interface ISessionFixture {
   Id: string;
@@ -210,6 +210,7 @@ export const startBackend = (options: IBackendOptions = {}) => {
     if (pathname.endsWith('/meta')) {
       return envelope({ ...META_BODY, Data: { ...META_BODY.Data, SetupRequired: options.setupRequired ?? false } });
     }
+    if (pathname.endsWith('/system/doctor')) return envelope(DOCTOR_BODY);
     if (pathname.endsWith('/health/ready')) return envelope(READY_BODY);
     if (pathname.endsWith('/me') && request.method === 'GET') {
       return state.signedIn ? envelope(meBody(state.role, state.csrf, state.orgName, options.instanceOwner ?? false)) : envelope(UNAUTHENTICATED_BODY, 401);

@@ -15,16 +15,23 @@ import (
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 )
 
-const FloorMigration int64 = 50
+const (
+	FloorMigration      int64  = 50
+	RunLockID           int64  = lock.DefaultLockID + 1
+	runLockProbeSeconds uint64 = 1
+	runLockProbeTries   uint64 = 300
+)
 
 type Migrator struct {
-	provider *goose.Provider
-	locker   lock.SessionLocker
-	db       *sql.DB
-	pool     *pgxpool.Pool
-	fsys     fs.FS
-	bin      Binary
-	latest   int64
+	provider  *goose.Provider
+	runner    *goose.Provider
+	locker    lock.SessionLocker
+	runLocker lock.SessionLocker
+	db        *sql.DB
+	pool      *pgxpool.Pool
+	fsys      fs.FS
+	bin       Binary
+	latest    int64
 }
 
 func NewMigrator(pool *pgxpool.Pool, bin Binary) (*Migrator, error) {
@@ -36,8 +43,16 @@ func NewMigratorFS(pool *pgxpool.Pool, fsys fs.FS, bin Binary) (*Migrator, error
 	if err != nil {
 		return nil, fmt.Errorf("create migration lock: %w", err)
 	}
+	runLocker, err := lock.NewPostgresSessionLocker(lock.WithLockID(RunLockID), lock.WithLockTimeout(runLockProbeSeconds, runLockProbeTries))
+	if err != nil {
+		return nil, fmt.Errorf("create migration run lock: %w", err)
+	}
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, fsys)
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("load migrations: %w", err), sqlDB.Close())
+	}
+	runner, err := goose.NewProvider(goose.DialectPostgres, sqlDB, fsys, goose.WithSessionLocker(runLocker))
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("load migrations: %w", err), sqlDB.Close())
 	}
@@ -46,7 +61,7 @@ func NewMigratorFS(pool *pgxpool.Pool, fsys fs.FS, bin Binary) (*Migrator, error
 		return nil, errors.Join(errors.New("no migrations embedded"), sqlDB.Close())
 	}
 	return &Migrator{
-		provider: provider, locker: locker, db: sqlDB, pool: pool, fsys: fsys, bin: bin,
+		provider: provider, runner: runner, locker: locker, runLocker: runLocker, db: sqlDB, pool: pool, fsys: fsys, bin: bin,
 		latest: sources[len(sources)-1].Version,
 	}, nil
 }
@@ -65,14 +80,27 @@ func (m *Migrator) withLock(ctx context.Context, fn func() error) (retErr error)
 			retErr = errors.Join(retErr, fmt.Errorf("release the migration lock: %w", err))
 		}
 	}()
+	if err := m.waitForInterruptedRun(ctx, conn); err != nil {
+		return err
+	}
 	return fn()
+}
+
+func (m *Migrator) waitForInterruptedRun(ctx context.Context, conn *sql.Conn) error {
+	if err := m.runLocker.SessionLock(ctx, conn); err != nil {
+		return fmt.Errorf("wait for a migration that another session still runs: %w", err)
+	}
+	if err := m.runLocker.SessionUnlock(context.WithoutCancel(ctx), conn); err != nil {
+		return fmt.Errorf("release the migration run lock: %w", err)
+	}
+	return nil
 }
 
 func (m *Migrator) up(ctx context.Context) error {
 	if err := m.dropInvalidIndexes(ctx); err != nil {
 		return err
 	}
-	if _, err := m.provider.Up(ctx); err != nil {
+	if _, err := m.runner.Up(ctx); err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
 	return nil
@@ -132,7 +160,7 @@ func (m *Migrator) dropInvalidIndexes(ctx context.Context) error {
 
 func (m *Migrator) DownTo(ctx context.Context, version int64) error {
 	return m.withLock(ctx, func() error {
-		if _, err := m.provider.DownTo(ctx, version); err != nil {
+		if _, err := m.runner.DownTo(ctx, version); err != nil {
 			return fmt.Errorf("roll back migrations: %w", err)
 		}
 		return nil

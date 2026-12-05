@@ -299,3 +299,35 @@ func TestPasswordChangeCannotBeUsedToGuessThePassword(t *testing.T) {
 	env.Clock.Advance(31 * time.Second)
 	assert.Equal(t, http.StatusOK, change(d.Password).Status)
 }
+
+func TestConcurrentSignInsNeverDeadlockOnTheThrottleRows(t *testing.T) {
+	env, d := setupEnv(t)
+	const workers = 24
+	const rounds = 12
+	const ip = "203.0.113.90:4000"
+	statuses := make(chan int, workers*rounds)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var wg sync.WaitGroup
+		for range workers {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for range rounds {
+					statuses <- attempt(env, d.Email, d.Password, ip).Status
+				}
+			}()
+		}
+		wg.Wait()
+	}()
+	select {
+	case <-done:
+	case <-time.After(60 * time.Second):
+		t.Fatal("sign-ins did not finish: the throttle rows are locked in opposite orders")
+	}
+	close(statuses)
+	for status := range statuses {
+		assert.NotEqual(t, http.StatusInternalServerError, status)
+	}
+}

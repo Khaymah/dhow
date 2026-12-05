@@ -32,7 +32,8 @@ func (f *fakeHost) resolvedConfig(argv []string) deployrelease.ExecResult {
 	var compose map[string]any
 	var override struct {
 		Services map[string]struct {
-			Image string `yaml:"image"`
+			Image  string            `yaml:"image"`
+			Labels map[string]string `yaml:"labels"`
 		} `yaml:"services"`
 	}
 	raw, err := os.ReadFile(f.path(files[0]))
@@ -46,7 +47,11 @@ func (f *fakeHost) resolvedConfig(argv []string) deployrelease.ExecResult {
 	services, _ := compose["services"].(map[string]any)
 	for name, v := range services {
 		svc, _ := v.(map[string]any)
-		out := map[string]any{"image": override.Services[name].Image}
+		labels := map[string]any{}
+		for k, v := range override.Services[name].Labels {
+			labels[k] = v
+		}
+		out := map[string]any{"image": override.Services[name].Image, "labels": labels}
 		for _, key := range []string{"privileged", "cap_add", "devices", "security_opt", "network_mode", "pid", "ipc", "uts"} {
 			if val, ok := svc[key]; ok {
 				out[key] = val

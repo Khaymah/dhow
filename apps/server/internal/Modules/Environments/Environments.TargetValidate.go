@@ -12,6 +12,7 @@ import (
 	apperrors "github.com/Khaymah/dhow/apps/server/internal/Core/Errors"
 	models "github.com/Khaymah/dhow/apps/server/internal/Modules/Environments/Models"
 	"github.com/Khaymah/dhow/internal/hostname"
+	"github.com/Khaymah/dhow/internal/jobspec"
 	"github.com/Khaymah/dhow/internal/netguard"
 )
 
@@ -35,7 +36,6 @@ var (
 	deployPathPattern = regexp.MustCompile(`^/[A-Za-z0-9._/-]{1,200}$`)
 	secretNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 	sharedPattern     = regexp.MustCompile(`^[A-Za-z0-9.][A-Za-z0-9._-]{0,63}$`)
-	projectPattern    = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 	composePattern    = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,100}$`)
 
 	systemPaths = []string{
@@ -116,7 +116,7 @@ func validateSSHSettings(s *models.SSHSettings) []apperrors.IErrorDetail {
 
 func validateComposeSettings(c *models.ComposeSettings) []apperrors.IErrorDetail {
 	var details []apperrors.IErrorDetail
-	if !projectPattern.MatchString(c.ProjectName) {
+	if !jobspec.ValidComposeProject(c.ProjectName) {
 		details = append(details, invalid(settingsPath("Compose", "ProjectName")))
 	}
 	if !composePattern.MatchString(c.ComposeFile) || strings.HasPrefix(c.ComposeFile, "/") || strings.HasPrefix(c.ComposeFile, "-") || strings.Contains(c.ComposeFile, "..") {

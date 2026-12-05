@@ -11,7 +11,7 @@ export type TSecretSetting = TSchemas['SecretSetting'];
 export type TMailTest = TSchemas['MailTest'];
 
 export type TGroupKey = keyof TInstanceSettings;
-export type TGroupPath = 'mail' | 'organizations' | 'passwords' | 'rate-limits' | 'logs';
+export type TGroupPath = 'mail' | 'organizations' | 'passwords' | 'rate-limits' | 'logs' | 'updates';
 export type TValueSetting = TStringSetting | TIntegerSetting | TBooleanSetting;
 export type TAnySetting = TValueSetting | TSecretSetting;
 

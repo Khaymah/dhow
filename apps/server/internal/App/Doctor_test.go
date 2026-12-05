@@ -12,6 +12,7 @@ import (
 
 	apptest "github.com/Khaymah/dhow/apps/server/internal/App/Testing"
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	settingspec "github.com/Khaymah/dhow/apps/server/internal/Config/Settings"
 	policy "github.com/Khaymah/dhow/apps/server/internal/Core/Policy"
 	system "github.com/Khaymah/dhow/apps/server/internal/Modules/System"
 	gen "github.com/Khaymah/dhow/apps/server/internal/Modules/System/Gen"
@@ -102,6 +103,22 @@ func TestDoctorLeaksNoSecretAndNoPath(t *testing.T) {
 		assert.NotContains(t, string(res.Raw), text)
 	}
 	assert.NotContains(t, string(res.Raw), `"Detail"`)
+}
+
+func TestDoctorFullJsonCarriesNoCanarySettingValue(t *testing.T) {
+	const canary = "canary-Zq81-never-in-a-response"
+	env := apptest.NewConfigured(t, nil, apptest.TestParams(), func(cfg *config.Config) {
+		cfg.SetEnvSetting(settingspec.EnvSMTPHost, "smtp.example.test")
+		cfg.SetEnvSetting(settingspec.EnvSMTPFrom, "Dhow <dhow@example.test>")
+		cfg.SetEnvSetting(settingspec.EnvSMTPPassword, canary)
+		cfg.SetEnvSetting(settingspec.EnvSMTPUsername, canary+"-user")
+	})
+	fx := buildFixture(t, env)
+	owner := env.SeedSession(mustUUID(fx.byRole[policy.RoleOwner]))
+	res := owner.Get(doctorPath)
+	report := doctorOf(t, res)
+	require.NotNil(t, report.Checks)
+	assert.NotContains(t, string(res.Raw), "canary-Zq81")
 }
 
 func instanceOwnerOf(t *testing.T, c *apptest.Client) bool {

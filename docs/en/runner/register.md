@@ -8,13 +8,7 @@ Registration turns a one-time token into a runner identity: a pair of keys that 
 
 An organization owner or admin creates it in the dashboard: open **Runners** in the side menu and choose **Add a runner**. Pick the labels, how many machines the token may register (1 to 50) and how long it stays valid (1, 6 or 24 hours). The next screen shows the token once, next to the exact `dhow-runner register` command for your server and the command that starts the service. Copy the token before you close it: the dashboard never shows it again. A lost token is revoked from the **Registration tokens** page (`/runners/tokens`, linked at the top of **Runners**).
 
-With the API:
-
-```sh
-curl -X POST https://dhow.example.com/api/v1/organizations/<org-id>/runner-registration-tokens \
-  -H 'Content-Type: application/json' --cookie ... --header 'X-CSRF-Token: ...' \
-  -d '{"Labels": ["linux-builders"], "MaxUses": 1, "ExpiresInSeconds": 3600}'
-```
+Dhow asks you to prove your current factor before it creates the token: your password, an authenticator code, a recovery code or a passkey. It accepts the request from a browser session only. An API token cannot create a registration token, and the server answers it with `SESSION_REQUIRED`. Create the token in the dashboard, and do not put it in an unattended script.
 
 - The token (`dhow_rrt_...`) is shown once. It expires after an hour by default and 24 hours at most, and works once unless you raise `MaxUses` (up to 50, for a fleet).
 - The labels you choose are the runner's labels. A runner cannot pick its own: it only reports what it can do (`dhow.os`, `dhow.arch`, `dhow.isolation`), and those are added for it.

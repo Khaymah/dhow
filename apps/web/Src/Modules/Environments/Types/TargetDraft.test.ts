@@ -43,6 +43,7 @@ describe('the problems of a target form', () => {
     ['too many kept releases', { KeepReleases: '51' }, 'targets.form.error.keep'],
     ['a shared name with a slash', { Shared: '.env\nconfig/db' }, 'targets.form.error.shared'],
     ['a bad compose project', { Kind: 'compose', ProjectName: 'Stack' }, 'targets.form.error.projectName'],
+    ['a compose project with an underscore', { Kind: 'compose', ProjectName: 'web_eu' }, 'targets.form.error.projectName'],
   ] satisfies [string, Partial<ITargetDraft>, string][])('refuses %s', (_, over, key) => {
     expect(draftProblem(valid(over), true)).toBe(key);
   });

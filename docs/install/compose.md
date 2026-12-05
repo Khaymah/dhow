@@ -7,19 +7,32 @@
 ## المتطلبات
 
 - Docker Engine 24 أو أحدث، مع Compose plugin (`docker compose version`).
-- `openssl` و`bash` على الجهاز، لتشغيل `init.sh`.
+- `openssl` و`bash` و`curl` على الجهاز، لتشغيل `init.sh` وتنزيل الحزمة.
+- [cosign](https://docs.sigstore.dev/) للتحقق من توقيع الحزمة.
 - وكيل عكسي (reverse proxy) أمام داو يتولى TLS. داو نفسه يتكلم HTTP العادي على المنفذ 8080، ويرفض أن يبدأ إذا كان العنوان العام `http://`. في [ضع داو خلف وكيل عكسي](reverse-proxy.md) إعدادات مجرَّبة لـ nginx وCaddy وTraefik.
 
 ## البدء السريع
 
+نزّل حزمة Compose من صفحة الإصدار، وتحقق من توقيعها، ثم فُكّها في مجلد فارغ. لا تحتاج إلى نسخ المستودع (repository). الحزمة ملف `dhow-compose_<الإصدار>.tar.gz`، وفيه `compose.yaml` و`init.sh` و`.env.example`. صورة داو في `compose.yaml` مثبّتة بالـ digest الخاص بالإصدار نفسه.
+
 ```sh
-git clone --depth 1 https://github.com/Khaymah/dhow.git
-cd dhow/deploy/compose
+version=0.1.0
+base="https://github.com/Khaymah/dhow/releases/download/v$version"
+mkdir dhow && cd dhow
+curl -fsSLO "$base/dhow-compose_$version.tar.gz"
+curl -fsSLO "$base/SHA256SUMS"
+curl -fsSLO "$base/SHA256SUMS.sigstore.json"
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity "https://github.com/Khaymah/dhow/.github/workflows/release.yml@refs/tags/v$version" \
+  SHA256SUMS
+sha256sum --check --strict --ignore-missing SHA256SUMS
+tar -xzf "dhow-compose_$version.tar.gz" --strip-components=1
 ./init.sh https://dhow.example.com
 docker compose up -d
 ```
 
-إذا كنت لا تريد نسخ المستودع (repository) كله، فنزّل `compose.yaml` و`init.sh` من مجلد `deploy/compose` في وسم إصدار (release tag) إلى مجلد فارغ، ثم شغّل `chmod +x init.sh`.
+يفشل `cosign verify-blob` إذا لم يوقّع `SHA256SUMS` الـ workflow الرسمي لهذا الإصدار بعينه، فلا ينجح مع `SHA256SUMS` من إصدار آخر. ويفشل `sha256sum` إذا تغيّر ملف الحزمة. لا تشغّل `init.sh` قبل أن ينجح الأمران. وإذا لم يكن cosign عندك، فالـ checksum وحده يكشف التلف، لكنه لا يثبت من أين جاء الملف.
 
 يكتب `init.sh` الملف `.env` بجوار ملف Compose، وفيه:
 
@@ -79,7 +92,7 @@ curl -sS -X POST https://dhow.example.com/api/v1/setup \
 | `DHOW_TRUSTED_PROXIES` | فارغة | عناوين IP أو نطاقات CIDR للوكلاء العكسيين الذين نثق بترويسة `X-Forwarded-For` منهم، مفصولة بفواصل. الوكيل على الجهاز نفسه يصل إلى الحاوية من بوابة شبكة Docker bridge، وليس من `127.0.0.1`. الأمر `docker network inspect dhow_edge --format '{{(index .IPAM.Config 0).Gateway}}'` يطبعها. راجع [الوكلاء الموثوقون](reverse-proxy.md#الوكلاء-الموثوقون). |
 | `DHOW_LOG_LEVEL` | `info` | `debug` أو `info` أو `warn` أو `error`. |
 | `DHOW_BREACHED_PASSWORD_CHECK` | `true` | يرفض كلمات السر الجديدة الموجودة في تسريبات معروفة، عبر range API من Have I Been Pwned. أول 5 حروف فقط من SHA-1 لكلمة السر تخرج من السيرفر. إذا لم نصل إلى الخدمة نتخطى الفحص ونكتب تحذيرًا في السجل. اضبطه على `false` في الشبكات بلا إنترنت. |
-| `DHOW_IMAGE` | `ghcr.io/khaymah/dhow:latest` | الصورة التي نشغّلها. ثبّتها بالـ digest، كما في [تحقق من صورة](#تحقق-من-صورة). |
+| `DHOW_IMAGE` | الصورة المثبّتة في `compose.yaml` | الصورة التي نشغّلها. في الحزمة هي صورة الإصدار بالـ digest، فاتركها فارغة إلا إذا أردت صورة أخرى. للتحقق من صورة بيدك، راجع [تحقق من صورة](#تحقق-من-صورة). |
 
 لا تحتاج إلى `DHOW_DEV`، وملف Compose لا يضبطه أبدًا. الاتصال بقاعدة البيانات يستخدم TLS (`sslmode=require`)، والعنوان العام `https://`، فتنجح الفحوص الصارمة في السيرفر بدونه. `DHOW_DEV=true` يخفّف هذه الفحوص للتطوير المحلي فقط. لا تضبطه أبدًا على جهاز يصل إليه غيرك.
 
@@ -96,37 +109,25 @@ curl -sS -X POST https://dhow.example.com/api/v1/setup \
 
 1. خذ نسخة احتياطية أولًا، كما في [النسخ الاحتياطي والاسترجاع](#النسخ-الاحتياطي-والاسترجاع).
 2. اقرأ ملاحظات الإصدار الجديد.
-3. تحقق من الصورة الجديدة، كما في [تحقق من صورة](#تحقق-من-صورة).
-4. اضبط `DHOW_IMAGE` في `.env` على الوسم أو الـ digest الجديد، ثم:
+3. نزّل حزمة الإصدار الجديد وتحقق منها في مجلد جديد، كما في [البدء السريع](#البدء-السريع).
+4. انسخ `compose.yaml` من الحزمة الجديدة فوق الملف الحالي، وأبقِ `.env` و`./secrets/` كما هما. إذا ثبّتّ `DHOW_IMAGE` في `.env`، فاحذفه ليستخدم داو الـ digest الموجود في الملف الجديد، أو اضبطه على الـ digest الجديد. ثم:
 
 ```sh
 docker compose pull
 docker compose up -d
 ```
 
+لا يوجد زر تحديث مع Compose. تعرض صفحة **التحديثات** أوامر الترقية الجاهزة مثبّتة بالـ digest لتنسخها، ويعرف داو بالإصدار الجديد من [فحص التحديثات](updates.md). وللرجوع إلى الصورة السابقة اتبع [ارجع إلى إصدار أقدم](upgrades.md#ارجع-إلى-إصدار-أقدم).
+
 تحديثات قاعدة البيانات تعمل تلقائيًا عند بدء داو، تحت قفل، فلا تطبّقها إلا حاوية واحدة في كل مرة. إذا فشل تحديث، لا يبدأ السيرفر ويبقى الجدول القديم كما هو. لتجربة التحديثات قبل الترقية، وللرجوع إلى نسخة أقدم، راجع [الترقية والرجوع إلى إصدار أقدم](upgrades.md). الرجوع بالصورة السابقة وحدها يكفي في أغلب الحالات، والنسخة الاحتياطية التي أخذتها في الخطوة 1 تلزم عندما يرفع تحديث الحد الأدنى لقاعدة البيانات.
 
 ## النسخ الاحتياطي والاسترجاع
 
-خذ نسخة من قاعدة البيانات ومن `.env` ومن المجلد `./secrets/`. نسخة قاعدة البيانات لا فائدة منها بدون `DHOW_SECRET_KEY` وسلسلة المفاتيح.
+خذ نسخة مشفّرة واحدة تضم قاعدة البيانات و`.env` والمجلد `./secrets/`، بأمر `dhow-server backup` الذي يعمل على الجهاز المضيف. نسخة قاعدة البيانات لا فائدة منها بدون `DHOW_SECRET_KEY` وسلسلة المفاتيح، وهي داخل النسخة. يصنع `./init.sh` مفتاح النسخ في `secrets/dhow-backup-key`، ولا يغيّره إذا وُجد. احفظ نسخة منه خارج هذا الجهاز، فلا تُفتح النسخ بدونه.
 
-```sh
-docker compose exec -T postgres pg_dump -U dhow -d dhow --format=custom > dhow-$(date +%F).dump
-cp .env dhow-env-$(date +%F).backup
-sudo tar -czf dhow-secrets-$(date +%F).tar.gz secrets
-chmod 600 dhow-env-*.backup
-```
+الأوامر كاملة، مع `--pg-dump` و`--pg-restore` لتشغيل `pg_dump` و`pg_restore` داخل حاوية PostgreSQL، وجدول رموز الخروج، في [النسخ الاحتياطي والاسترجاع](backup.md#مع-compose). الملفات المسترجعة تكون ملكًا لمن شغّل الأمر، وهو root، بينما تحتاج سلسلة المفاتيح في Compose إلى المالك `65532`. يطبع `dhow-server doctor` أمر `chown` المناسب.
 
-للاسترجاع في الحزمة التي تعمل: أوقف داو حتى لا يكتب شيء أثناء الاسترجاع، ثم أفرغ الـ schema حتى تطابق النتيجة النسخة تمامًا، ثم حمّل النسخة. خطوة `DROP SCHEMA` تحذف كل شيء في قاعدة البيانات:
-
-```sh
-docker compose stop dhow
-docker compose exec -T postgres psql -U dhow -d dhow -c 'DROP SCHEMA public CASCADE' -c 'CREATE SCHEMA public'
-docker compose exec -T postgres pg_restore -U dhow -d dhow --no-owner < dhow-2026-01-01.dump
-docker compose start dhow
-```
-
-للاسترجاع على جهاز جديد: شغّل `./init.sh`، واستبدل `DHOW_SECRET_KEY` المولَّد في `.env` بالمفتاح من نسختك الاحتياطية، واستبدل `./secrets/dhow-keyring` بالسلسلة من النسخة (بالمالك `65532` والصلاحية `0600`). ثم شغّل PostgreSQL وحده بـ `docker compose up -d postgres`، وشغّل أمر `pg_restore`، ثم شغّل `docker compose up -d`. إذا لم تطابق السلسلةُ القاعدةَ المسترجعة، يتوقف داو برسالة فيها رقم الإصدار، ولا يعمل ببيانات تالفة.
+للاسترجاع على جهاز جديد: شغّل `./init.sh`، وضع ملف مفتاح النسخ القديم مكان الملف الجديد، ثم شغّل `backup restore` بالخيارين `--in-place` و`--in-place-root`. تعود `DHOW_SECRET_KEY` وسلسلة المفاتيح من النسخة. إذا لم تطابق السلسلةُ القاعدةَ المسترجعة، يتوقف داو برسالة فيها رقم الإصدار، ولا يعمل ببيانات تالفة.
 
 ## تحقق من صورة
 
@@ -150,7 +151,7 @@ gh attestation verify oci://ghcr.io/khaymah/dhow:1.0.0 --repo Khaymah/dhow
 docker buildx imagetools inspect ghcr.io/khaymah/dhow:1.0.0 | sed -n 's/^Digest: *//p'
 ```
 
-ضع النتيجة في `.env` هكذا: `DHOW_IMAGE=ghcr.io/khaymah/dhow@sha256:<digest>`.
+ضع النتيجة في `.env` هكذا: `DHOW_IMAGE=ghcr.io/khaymah/dhow@sha256:<digest>`. صورة الإصدار في `compose.yaml` داخل الحزمة مثبّتة بالـ digest أصلًا، فتلزم هذه الخطوة فقط إذا أردت صورة غير التي في الحزمة.
 
 ## إزالة التثبيت
 

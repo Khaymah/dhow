@@ -17,17 +17,23 @@ const activateRunJob = `-- name: ActivateRunJob :execrows
 UPDATE "RunJobs"
 SET "State" = 'active', "CurrentJobId" = $1, "Attempts" = "Attempts" + 1, "EnvironmentId" = $2,
     "Gate" = NULL, "StartedAt" = now(), "UpdatedAt" = now()
-WHERE "Id" = $3 AND "State" = 'waiting'
+WHERE "OrganizationId" = $3 AND "Id" = $4 AND "State" = 'waiting'
 `
 
 type ActivateRunJobParams struct {
-	JobID         *uuid.UUID
-	EnvironmentID *uuid.UUID
-	ID            uuid.UUID
+	JobID          *uuid.UUID
+	EnvironmentID  *uuid.UUID
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
 }
 
 func (q *Queries) ActivateRunJob(ctx context.Context, arg ActivateRunJobParams) (int64, error) {
-	result, err := q.db.Exec(ctx, activateRunJob, arg.JobID, arg.EnvironmentID, arg.ID)
+	result, err := q.db.Exec(ctx, activateRunJob,
+		arg.JobID,
+		arg.EnvironmentID,
+		arg.OrganizationID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -37,16 +43,17 @@ func (q *Queries) ActivateRunJob(ctx context.Context, arg ActivateRunJobParams) 
 const approveRun = `-- name: ApproveRun :exec
 UPDATE "PipelineRuns"
 SET "State" = 'pending', "ApprovedAt" = now(), "ApprovedByUserId" = $1, "UpdatedAt" = now()
-WHERE "Id" = $2 AND "State" = 'awaiting_approval'
+WHERE "OrganizationId" = $2 AND "Id" = $3 AND "State" = 'awaiting_approval'
 `
 
 type ApproveRunParams struct {
-	UserID *uuid.UUID
-	ID     uuid.UUID
+	UserID         *uuid.UUID
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
 }
 
 func (q *Queries) ApproveRun(ctx context.Context, arg ApproveRunParams) error {
-	_, err := q.db.Exec(ctx, approveRun, arg.UserID, arg.ID)
+	_, err := q.db.Exec(ctx, approveRun, arg.UserID, arg.OrganizationID, arg.ID)
 	return err
 }
 
@@ -408,17 +415,23 @@ func (q *Queries) FindCommitRun(ctx context.Context, arg FindCommitRunParams) (u
 const finishRun = `-- name: FinishRun :exec
 UPDATE "PipelineRuns"
 SET "State" = $1, "FailureReason" = $2, "FinishedAt" = now(), "ClaimedUntil" = NULL, "UpdatedAt" = now()
-WHERE "Id" = $3 AND "State" IN ('awaiting_approval', 'pending', 'queued', 'running')
+WHERE "OrganizationId" = $3 AND "Id" = $4 AND "State" IN ('awaiting_approval', 'pending', 'queued', 'running')
 `
 
 type FinishRunParams struct {
-	State         string
-	FailureReason string
-	ID            uuid.UUID
+	State          string
+	FailureReason  string
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
 }
 
 func (q *Queries) FinishRun(ctx context.Context, arg FinishRunParams) error {
-	_, err := q.db.Exec(ctx, finishRun, arg.State, arg.FailureReason, arg.ID)
+	_, err := q.db.Exec(ctx, finishRun,
+		arg.State,
+		arg.FailureReason,
+		arg.OrganizationID,
+		arg.ID,
+	)
 	return err
 }
 
@@ -426,14 +439,15 @@ const finishRunJob = `-- name: FinishRunJob :execrows
 UPDATE "RunJobs"
 SET "State" = $1, "FailureReason" = $2, "Outputs" = $3, "Gate" = NULL,
     "FinishedAt" = now(), "UpdatedAt" = now()
-WHERE "Id" = $4 AND "State" IN ('waiting', 'active')
+WHERE "OrganizationId" = $4 AND "Id" = $5 AND "State" IN ('waiting', 'active')
 `
 
 type FinishRunJobParams struct {
-	State         string
-	FailureReason string
-	Outputs       []byte
-	ID            uuid.UUID
+	State          string
+	FailureReason  string
+	Outputs        []byte
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
 }
 
 func (q *Queries) FinishRunJob(ctx context.Context, arg FinishRunJobParams) (int64, error) {
@@ -441,6 +455,7 @@ func (q *Queries) FinishRunJob(ctx context.Context, arg FinishRunJobParams) (int
 		arg.State,
 		arg.FailureReason,
 		arg.Outputs,
+		arg.OrganizationID,
 		arg.ID,
 	)
 	if err != nil {
@@ -1581,22 +1596,32 @@ func (q *Queries) OlderGroupRuns(ctx context.Context, arg OlderGroupRunsParams) 
 const queueRun = `-- name: QueueRun :exec
 UPDATE "PipelineRuns"
 SET "State" = 'queued', "UpdatedAt" = now()
-WHERE "Id" = $1 AND "State" = 'pending'
+WHERE "OrganizationId" = $1 AND "Id" = $2 AND "State" = 'pending'
 `
 
-func (q *Queries) QueueRun(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, queueRun, id)
+type QueueRunParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) QueueRun(ctx context.Context, arg QueueRunParams) error {
+	_, err := q.db.Exec(ctx, queueRun, arg.OrganizationID, arg.ID)
 	return err
 }
 
 const releaseRunClaim = `-- name: ReleaseRunClaim :exec
 UPDATE "PipelineRuns"
 SET "ClaimedUntil" = NULL, "UpdatedAt" = now()
-WHERE "Id" = $1 AND "State" = 'pending'
+WHERE "OrganizationId" = $1 AND "Id" = $2 AND "State" = 'pending'
 `
 
-func (q *Queries) ReleaseRunClaim(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, releaseRunClaim, id)
+type ReleaseRunClaimParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) ReleaseRunClaim(ctx context.Context, arg ReleaseRunClaimParams) error {
+	_, err := q.db.Exec(ctx, releaseRunClaim, arg.OrganizationID, arg.ID)
 	return err
 }
 
@@ -1604,11 +1629,16 @@ const reopenRun = `-- name: ReopenRun :exec
 UPDATE "PipelineRuns"
 SET "State" = 'running', "FailureReason" = '', "FinishedAt" = NULL, "CancelRequestedAt" = NULL, "CancelRequestedBy" = NULL,
     "Round" = "Round" + 1, "UpdatedAt" = now()
-WHERE "Id" = $1 AND "State" IN ('failed', 'canceled')
+WHERE "OrganizationId" = $1 AND "Id" = $2 AND "State" IN ('failed', 'canceled')
 `
 
-func (q *Queries) ReopenRun(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, reopenRun, id)
+type ReopenRunParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) ReopenRun(ctx context.Context, arg ReopenRunParams) error {
+	_, err := q.db.Exec(ctx, reopenRun, arg.OrganizationID, arg.ID)
 	return err
 }
 
@@ -1617,17 +1647,23 @@ UPDATE "PipelineRuns"
 SET "CancelRequestedAt" = COALESCE("CancelRequestedAt", now()),
     "CancelRequestedBy" = COALESCE("CancelRequestedBy", $1::uuid),
     "FailureReason" = CASE WHEN "CancelRequestedAt" IS NULL THEN $2 ELSE "FailureReason" END, "UpdatedAt" = now()
-WHERE "Id" = $3
+WHERE "OrganizationId" = $3 AND "Id" = $4
 `
 
 type RequestRunCancelParams struct {
-	UserID *uuid.UUID
-	Reason string
-	ID     uuid.UUID
+	UserID         *uuid.UUID
+	Reason         string
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
 }
 
 func (q *Queries) RequestRunCancel(ctx context.Context, arg RequestRunCancelParams) error {
-	_, err := q.db.Exec(ctx, requestRunCancel, arg.UserID, arg.Reason, arg.ID)
+	_, err := q.db.Exec(ctx, requestRunCancel,
+		arg.UserID,
+		arg.Reason,
+		arg.OrganizationID,
+		arg.ID,
+	)
 	return err
 }
 
@@ -1635,11 +1671,16 @@ const resetRunJob = `-- name: ResetRunJob :exec
 UPDATE "RunJobs"
 SET "State" = 'waiting', "FailureReason" = '', "FailureDetail" = '{}', "Outputs" = '{}', "StartedAt" = NULL, "FinishedAt" = NULL,
     "EnvironmentId" = NULL, "Gate" = NULL, "GateOpensAt" = NULL, "UpdatedAt" = now()
-WHERE "Id" = $1 AND "State" IN ('failed', 'canceled', 'skipped')
+WHERE "OrganizationId" = $1 AND "Id" = $2 AND "State" IN ('failed', 'canceled', 'skipped')
 `
 
-func (q *Queries) ResetRunJob(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, resetRunJob, id)
+type ResetRunJobParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) ResetRunJob(ctx context.Context, arg ResetRunJobParams) error {
+	_, err := q.db.Exec(ctx, resetRunJob, arg.OrganizationID, arg.ID)
 	return err
 }
 
@@ -1710,7 +1751,7 @@ UPDATE "PipelineRuns"
 SET "DefinitionSource" = $1, "DefinitionDigest" = $2, "ImagePins" = $3,
     "Issues" = $4, "Inputs" = $5, "ConcurrencyGroup" = $6::text, "CancelInProgress" = $7,
     "ClaimedUntil" = NULL, "UpdatedAt" = now()
-WHERE "Id" = $8 AND "State" = 'pending'
+WHERE "OrganizationId" = $8 AND "Id" = $9 AND "State" = 'pending'
 `
 
 type SetRunDefinitionParams struct {
@@ -1721,6 +1762,7 @@ type SetRunDefinitionParams struct {
 	Inputs           []byte
 	ConcurrencyGroup pgtype.Text
 	CancelInProgress bool
+	OrganizationID   uuid.UUID
 	ID               uuid.UUID
 }
 
@@ -1733,6 +1775,7 @@ func (q *Queries) SetRunDefinition(ctx context.Context, arg SetRunDefinitionPara
 		arg.Inputs,
 		arg.ConcurrencyGroup,
 		arg.CancelInProgress,
+		arg.OrganizationID,
 		arg.ID,
 	)
 	return err
@@ -1741,16 +1784,17 @@ func (q *Queries) SetRunDefinition(ctx context.Context, arg SetRunDefinitionPara
 const setRunIssues = `-- name: SetRunIssues :exec
 UPDATE "PipelineRuns"
 SET "Issues" = $1, "UpdatedAt" = now()
-WHERE "Id" = $2
+WHERE "OrganizationId" = $2 AND "Id" = $3
 `
 
 type SetRunIssuesParams struct {
-	Issues []byte
-	ID     uuid.UUID
+	Issues         []byte
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
 }
 
 func (q *Queries) SetRunIssues(ctx context.Context, arg SetRunIssuesParams) error {
-	_, err := q.db.Exec(ctx, setRunIssues, arg.Issues, arg.ID)
+	_, err := q.db.Exec(ctx, setRunIssues, arg.Issues, arg.OrganizationID, arg.ID)
 	return err
 }
 
@@ -1801,13 +1845,14 @@ UPDATE "PipelineRuns"
 SET "DefinitionSource" = $1, "DefinitionDigest" = $2,
     "Sha" = COALESCE("Sha", $3::text), "DefinitionSha" = COALESCE("DefinitionSha", $3::text),
     "ClaimedUntil" = NULL, "UpdatedAt" = now()
-WHERE "Id" = $4 AND "State" = 'pending'
+WHERE "OrganizationId" = $4 AND "Id" = $5 AND "State" = 'pending'
 `
 
 type SetRunSourceParams struct {
 	DefinitionSource pgtype.Text
 	DefinitionDigest []byte
 	Sha              pgtype.Text
+	OrganizationID   uuid.UUID
 	ID               uuid.UUID
 }
 
@@ -1816,6 +1861,7 @@ func (q *Queries) SetRunSource(ctx context.Context, arg SetRunSourceParams) erro
 		arg.DefinitionSource,
 		arg.DefinitionDigest,
 		arg.Sha,
+		arg.OrganizationID,
 		arg.ID,
 	)
 	return err
@@ -1824,11 +1870,16 @@ func (q *Queries) SetRunSource(ctx context.Context, arg SetRunSourceParams) erro
 const startRun = `-- name: StartRun :exec
 UPDATE "PipelineRuns"
 SET "State" = 'running', "StartedAt" = COALESCE("StartedAt", now()), "ClaimedUntil" = NULL, "UpdatedAt" = now()
-WHERE "Id" = $1 AND "State" IN ('pending', 'queued')
+WHERE "OrganizationId" = $1 AND "Id" = $2 AND "State" IN ('pending', 'queued')
 `
 
-func (q *Queries) StartRun(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, startRun, id)
+type StartRunParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) StartRun(ctx context.Context, arg StartRunParams) error {
+	_, err := q.db.Exec(ctx, startRun, arg.OrganizationID, arg.ID)
 	return err
 }
 
@@ -1862,11 +1913,16 @@ func (q *Queries) TargetBusyInRun(ctx context.Context, arg TargetBusyInRunParams
 const touchRun = `-- name: TouchRun :exec
 UPDATE "PipelineRuns"
 SET "UpdatedAt" = now()
-WHERE "Id" = $1
+WHERE "OrganizationId" = $1 AND "Id" = $2
 `
 
-func (q *Queries) TouchRun(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, touchRun, id)
+type TouchRunParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) TouchRun(ctx context.Context, arg TouchRunParams) error {
+	_, err := q.db.Exec(ctx, touchRun, arg.OrganizationID, arg.ID)
 	return err
 }
 

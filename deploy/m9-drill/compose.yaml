@@ -1,0 +1,9 @@
+services:
+  server:
+    environment:
+      DHOW_DEMO_SERVER_BIN: /opt/dhow-bin/dhow-server
+    volumes:
+      - type: bind
+        source: ${DHOW_DEMO_WORK}/bin
+        target: /opt/dhow-bin
+        read_only: true

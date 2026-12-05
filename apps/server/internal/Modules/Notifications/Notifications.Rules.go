@@ -122,7 +122,7 @@ func (s *Service) putRule(ctx context.Context, q *sqlc.Queries, scope models.Sco
 	if details := validRule(ch.Kind, r); len(details) > 0 {
 		return models.Rule{}, apperrors.ValidationFailed(details...)
 	}
-	params := sqlc.UpdateNotificationRuleParams{ChannelID: ch.Id, Events: r.Events, Environments: nonNil(r.Environments), Statuses: r.Statuses, Roles: nonNil(r.Roles)}
+	params := sqlc.UpdateNotificationRuleParams{OrganizationID: scope.OrganizationID, ChannelID: ch.Id, Events: r.Events, Environments: nonNil(r.Environments), Statuses: r.Statuses, Roles: nonNil(r.Roles)}
 	row, err := q.UpdateNotificationRule(ctx, params)
 	if errors.Is(err, pgx.ErrNoRows) {
 		row, err = q.InsertNotificationRule(ctx, sqlc.InsertNotificationRuleParams{

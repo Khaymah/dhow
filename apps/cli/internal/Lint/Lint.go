@@ -54,7 +54,7 @@ func Resolve(path string) string {
 }
 
 func File(path string) (Result, error) {
-	src, err := read(path)
+	src, err := Read(path)
 	if err != nil {
 		return Result{Path: path}, err
 	}
@@ -66,7 +66,7 @@ func Source(path string, src []byte) Result {
 	return Result{Path: path, Issues: issues}
 }
 
-func read(path string) ([]byte, error) {
+func Read(path string) ([]byte, error) {
 	src, err := safefile.ReadRegular(path, pipelinespec.MaxFileBytes+1)
 	if err != nil {
 		return nil, classify(err)

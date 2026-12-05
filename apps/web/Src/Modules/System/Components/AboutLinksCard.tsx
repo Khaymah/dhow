@@ -1,5 +1,5 @@
 import { Card } from '@/Core/Ui/Card';
-import { docsUrl, DOCS_BASE_URL } from '@/Core/Help/DocsUrl';
+import { docsUrl, REPO_FILE_URL } from '@/Core/Help/DocsUrl';
 import { Icon } from '@/Core/Ui/Icon';
 import { useI18n } from '@/I18n/useI18n';
 import type { TMessageKey } from '@/I18n/Messages';
@@ -49,7 +49,7 @@ export const AboutLinksCard = () => {
           const href = docsUrl(link.path, Locale);
           return href === null ? null : <ExternalLink key={link.path} href={href} label={t(link.label)} />;
         })}
-        <ExternalLink href={`${DOCS_BASE_URL}${LICENSE_FILE}`} label={t('about.link.license')} />
+        <ExternalLink href={`${REPO_FILE_URL}${LICENSE_FILE}`} label={t('about.link.license')} />
       </ul>
     </Card>
   );

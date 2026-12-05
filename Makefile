@@ -5,6 +5,7 @@ VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev
 COMMIT   ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null)
 CHECKOUT_IMAGE ?=
 DEPLOY_SSH_PINNED ?=
+DHOW_PINNED ?=
 LDFLAGS  := -s -w \
 	-X github.com/Khaymah/dhow/internal/buildinfo.version=$(VERSION) \
 	-X github.com/Khaymah/dhow/internal/buildinfo.commit=$(COMMIT) \
@@ -66,8 +67,8 @@ release: ## Build bin/dhow-server with the web app embedded
 	$(MAKE) build
 
 .PHONY: dist
-dist: ## Build reproducible release archives and SHA256SUMS in dist/ (run make web first; CHECKOUT_IMAGE=ghcr.io/khaymah/dhow-git@sha256:... DEPLOY_SSH_PINNED=ghcr.io/khaymah/dhow-deploy-ssh@sha256:...)
-	CHECKOUT_IMAGE='$(CHECKOUT_IMAGE)' DEPLOY_SSH_PINNED='$(DEPLOY_SSH_PINNED)' deploy/release/dist.sh $(VERSION) $(COMMIT)
+dist: ## Build reproducible release archives and SHA256SUMS in dist/ (run make web first; CHECKOUT_IMAGE=ghcr.io/khaymah/dhow-git@sha256:... DEPLOY_SSH_PINNED=ghcr.io/khaymah/dhow-deploy-ssh@sha256:...; DHOW_PINNED=ghcr.io/khaymah/dhow@sha256:... adds the Compose bundle)
+	CHECKOUT_IMAGE='$(CHECKOUT_IMAGE)' DEPLOY_SSH_PINNED='$(DEPLOY_SSH_PINNED)' DHOW_PINNED='$(DHOW_PINNED)' deploy/release/dist.sh $(VERSION) $(COMMIT)
 
 .PHONY: git-image
 git-image: ## Build the dhow-git checkout image locally (GIT_IMAGE=dhow-git:dev)
@@ -92,6 +93,18 @@ runner-install-e2e: build ## Install, check and uninstall the runner in a system
 vm-test: build build-runner ## Install, check and uninstall the runner in a cloud image under QEMU/KVM (DISTRO=debian-13, fedora or rocky-10)
 	@test -n "$(DISTRO)" || { echo "vm-test: set DISTRO=debian-13, fedora or rocky-10" >&2; exit 2; }
 	deploy/test-vm/run.sh $(DISTRO) bin/dhow-server bin/dhow-runner
+
+SERVER_VM_DISTROS ?= debian-13 ubuntu-26.04
+
+.PHONY: server-vm-test
+server-vm-test: build ## Install the server with dhow-server install, then run doctor, the update helper and a backup in a cloud image under QEMU/KVM (SERVER_VM_DISTROS="debian-13 ubuntu-26.04")
+	@for distro in $(SERVER_VM_DISTROS); do deploy/server-vm/run.sh "$$distro" bin/dhow-server || exit 1; done
+
+UPDATER_E2E_DISTROS ?= debian-13 ubuntu-26.04
+
+.PHONY: updater-e2e
+updater-e2e: ## Run the update button, rollback and crash checks with real systemd under QEMU/KVM (UPDATER_E2E_DISTROS="debian-13 ubuntu-26.04")
+	@for distro in $(UPDATER_E2E_DISTROS); do deploy/updater-e2e/run.sh "$$distro" || exit 1; done
 
 .PHONY: image
 image: ## Build the container image (IMAGE=dhow:dev)
@@ -253,6 +266,11 @@ test-action: ## ShellCheck the GitHub Action scripts and test them offline with 
 docs-check: ## Check that the Arabic docs and their English mirror in docs/en have the same files, headings, tables, code and links
 	$(GO) test -count=1 ./deploy/docs-check/
 
+.PHONY: docs-site
+docs-site: ## Build the static documentation site (Arabic and English) into dist/docs-site
+	rm -rf dist/docs-site
+	$(GO) run ./deploy/docs-site -root . -out dist/docs-site
+
 .PHONY: hooks-test
 hooks-test: ## Test the Claude Code project hooks
 	python3 -B -m unittest discover -s .claude/hooks/tests -p "test_*.py"
@@ -267,7 +285,7 @@ FUZZ_TARGETS := \
 	$(addprefix $(SERVER_FUZZ_DIR)/,Core/Auth:FuzzHashSessionToken Core/Auth:FuzzAPITokenHash Core/Auth:FuzzAuthorizationHeader \
 	Core/Auth:FuzzTotp Core/Auth:FuzzRecoveryCode Core/Auth:FuzzEmailAndName Core/Auth:FuzzPasswordLength \
 	Core/Auth:FuzzWebAuthnResponses Core/I18n:FuzzParseAcceptLanguage Core/Middleware:FuzzClientIP Core/RateLimit:FuzzNetwork \
-	Core/Oidc:FuzzEmailVerifiedClaim Core/Oidc:FuzzAcceptedEmail Modules/Sources/Test/Edge:FuzzWebhook \
+	Core/Oidc:FuzzEmailVerifiedClaim Core/Oidc:FuzzAcceptedEmail Core/Oidc:FuzzGitHubIdentity Core/Settings:FuzzSettingCodec Modules/Sources/Test/Edge:FuzzWebhook \
 	Modules/Pipelines/Test/Edge:FuzzDefinitionProof Core/Blob:FuzzParseDigest Modules/Artifacts/Test/Edge:FuzzDownloadName \
 	Core/Keys:FuzzKeyring Core/Keys:FuzzOpen Modules/Environments/Test/Edge:FuzzAllowedRefs Modules/Environments/Test/Edge:FuzzDeployPath \
 	Modules/Environments/Test/Edge:FuzzKeySecretName Modules/Secrets/Test/Edge:FuzzSecretName Modules/Ingest/Test/Edge:FuzzIngestHeaders \
@@ -290,7 +308,8 @@ FUZZ_TARGETS += \
 	Core/Installer:FuzzParseAnswers Core/Mail:FuzzBuildMessage Core/Keys:FuzzParseRecipient \
 	Modules/Notifications/Test/Edge:FuzzNotificationPayload Modules/Notifications/Test/Edge:FuzzNotificationSignature) \
 	internal/jobspec:FuzzParseTargetStep apps/plugins/deploy-compose/internal/resolved:FuzzResolvedCheck \
-	$(addprefix $(SERVER_FUZZ_DIR)/,Core/Alert:FuzzApproximateIP Core/Alert:FuzzAlertMessage Core/Auth:FuzzMatchRange)
+	$(addprefix $(SERVER_FUZZ_DIR)/,Core/Alert:FuzzApproximateIP Core/Alert:FuzzAlertMessage Core/Auth:FuzzMatchRange) \
+	internal/updatefeed:FuzzParseRelease
 
 define fuzz_listed
 	@found=$$(grep -rhoE '^func Fuzz[A-Za-z0-9]+' $(1) --include='*_test.go' | sed 's/^func //' | sort); \
@@ -368,10 +387,12 @@ runner-isolation: ## Run the escape and limits suites on rootless Podman (Podman
 	CGO_ENABLED=0 $(GO) build -trimpath -o $(ISOLATION_DIR)/dhow-runner ./apps/runner/cmd/dhow-runner
 	CGO_ENABLED=0 $(GO) build -trimpath -o $(ISOLATION_DIR)/escape-probe ./apps/runner/Test/Isolation/Probe
 	$(GO) test -c -tags isolation -o $(ISOLATION_DIR)/isolation.test ./apps/runner/Test/Isolation
-	chmod 0755 $(ISOLATION_DIR) $(ISOLATION_DIR)/dhow-runner $(ISOLATION_DIR)/escape-probe $(ISOLATION_DIR)/isolation.test
+	CGO_ENABLED=0 $(GO) test -c -tags "dhowtest isolation" -o $(ISOLATION_DIR)/image-store.test ./apps/runner/internal/Sandbox/Podman
+	chmod 0755 $(ISOLATION_DIR) $(ISOLATION_DIR)/dhow-runner $(ISOLATION_DIR)/escape-probe $(ISOLATION_DIR)/isolation.test $(ISOLATION_DIR)/image-store.test
 	$(ISOLATION_RUN) env DHOW_ISOLATION_BIN=$(ISOLATION_DIR) DHOW_ISOLATION_BUSYBOX=$(ISOLATION_BUSYBOX) \
 		DHOW_ISOLATION_GIT_ARCHIVE=$(ISOLATION_GIT_ARCHIVE) DHOW_ISOLATION_SSHD=$(ISOLATION_SSHD) \
 		$(ISOLATION_DIR)/isolation.test -test.v -test.count=1 -test.timeout 30m
+	$(ISOLATION_RUN) $(ISOLATION_DIR)/image-store.test -test.v -test.count=1 -test.timeout 10m -test.run '^TestRealPodman'
 
 CHAOS_DIR     ?= $(abspath bin/chaos)
 CHAOS_BUSYBOX ?= /bin/busybox
@@ -387,7 +408,7 @@ runner-chaos: ## Run the chaos scenarios: the real server and runner on Podman, 
 	$(CHAOS_RUN) env DHOW_CHAOS_BIN=$(CHAOS_DIR) DHOW_CHAOS_BUSYBOX=$(CHAOS_BUSYBOX) \
 		$(CHAOS_DIR)/chaos.test -test.v -test.count=1 -test.timeout 60m
 
-RUNNER_FUZZ := $(addprefix apps/runner/internal/,Masking:FuzzMasker Masking:FuzzMaskerKeepsCleanText Logs:FuzzChunker \
+RUNNER_FUZZ := $(addprefix apps/runner/internal/,Masking:FuzzMasker Masking:FuzzMaskerKeepsCleanText Masking:FuzzMaskerWrappedBase64 Masking:FuzzMaskerChunkingMatchesOneShot Logs:FuzzChunker Identity:FuzzParse \
 	Logs:FuzzSpillRecords Journal:FuzzJournalOpen Executor:FuzzVerifyGrant Sandbox/Wire:FuzzDecode Executor/Plugin:FuzzManifest \
 	Executor/Plugin:FuzzOutputs Egress:FuzzProxyRequest Egress:FuzzExactEndpoints Executor:FuzzReportLine)
 

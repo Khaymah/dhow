@@ -20,6 +20,7 @@ const (
 type Settings struct {
 	deployplugin.Common
 	Project     string
+	TargetID    string
 	File        string
 	AllowUnsafe bool
 	Images      map[string]string
@@ -38,6 +39,8 @@ func Parse(getenv func(string) string) (Settings, error) {
 	switch {
 	case !jobspec.ValidComposeProject(t.ComposeProject):
 		return Settings{}, fmt.Errorf("%w: the compose project name", deployplugin.ErrInput)
+	case !policy.ValidOwner(common.Step.ID):
+		return Settings{}, fmt.Errorf("%w: the target id", deployplugin.ErrInput)
 	case !jobspec.ValidComposeFile(t.ComposeFile) || t.ComposeFile == stack.OverrideFile:
 		return Settings{}, fmt.Errorf("%w: the compose file", deployplugin.ErrInput)
 	case len(t.Shared) > 0 || t.ReloadCommand != "" || t.PreSwitchCommand != "" || t.PostSwitchCommand != "":
@@ -56,7 +59,7 @@ func Parse(getenv func(string) string) (Settings, error) {
 		return Settings{}, err
 	}
 	return Settings{
-		Common: common, Project: t.ComposeProject, File: t.ComposeFile, AllowUnsafe: t.AllowUnsafe, Images: images,
+		Common: common, Project: t.ComposeProject, TargetID: common.Step.ID, File: t.ComposeFile, AllowUnsafe: t.AllowUnsafe, Images: images,
 		WaitTimeout: wait, PullTimeout: pull,
 	}, nil
 }

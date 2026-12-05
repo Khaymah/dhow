@@ -80,7 +80,7 @@ func (d Doctor) keyring(ctx context.Context) []Finding {
 		return failed(path + " is a symbolic link; the server refuses it, so put the keyring file itself there")
 	}
 	if info.IsDir || info.Mode.Perm()&keyringPrivateBits != 0 || info.UID != owner {
-		return []Finding{d.keyringPermissions(path, owner, info)}
+		return []Finding{d.privateFilePermissions(path, owner, info)}
 	}
 	data, err := d.Sys.ReadFile(path)
 	if err != nil {
@@ -110,7 +110,7 @@ func (d Doctor) keyring(ctx context.Context) []Finding {
 	return append(out, d.keyringAdvisories(stored, time.Now())...)
 }
 
-func (d Doctor) keyringPermissions(path string, owner int, info FileInfo) Finding {
+func (d Doctor) privateFilePermissions(path string, owner int, info FileInfo) Finding {
 	want := FileMode{Perm: modeRootPrivate.Perm}
 	if owner != 0 {
 		want = modeContainer

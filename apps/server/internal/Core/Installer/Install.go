@@ -21,14 +21,15 @@ const setupURLKey = "setup_url"
 var ErrBlocked = errors.New("the install cannot continue")
 
 type App struct {
-	Sys     System
-	DB      DatabaseChecker
-	In      io.Reader
-	InFD    int
-	Out     io.Writer
-	Locale  string
-	Version string
-	Sleep   func(time.Duration)
+	Sys         System
+	DB          DatabaseChecker
+	In          io.Reader
+	InFD        int
+	Out         io.Writer
+	Locale      string
+	UpdateCheck string
+	Version     string
+	Sleep       func(time.Duration)
 }
 
 type InstallOptions struct {

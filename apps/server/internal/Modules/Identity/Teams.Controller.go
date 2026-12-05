@@ -86,7 +86,7 @@ func (c *Controller) CreateTeam(ctx context.Context, req gen.CreateTeamRequestOb
 	if req.Body.Role != nil {
 		in.Role = string(*req.Body.Role)
 	}
-	team, err := c.service.CreateTeam(ctx, req.Id, in)
+	team, err := c.service.CreateTeam(ctx, req.Id, in, optionalFactorOf(req.Body.CurrentFactor))
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (c *Controller) AddTeamMember(ctx context.Context, req gen.AddTeamMemberReq
 	if req.Body == nil {
 		return nil, apperrors.BadRequest()
 	}
-	change, err := c.service.AddTeamMember(ctx, req.Id, req.TeamId, req.Body.UserId)
+	change, err := c.service.AddTeamMember(ctx, req.Id, req.TeamId, req.Body.UserId, optionalFactorOf(req.Body.CurrentFactor))
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +135,7 @@ func (c *Controller) CreateRoleBinding(ctx context.Context, req gen.CreateRoleBi
 	if req.Body == nil {
 		return nil, apperrors.BadRequest()
 	}
-	change, err := c.service.CreateRoleBinding(ctx, req.Id, req.TeamId, string(req.Body.Scope), string(req.Body.Role))
+	change, err := c.service.CreateRoleBinding(ctx, req.Id, req.TeamId, string(req.Body.Scope), string(req.Body.Role), optionalFactorOf(req.Body.CurrentFactor))
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +146,7 @@ func (c *Controller) UpdateRoleBinding(ctx context.Context, req gen.UpdateRoleBi
 	if req.Body == nil {
 		return nil, apperrors.BadRequest()
 	}
-	change, err := c.service.UpdateRoleBinding(ctx, req.Id, req.TeamId, req.BindingId, string(req.Body.Role))
+	change, err := c.service.UpdateRoleBinding(ctx, req.Id, req.TeamId, req.BindingId, string(req.Body.Role), optionalFactorOf(req.Body.CurrentFactor))
 	if err != nil {
 		return nil, err
 	}

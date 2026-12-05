@@ -79,10 +79,11 @@ func FuzzComposePolicy(f *testing.F) {
 		for name, ref := range res.Images {
 			require.True(t, policy.ValidImage(ref), name)
 		}
-		override, err := policy.Override(res.Images)
+		override, err := policy.Override(res.Images, ownerID)
 		require.NoError(t, err)
-		again, err := policy.Check(override, opt)
+		again, owner, err := policy.ParseOverride(override)
 		require.NoError(t, err)
-		require.Equal(t, res.Images, again.Images)
+		require.Equal(t, res.Images, again)
+		require.Equal(t, ownerID, owner)
 	})
 }

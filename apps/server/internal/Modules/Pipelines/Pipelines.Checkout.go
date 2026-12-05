@@ -40,7 +40,7 @@ func transportOf(u gitsource.URL) runnerv1.CheckoutTransport {
 func (s *Service) checkoutFor(
 	ctx context.Context, q *sqlc.Queries, run sqlc.PipelineRun, ref, sha string,
 ) (*runnerv1.Checkout, []*runnerv1.SecretRef, error) {
-	if run.RepositoryId == nil || run.Provider.String != providerGeneric {
+	if run.RepositoryId == nil || (run.Provider.String != providerGitHub && !usesDiscovery(run.Provider.String)) {
 		return nil, nil, nil
 	}
 	repo, err := q.GetCheckoutRepository(ctx, sqlc.GetCheckoutRepositoryParams{ID: *run.RepositoryId, OrganizationID: run.OrganizationId})
@@ -57,13 +57,15 @@ func (s *Service) checkoutFor(
 	co := &runnerv1.Checkout{
 		RepositoryUrl: u.String(), Ref: ref, Sha: sha, Transport: transportOf(u), Depth: jobspec.DefaultCheckoutDepth,
 	}
-	if u.Transport != gitsource.TransportSSH {
+	switch {
+	case run.Provider.String == providerGitHub && u.Transport == gitsource.TransportHTTPS:
+	case u.Transport != gitsource.TransportSSH:
 		return co, nil, nil
-	}
-	if !repo.HostKey.Valid || !repo.HasDeployKey {
+	case !repo.HostKey.Valid || !repo.HasDeployKey:
 		return nil, nil, errRepositoryUnavailable
+	default:
+		co.KnownHost = u.KnownHostsPattern() + " " + repo.HostKey.String
 	}
-	co.KnownHost = u.KnownHostsPattern() + " " + repo.HostKey.String
 	co.CredentialSecret = jobspec.CheckoutSecret
 	secret := &runnerv1.SecretRef{Name: jobspec.CheckoutSecret, Target: &runnerv1.SecretRef_AsFile{AsFile: jobspec.CheckoutSecretFile}}
 	return co, []*runnerv1.SecretRef{secret}, nil

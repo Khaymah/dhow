@@ -1,0 +1,2 @@
+go test fuzz v1
+string("domain: 0.0\nproxy:\n email: 0@0.\"")

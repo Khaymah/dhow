@@ -23,7 +23,24 @@ Each check has a state shown with a word and an icon, not with color alone: **He
 | Server clock against the database clock | Warning at a 5 second difference and failure at 30 seconds |
 | Kernel MPTCP | Warning while MPTCP is on (CVE-2026-98432) |
 
-Checks that need root on the host, such as file permissions and the update timer, do not run inside the server. Run them with `dhow-server doctor` on the host. See the [installer](../install/installer.md).
+The server also shows where each setting (`DHOW_*`) comes from: the environment, the database, or the default. These are note rows with no fix, with the same sentence `dhow-server doctor` prints. A setting that comes from the environment is locked in the dashboard.
+
+Checks that need root on the host do not run inside the server, because the server does not run as root. The update helper writes them, as the next section explains.
+
+## Host checks the update helper writes
+
+On an installer (systemd) install, the update helper runs as root about every 10 minutes through `dhow-update.timer`. Each time it checks the host and writes the result to `/var/lib/dhow/update/host.json`, and the server reads that file read-only. The server accepts the file only if root owns it and it has the strict schema, and it shows no numbers and no paths, only the sentence of the check and the sentence of the fix. `dhow-server doctor` runs the same checks directly and prints the same sentences.
+
+| Check | When it warns |
+|---|---|
+| Age of the last backup | Warning when the last backup is 48 hours old or more. That means the daily backup timer missed at least one whole run. If no backup was taken yet it is a note only, because the daily backup is optional in the installer. The age comes from the backup file name, and counts both the backup folder and the folder of the backups taken before an update |
+| Update and backup timers | Warning if `dhow-update.path`, `dhow-update.timer`, `dhow-update-recover.service` or `dhow-backup.timer` is not enabled. `dhow-backup.timer` is checked only if its file exists |
+| Update helper | Warning if the helper has not written its report for more than 3 hours, or never. The other host checks are then hidden because they are old |
+| Update stopped | Failure if the state of the last update is `NEEDS_ATTENTION` |
+| systemd unit | Warning if `dhow.service` differs from the unit shipped with this release |
+| File permissions | Failure if the owner or the mode of a file in `/etc/dhow`, or of the binary, changed |
+
+Each check that is not healthy shows why it failed and one fix step, with the same sentence in the server and in the command, and a link to a page that explains it. On a Compose install, or a manual install without the helper, these checks do not appear in the web app, and `dhow-server doctor` stays available on the host.
 
 ## What never appears
 
@@ -31,7 +48,7 @@ The server never returns a secret value, a setting value, a file path, or a data
 
 ## The reload bar
 
-If the server was updated after you opened the page, a bar appears at the top: **A newer version of Dhow is running** with a **Reload the page** button. The web app compares the version, the commit and the build date it got when it opened with what `GET /api/v1/meta` returns now. It asks once every five minutes only, and stops while the tab is hidden. If the server is down during the update, it retries every ten seconds until the server is back.
+If the server was updated after you opened the page, a bar appears at the top: **A newer version of Dhow is running** with a **Reload the page** button. The web app compares the version, the commit and the build date it got when it opened with what `GET /api/v1/system/doctor` returns now, which needs a signed-in user. It asks once every five minutes only, and stops while the tab is hidden. If the server is down during the update, it retries every ten seconds until the server is back.
 
 ## License
 
@@ -39,4 +56,4 @@ Dhow is free software under AGPL-3.0. The commercial features under the `ee/` fo
 
 ## The API
 
-`GET /api/v1/system/doctor` answers with `ServerBuild` (`Version`, `Commit` and `BuiltAt`) and `Health`, and with a `Checks` field for the instance owner only. The language comes from the `Accept-Language` header. `GET /api/v1/meta` also answers with `ServerBuild`. The build date is the time of the commit the binary was built from, so the build stays reproducible with the same output.
+`GET /api/v1/system/doctor` answers with `ServerBuild` (`Version`, `Commit` and `BuiltAt`) and `Health`, and with a `Checks` field for the instance owner only. Each check has `Code`, `Status` and `Title`, and `Fix` and `DocsPath` for a warning or a failure. The language comes from the `Accept-Language` header. The public `GET /api/v1/meta` answers with neither the version, the commit nor `ServerBuild`, so someone who is not signed in cannot tell which release runs. The build date is the time of the commit the binary was built from, so the build stays reproducible with the same output.

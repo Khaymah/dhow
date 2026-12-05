@@ -46,7 +46,7 @@ type Definitions interface {
 type ProviderDefinitions struct{}
 
 func (ProviderDefinitions) Fetch(_ context.Context, r DefinitionRequest) (Fetched, error) {
-	if r.Provider == providerGeneric {
+	if usesDiscovery(r.Provider) {
 		return Fetched{}, ErrNeedsDiscovery
 	}
 	return Fetched{}, ErrProviderUnavailable

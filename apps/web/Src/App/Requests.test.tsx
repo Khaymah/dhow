@@ -24,7 +24,7 @@ configure({ asyncUtilTimeout: 5000 });
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 const OVERVIEW = 'GET /api/v1/organizations/{id}/overview';
 const UNREAD = 'GET /api/v1/me/notifications/unread-count';
-const SHELL = ['GET /api/v1/me', 'GET /api/v1/meta', 'GET /api/v1/me/preferences', 'GET /api/v1/health/ready', OVERVIEW, UNREAD];
+const SHELL = ['GET /api/v1/me', 'GET /api/v1/meta', 'GET /api/v1/me/preferences', 'GET /api/v1/health/ready', 'GET /api/v1/system/doctor', OVERVIEW, UNREAD];
 const ORG = 'GET /api/v1/organizations/{id}';
 const JOBS = 'GET /api/v1/organizations/{id}/jobs';
 const RUNNERS = 'GET /api/v1/organizations/{id}/runners';

@@ -7,19 +7,32 @@ This is the default install method ([ADR-0024](../../../Plan/ADR/0024-install-me
 ## Requirements
 
 - Docker Engine 24 or newer with the Compose plugin (`docker compose version`).
-- `openssl` and `bash` on the host, for `init.sh`.
+- `openssl`, `bash` and `curl` on the host, to run `init.sh` and download the bundle.
+- [cosign](https://docs.sigstore.dev/), to verify the signature of the bundle.
 - A reverse proxy that terminates TLS in front of Dhow. Dhow itself speaks plain HTTP on port 8080 and refuses to start with an `http://` public URL. [Put Dhow behind a reverse proxy](reverse-proxy.md) has tested configurations for nginx, Caddy and Traefik.
 
 ## Quick start
 
+Download the Compose bundle from the release page, verify its signature, then unpack it into an empty directory. You do not need to clone the repository. The bundle is the file `dhow-compose_<version>.tar.gz`, and it holds `compose.yaml`, `init.sh` and `.env.example`. The Dhow image in `compose.yaml` is pinned by the digest of that same release.
+
 ```sh
-git clone --depth 1 https://github.com/Khaymah/dhow.git
-cd dhow/deploy/compose
+version=0.1.0
+base="https://github.com/Khaymah/dhow/releases/download/v$version"
+mkdir dhow && cd dhow
+curl -fsSLO "$base/dhow-compose_$version.tar.gz"
+curl -fsSLO "$base/SHA256SUMS"
+curl -fsSLO "$base/SHA256SUMS.sigstore.json"
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity "https://github.com/Khaymah/dhow/.github/workflows/release.yml@refs/tags/v$version" \
+  SHA256SUMS
+sha256sum --check --strict --ignore-missing SHA256SUMS
+tar -xzf "dhow-compose_$version.tar.gz" --strip-components=1
 ./init.sh https://dhow.example.com
 docker compose up -d
 ```
 
-To avoid cloning the repository, download `compose.yaml` and `init.sh` from the `deploy/compose` directory of a release tag into an empty directory, then run `chmod +x init.sh`.
+`cosign verify-blob` fails unless the official release workflow signed the `SHA256SUMS` of this exact release, so a file from another release does not pass, and `sha256sum` fails when the bundle file changed. Do not run `init.sh` before both commands succeed. Without cosign, the checksum alone detects corruption, but it does not prove where the file came from.
 
 `init.sh` writes `.env` next to the Compose file with:
 
@@ -79,7 +92,7 @@ Set these in `.env`. Compose reads the file automatically, and values exported i
 | `DHOW_TRUSTED_PROXIES` | empty | Comma-separated IPs or CIDRs of reverse proxies whose `X-Forwarded-For` header is trusted. A proxy on the same host reaches the container from the Docker bridge gateway, not from `127.0.0.1`: `docker network inspect dhow_edge --format '{{(index .IPAM.Config 0).Gateway}}'` prints it. See [Trusted proxies](reverse-proxy.md#trusted-proxies). |
 | `DHOW_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `DHOW_BREACHED_PASSWORD_CHECK` | `true` | Rejects new passwords found in known breaches, using the Have I Been Pwned range API. Only the first 5 characters of the password's SHA-1 leave the server, and the check is skipped with a log warning when the service cannot be reached. Set `false` on networks without internet access. |
-| `DHOW_IMAGE` | `ghcr.io/khaymah/dhow:latest` | The image to run. Pin it by digest, see [Verify an image](#verify-an-image). |
+| `DHOW_IMAGE` | the image pinned in `compose.yaml` | The image to run. In the bundle it is the release image by digest, so leave it empty unless you want another image. To check an image by hand, see [Verify an image](#verify-an-image). |
 
 `DHOW_DEV` is not needed and the Compose file never sets it. The database connection uses TLS (`sslmode=require`) and the public URL is `https://`, so the server's strict checks pass without it. `DHOW_DEV=true` relaxes those checks for local development only. Never set it on a host that other people can reach.
 
@@ -96,37 +109,25 @@ Container environment variables, including the secret key, are visible to anyone
 
 1. Back up first, see [Back up and restore](#back-up-and-restore).
 2. Read the release notes for the new version.
-3. Verify the new image, see [Verify an image](#verify-an-image).
-4. Set `DHOW_IMAGE` in `.env` to the new tag or digest, then:
+3. Download the new release bundle and verify it in a new directory, see [Quick start](#quick-start).
+4. Copy `compose.yaml` from the new bundle over the current file, and keep `.env` and `./secrets/` as they are. If you pinned `DHOW_IMAGE` in `.env`, delete it so Dhow uses the digest in the new file, or set it to the new digest. Then:
 
 ```sh
 docker compose pull
 docker compose up -d
 ```
 
+There is no update button with Compose. The **Updates** page shows ready upgrade commands pinned by digest for you to copy, and Dhow learns about the new release from the [update check](updates.md). To go back to the previous image, follow [Roll back](upgrades.md#roll-back).
+
 Database migrations run automatically when Dhow starts, under a lock, so only one container migrates at a time. If a migration fails the server does not start and the old schema stays in place. To try the migrations before you upgrade, and to go back to an older version, see [Upgrades and rolling back](upgrades.md). Going back with the previous image alone is enough in most cases; you need the backup you took in step 1 when a migration raised the database floor.
 
 ## Back up and restore
 
-Back up the database, `.env` and the `./secrets/` directory. The database dump is useless without `DHOW_SECRET_KEY` and the keyring.
+Take one encrypted backup that holds the database, `.env` and the `./secrets/` directory, with the `dhow-server backup` command that runs on the host. The database dump is useless without `DHOW_SECRET_KEY` and the keyring, and both are inside the backup. `./init.sh` creates the backup key at `secrets/dhow-backup-key` and never changes it when it exists. Keep a copy of it away from this host, because the backups cannot be opened without it.
 
-```sh
-docker compose exec -T postgres pg_dump -U dhow -d dhow --format=custom > dhow-$(date +%F).dump
-cp .env dhow-env-$(date +%F).backup
-sudo tar -czf dhow-secrets-$(date +%F).tar.gz secrets
-chmod 600 dhow-env-*.backup
-```
+The full commands, with `--pg-dump` and `--pg-restore` to run `pg_dump` and `pg_restore` inside the PostgreSQL container, and the exit code table, are in [Backup and restore](backup.md#with-compose). The restored files belong to the user who ran the command, which is root, while the keyring in Compose needs the owner `65532`. `dhow-server doctor` prints the right `chown` command.
 
-To restore into the running stack, stop Dhow so nothing writes during the restore, empty the schema so the result matches the dump exactly, then load the dump. The `DROP SCHEMA` step deletes everything in the database:
-
-```sh
-docker compose stop dhow
-docker compose exec -T postgres psql -U dhow -d dhow -c 'DROP SCHEMA public CASCADE' -c 'CREATE SCHEMA public'
-docker compose exec -T postgres pg_restore -U dhow -d dhow --no-owner < dhow-2026-01-01.dump
-docker compose start dhow
-```
-
-To restore on a new host, run `./init.sh`, replace the generated `DHOW_SECRET_KEY` in `.env` with the one from your backup, and replace `./secrets/dhow-keyring` with the keyring from the backup (owner `65532`, mode `0600`). Then start only PostgreSQL with `docker compose up -d postgres`, run the `pg_restore` command, and run `docker compose up -d`. When the keyring does not fit the restored database, Dhow stops with a message that names the version, and never runs on broken data.
+To restore on a new host, run `./init.sh`, put the old backup key file in place of the new one, then run `backup restore` with `--in-place` and `--in-place-root`. `DHOW_SECRET_KEY` and the keyring come back from the backup. When the keyring does not fit the restored database, Dhow stops with a message that names the version, and never runs on broken data.
 
 ## Verify an image
 
@@ -150,7 +151,7 @@ Once an image verifies, pin it by digest so a tag can never be moved under you:
 docker buildx imagetools inspect ghcr.io/khaymah/dhow:1.0.0 | sed -n 's/^Digest: *//p'
 ```
 
-Put the result in `.env` as `DHOW_IMAGE=ghcr.io/khaymah/dhow@sha256:<digest>`.
+Put the result in `.env` as `DHOW_IMAGE=ghcr.io/khaymah/dhow@sha256:<digest>`. The release image in `compose.yaml` inside the bundle is already pinned by digest, so you need this step only when you want an image other than the one in the bundle.
 
 ## Uninstall
 

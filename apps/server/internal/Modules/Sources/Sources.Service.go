@@ -2,6 +2,7 @@ package sources
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"log/slog"
 	"strings"
@@ -49,6 +50,8 @@ type Options struct {
 	Dialer    netguard.Dialer
 	Limiter   ratelimit.Limiter
 	Providers map[string]Provider
+	GitHub    GitHubOptions
+	APITLS    *tls.Config
 }
 
 type Service struct {
@@ -63,6 +66,8 @@ type Service struct {
 	deployKeys *keys.Column
 	webhooks   *keys.Column
 	providers  map[string]Provider
+	github     *githubState
+	gitlabState
 }
 
 func NewService(o Options) (*Service, error) {
@@ -72,6 +77,9 @@ func NewService(o Options) (*Service, error) {
 	}
 	if o.Values == nil {
 		return nil, errors.New("the sources service needs the keyring to seal deploy keys and webhook secrets")
+	}
+	if o.Limiter == nil {
+		return nil, errors.New("the sources service needs a rate limiter to bound GitLab sign-in steps")
 	}
 	deployKeys, err := o.Values.Column(DeployKeySpec())
 	if err != nil {
@@ -86,6 +94,13 @@ func NewService(o Options) (*Service, error) {
 		dialer: o.Dialer, limiter: o.Limiter, deployKeys: deployKeys, webhooks: webhooks, providers: map[string]Provider{},
 	}
 	s.providers[models.ProviderGeneric] = genericProvider{keys: s}
+	if s.github, err = newGitHubState(o, o.Values, now); err != nil {
+		return nil, err
+	}
+	s.providers[models.ProviderGitHub] = githubProvider{s: s}
+	if err := s.initGitLab(o); err != nil {
+		return nil, err
+	}
 	for name, p := range o.Providers {
 		s.providers[name] = p
 	}
@@ -110,18 +125,35 @@ func (s *Service) WebhookURL(hookID string) string {
 	return s.publicURL + config.WebhookPrefix + "/git/" + hookID
 }
 
+func (s *Service) WebhookURLOf(provider, hookID string) string {
+	if provider == models.ProviderGitLab {
+		return s.publicURL + config.WebhookPrefix + "/gitlab/" + hookID
+	}
+	return s.WebhookURL(hookID)
+}
+
 func (s *Service) repositoryOf(row sqlc.Repository) models.Repository {
 	r := models.Repository{
 		ID: row.Id, OrganizationID: row.OrganizationId, ProjectID: row.ProjectId, Provider: row.Provider, CloneURL: row.CloneUrl,
 		Transport: row.Transport, FullName: row.FullName, DefaultBranch: row.DefaultBranch, HookID: row.HookId.String,
 		DeployKeyPublic: row.DeployKeyPublic.String, PreviousDeployKeyPublic: row.PreviousDeployKeyPublic.String,
 		PreviousDeployKeyExpiresAt: row.PreviousDeployKeyExpiresAt, HostKey: row.HostKey.String, LastDeliveryAt: row.LastDeliveryAt,
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, State: models.StateReady,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, State: models.StateReady, SetupMode: row.SetupMode.String,
+		CommitStatuses: len(row.ApiTokenSealed) > 0,
 	}
 	r.HostKeyFingerprint = fingerprintOf(row.HostKey.String)
 	r.PendingHostKeyFingerprint = fingerprintOf(row.PendingHostKey.String)
 	if r.Transport == models.TransportSSH && r.HostKey == "" {
 		r.State = models.StateHostKeyUnconfirmed
+	}
+	if row.ApiTokenLostAt != nil {
+		r.CommitStatuses = false
+		if r.State == models.StateReady {
+			r.State = models.StateGitLabAccessLost
+		}
+	}
+	if row.ApiTokenRenewalUnsupportedAt != nil && r.State == models.StateReady {
+		r.State = models.StateGitLabRenewalUnsupported
 	}
 	return r
 }

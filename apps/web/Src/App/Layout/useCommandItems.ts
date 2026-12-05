@@ -34,6 +34,7 @@ const PAGE_COMMANDS: Record<TSectionId, TMessageKey> = {
   audit: 'palette.command.audit',
   system: 'palette.command.systemStatus',
   systemSettings: 'palette.command.systemSettings',
+  systemUpdates: 'palette.command.systemUpdates',
   about: 'palette.command.about',
   help: 'palette.command.help',
   profile: 'palette.command.account',

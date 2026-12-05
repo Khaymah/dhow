@@ -41,6 +41,7 @@ func TestInstallNativeEndToEndOnFakeHost(t *testing.T) {
 	env := f.content(EnvFilePath)
 	assert.Contains(t, env, "DHOW_PUBLIC_URL=https://dhow.example.com\n")
 	assert.Contains(t, env, "DHOW_BREACHED_PASSWORD_CHECK=false\n")
+	assert.NotContains(t, env, "DHOW_UPDATE_CHECK", "the default answer keeps the check on, so nothing is written")
 	assert.Contains(t, env, "DHOW_LISTEN_ADDR=127.0.0.1:8080\n")
 	assert.NotContains(t, env, "DHOW_SECRET_KEY")
 	assert.Equal(t, string(UnitFile), f.content(UnitPath))
@@ -217,4 +218,18 @@ func TestLastSetupURL(t *testing.T) {
 		`{"msg":"listening"}` + "\n{broken json\n")
 	assert.Equal(t, "https://a.example/setup#new", LastSetupURL(logs))
 	assert.Empty(t, LastSetupURL([]byte(`{"msg":"no link"}`)))
+}
+
+func TestAnInstallWithoutInternetTurnsTheUpdateCheckOff(t *testing.T) {
+	f := liveHost(debianHost())
+	f.put("/root/answers.yaml", ciAnswers+"update_check: false\n", 0o600)
+	app, out := newApp(f, "")
+	require.NoError(t, app.Install(context.Background(), InstallOptions{Answers: "/root/answers.yaml", Yes: true}), out.String())
+	assert.Contains(t, f.content(EnvFilePath), "DHOW_UPDATE_CHECK=off\n")
+	assert.Contains(t, out.String(), "The update check is off")
+
+	f.put("/root/answers.yaml", ciAnswers, 0o600)
+	app, out = newApp(f, "")
+	require.NoError(t, app.Install(context.Background(), InstallOptions{Answers: "/root/answers.yaml", Yes: true}), out.String())
+	assert.NotContains(t, f.content(EnvFilePath), "DHOW_UPDATE_CHECK", "answering yes again removes the old line")
 }

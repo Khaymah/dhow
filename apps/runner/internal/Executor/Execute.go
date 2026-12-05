@@ -123,11 +123,16 @@ func (a *attempt) prepare(ctx context.Context, seq int, seg segment) (result, bo
 func (a *attempt) prepared(ctx, pctx context.Context, p prepared, seg segment) (result, bool) {
 	if p.err != nil {
 		reason := runnerv1.FailureReason_FAILURE_REASON_SANDBOX_FAILED
-		if errors.Is(p.err, sandbox.ErrImagePull) || errors.Is(pctx.Err(), context.DeadlineExceeded) {
+		why := "the sandbox could not be prepared"
+		switch {
+		case errors.Is(p.err, sandbox.ErrImageStoreFull):
+			reason = runnerv1.FailureReason_FAILURE_REASON_RUNNER_DISK_FULL
+			why = "the image store of this runner is full, so the image was not kept"
+		case errors.Is(p.err, sandbox.ErrImagePull) || errors.Is(pctx.Err(), context.DeadlineExceeded):
 			reason = runnerv1.FailureReason_FAILURE_REASON_IMAGE_PULL_FAILED
 		}
 		a.log.Error("could not prepare the sandbox", "error", a.masked(p.err))
-		a.pipe.Systemf(nil, "dhow: %s: the sandbox could not be prepared", reasonName(reason))
+		a.pipe.Systemf(nil, "dhow: %s: %s", reasonName(reason), why)
 		return failed(reason, 0), false
 	}
 	if !a.setBox(ctx, p.box) {

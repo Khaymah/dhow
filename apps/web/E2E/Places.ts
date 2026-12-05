@@ -41,6 +41,7 @@ export const SECTION_PLACES: Record<TSectionId, TSectionPath> = {
   audit: at('/audit'),
   system: at('/system'),
   systemSettings: at('/system/settings'),
+  systemUpdates: at('/system/updates'),
   about: at('/about'),
   help: at('/help'),
   profile: at('/account/profile'),

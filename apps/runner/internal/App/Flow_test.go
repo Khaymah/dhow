@@ -133,4 +133,14 @@ func TestImagePullFailureIsAnInfrastructureFailure(t *testing.T) {
 	assert.False(t, srv.Leases()[0].Started)
 }
 
+func TestAFullImageStoreFailsTheJobWithDiskFull(t *testing.T) {
+	srv := runnertest.NewServer(t)
+	r := runnertest.Register(t, srv, srv.URL)
+	srv.Enqueue(runnertest.Spec(), nil)
+	running := r.Start(fake.Recording{PrepareError: fake.PrepareStoreFull}, runnertest.StartOptions{})
+	out := running.Next(t, finishWithin)
+	assert.Equal(t, runnerv1.FailureReason_FAILURE_REASON_RUNNER_DISK_FULL, out.Reason)
+	assert.False(t, srv.Leases()[0].Started)
+}
+
 var _ = executor.Outcome{}

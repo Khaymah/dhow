@@ -375,6 +375,14 @@ make notify-live
 
 يقرأ `SLACK_WEBHOOK_URL` و`DISCORD_WEBHOOK_URL` و`TELEGRAM_BOT_TOKEN` و`TELEGRAM_MY_ID` من البيئة، ويحتاج `DHOW_TEST_DATABASE_URL`. الخدمة التي متغيراتها فارغة تُتخطى. يطبع الاختبار حالة الإرسال ورمز HTTP لكل قناة فقط، ولا يطبع أي قيمة من المتغيرات. لا تكتب هذه القيم في ملف ولا في أمر ولا في وصف PR.
 
+### موقع الوثائق
+
+```sh
+make docs-site
+```
+
+يبني صفحات HTML ثابتة من `docs/` و`docs/en/` في `dist/docs-site`، ثم افتح `dist/docs-site/index.html` في المتصفح. يفشل البناء إذا كان في أي رابط أو عنوان فرعي مكسور، أو صفحة غير مدرجة في القائمة (`deploy/docs-site/nav.go`)، أو صفحة بلا نظيرتها بلغة أخرى. لا تطلب أي صفحة شيئًا من نطاق خارجي. ينشر workflow باسم `pages.yml` الموقع على GitHub Pages عند كل دمج في `main` يغيّر الوثائق.
+
 ## جهاز التشغيل
 
 ما تستطيع فعله يعتمد على نظامك:

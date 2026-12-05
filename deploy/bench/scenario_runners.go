@@ -140,7 +140,7 @@ func (w *loadWorld) registerRunners(ctx context.Context, clients runnerClients, 
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			token, err := w.API.RegistrationToken(ctx, &w.Owner, w.Org)
+			token, err := w.API.RegistrationToken(ctx, &w.Owner, w.Org, w.Password)
 			if err != nil {
 				errs[i] = err
 				return
@@ -306,6 +306,7 @@ func judgeRunners(res *ScenarioResult, st *leaseStats, ids []string, states map[
 			lastConnected = at
 		}
 	}
+	res.Check("no runner with valid credentials is refused while they start together from one address", st.refused == 0, "%d of %d runners were answered INVALID_RUNNER_CREDENTIALS", st.refused, count)
 	res.Check("every runner connects", len(st.connected) == count, "%d of %d runners authenticated", len(st.connected), count)
 	res.Check("every job is leased once", twice == 0 && never == 0 && len(ids) > 0, "%d jobs, %d leased twice, %d never leased", len(ids), twice, never)
 	res.Check("every leased job completes", st.completed == len(ids), "%d of %d completed", st.completed, len(ids))
@@ -327,9 +328,6 @@ func judgeRunners(res *ScenarioResult, st *leaseStats, ids []string, states map[
 	res.Metric("hot runner Lease calls", "calls", float64(hot.Calls))
 	res.Metric("hot runner Lease calls per second", "per second", rate)
 	res.Metric("hot runner calls throttled", "calls", float64(hot.Throttled))
-	if st.refused > 0 {
-		res.Note("%d authentications with valid credentials were refused while %d runners from one address started together; they connected after retries (the per-address authentication throttle counts attempts in flight as failures)", st.refused, count)
-	}
 	switch {
 	case hot.Throttled == 0 && rate > hotRunnerBucket:
 		res.Note("one runner made %.0f Lease calls a second and none was throttled, so no per-runner token bucket is enforced (ADR-0042 lists 50 a second with a burst of 100)", rate)

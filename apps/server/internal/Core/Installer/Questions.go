@@ -58,7 +58,15 @@ func (iv Interview) Run(ctx context.Context, prev Answers) (Answers, error) {
 		return a, err
 	}
 	a.BreachedPasswordCheck = &breached
+	reachable, err := iv.P.Confirm(iv.M.T(KeyAskInternet), a.UpdateCheckEnabled())
+	if err != nil {
+		return a, err
+	}
+	a.UpdateCheck = &reachable
 	if err := iv.askFirewall(&a); err != nil {
+		return a, err
+	}
+	if err := iv.askBackup(&a); err != nil {
 		return a, err
 	}
 	if err := iv.askPackages(&a); err != nil {
@@ -207,6 +215,16 @@ func (iv Interview) askFirewall(a *Answers) error {
 	}
 	open, err := iv.P.Confirm(iv.M.T(KeyAskFirewall, iv.Det.Firewall), false)
 	a.Firewall = open
+	return err
+}
+
+func (iv Interview) askBackup(a *Answers) error {
+	if a.Mode != ModeNative {
+		a.DailyBackup = false
+		return nil
+	}
+	on, err := iv.P.Confirm(iv.M.T(KeyAskBackup), a.DailyBackup)
+	a.DailyBackup = on
 	return err
 }
 

@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -18,6 +22,13 @@ env:
   DEPLOY_COMPOSE_IMAGE_NAME: ghcr.io/khaymah/dhow-deploy-compose
 
 jobs:
+  gates:
+    name: Release gates
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/release-gates.yml
+
   image:
     name: Build, sign and attest the image
     runs-on: ubuntu-24.04
@@ -27,6 +38,8 @@ jobs:
       packages: write
       id-token: write
       attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -130,6 +143,7 @@ jobs:
 
   git-image:
     name: Build, sign and attest the checkout image
+    needs: gates
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -199,6 +213,7 @@ jobs:
 
   deploy-ssh-image:
     name: Build, sign and attest the SSH deploy plugin image
+    needs: gates
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -277,6 +292,7 @@ jobs:
 
   deploy-compose-image:
     name: Build, sign and attest the Compose deploy plugin image
+    needs: gates
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -355,7 +371,7 @@ jobs:
 
   binaries:
     name: Build the binaries
-    needs: [git-image, deploy-ssh-image]
+    needs: [git-image, deploy-ssh-image, image]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -394,21 +410,24 @@ jobs:
           COMMIT: ${{ github.sha }}
           CHECKOUT_IMAGE: ${{ env.GIT_IMAGE_NAME }}@${{ needs.git-image.outputs.digest }}
           DEPLOY_SSH_PINNED: ${{ env.DEPLOY_SSH_IMAGE_NAME }}@${{ needs.deploy-ssh-image.outputs.digest }}
-        run: make dist VERSION="$VERSION" COMMIT="$COMMIT" CHECKOUT_IMAGE="$CHECKOUT_IMAGE" DEPLOY_SSH_PINNED="$DEPLOY_SSH_PINNED"
+          DHOW_PINNED: ${{ env.IMAGE_NAME }}@${{ needs.image.outputs.digest }}
+        run: make dist VERSION="$VERSION" COMMIT="$COMMIT" CHECKOUT_IMAGE="$CHECKOUT_IMAGE" DEPLOY_SSH_PINNED="$DEPLOY_SSH_PINNED" DHOW_PINNED="$DHOW_PINNED"
       - name: Check that a second build is byte for byte identical
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           COMMIT: ${{ github.sha }}
           CHECKOUT_IMAGE: ${{ env.GIT_IMAGE_NAME }}@${{ needs.git-image.outputs.digest }}
           DEPLOY_SSH_PINNED: ${{ env.DEPLOY_SSH_IMAGE_NAME }}@${{ needs.deploy-ssh-image.outputs.digest }}
+          DHOW_PINNED: ${{ env.IMAGE_NAME }}@${{ needs.image.outputs.digest }}
         run: |
-          DIST_DIR="$RUNNER_TEMP/dist-again" make dist VERSION="$VERSION" COMMIT="$COMMIT" CHECKOUT_IMAGE="$CHECKOUT_IMAGE" DEPLOY_SSH_PINNED="$DEPLOY_SSH_PINNED"
+          DIST_DIR="$RUNNER_TEMP/dist-again" make dist VERSION="$VERSION" COMMIT="$COMMIT" CHECKOUT_IMAGE="$CHECKOUT_IMAGE" DEPLOY_SSH_PINNED="$DEPLOY_SSH_PINNED" DHOW_PINNED="$DHOW_PINNED"
           diff dist/SHA256SUMS "$RUNNER_TEMP/dist-again/SHA256SUMS"
       - name: Check the archives
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           CHECKOUT_IMAGE: ${{ env.GIT_IMAGE_NAME }}@${{ needs.git-image.outputs.digest }}
           DEPLOY_SSH_PINNED: ${{ env.DEPLOY_SSH_IMAGE_NAME }}@${{ needs.deploy-ssh-image.outputs.digest }}
+          DHOW_PINNED: ${{ env.IMAGE_NAME }}@${{ needs.image.outputs.digest }}
         run: |
           (cd dist && sha256sum --check --strict SHA256SUMS)
           for arch in amd64 arm64; do
@@ -420,6 +439,14 @@ jobs:
             done
           done
           tar -tzf "dist/dhow_${VERSION}_windows_amd64.tar.gz" | grep -qx dhow.exe
+          grep -Eq "^[0-9a-f]{64}  dhow-compose_${VERSION}\.tar\.gz$" dist/SHA256SUMS
+          tar -xzf "dist/dhow-compose_${VERSION}.tar.gz" -C "$RUNNER_TEMP"
+          grep -qF "\${DHOW_IMAGE:-$DHOW_PINNED}" "$RUNNER_TEMP/dhow-compose_${VERSION}/compose.yaml"
+          if grep -q ':latest' "$RUNNER_TEMP/dhow-compose_${VERSION}/compose.yaml"; then
+            echo "::error::the Compose bundle still mentions :latest"
+            exit 1
+          fi
+          test -x "$RUNNER_TEMP/dhow-compose_${VERSION}/init.sh"
           tar -xzf "dist/dhow-server_${VERSION}_linux_amd64.tar.gz" -C "$RUNNER_TEMP" dhow-server
           go version -m "$RUNNER_TEMP/dhow-server" | grep -q 'CGO_ENABLED=0'
           "$RUNNER_TEMP/dhow-server" install --help
@@ -457,6 +484,12 @@ jobs:
       - name: Check the archives against SHA256SUMS
         working-directory: dist
         run: sha256sum --check --strict SHA256SUMS
+      - name: Check that dist holds exactly the archives SHA256SUMS lists
+        working-directory: dist
+        run: |
+          printf '%s\n' * | LC_ALL=C sort > "$RUNNER_TEMP/dist-files"
+          { awk '{print $2}' SHA256SUMS; echo SHA256SUMS; } | LC_ALL=C sort > "$RUNNER_TEMP/listed-files"
+          diff "$RUNNER_TEMP/dist-files" "$RUNNER_TEMP/listed-files"
       - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
       - name: Sign SHA256SUMS (keyless)
         working-directory: dist
@@ -544,9 +577,123 @@ jobs:
           fi
           grep -q 'the signature on SHA256SUMS does not verify' "$RUNNER_TEMP/forged-cli.log"
 
+  verify-compose:
+    name: Verify the Compose bundle and start it on a clean Docker
+    needs: [binaries, sign-binaries, image]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    env:
+      VERSION: ${{ needs.binaries.outputs.version }}
+      IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@refs/tags/v${{ needs.binaries.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dhow-signed
+          path: dist
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Verify the bundle the way the docs tell users to
+        working-directory: dist
+        run: |
+          cosign verify-blob \
+            --bundle SHA256SUMS.sigstore.json \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "$IDENTITY" \
+            SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+          grep -q "  dhow-compose_${VERSION}.tar.gz$" SHA256SUMS
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Start the bundle on a fresh Compose stack and run the smoke checks
+        env:
+          IMAGE: ${{ env.IMAGE_NAME }}@${{ needs.image.outputs.digest }}
+        run: |
+          docker pull "$IMAGE"
+          DHOW_SMOKE_BUNDLE="$PWD/dist/dhow-compose_${VERSION}.tar.gz" deploy/smoke.sh "$IMAGE"
+
+  feed:
+    name: Build the release file and the unsigned targets of the update feed
+    needs: [gates, binaries, sign-binaries, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.binaries.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dhow-signed
+          path: dist
+      - name: Check the archives against SHA256SUMS
+        working-directory: dist
+        run: sha256sum --check --strict SHA256SUMS
+      - name: Fetch the earlier targets
+        id: meta
+        env:
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: deploy/release/fetch-metadata.sh "$REPOSITORY" "$RUNNER_TEMP/tuf-metadata" | tee -a "$GITHUB_OUTPUT"
+      - name: Build dhow-release.json and the unsigned targets
+        env:
+          KIND: ${{ needs.gates.outputs.kind }}
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          IMAGE_REPOSITORY: ${{ env.IMAGE_NAME }}
+          IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
+          META_EXISTS: ${{ steps.meta.outputs.exists }}
+        shell: bash
+        run: |
+          core="${VERSION%%-*}"
+          args=(
+            -tag "$TAG" -kind "$KIND" -dist dist
+            -image-repository "$IMAGE_REPOSITORY" -image-digest "$IMAGE_DIGEST"
+            -notes-ar "docs/releases/${core}.md" -notes-en "docs/en/releases/${core}.md"
+            -date "$(git log -1 --format=%cI "$COMMIT")" -out feed-out
+            -live-url https://khaymah.github.io/dhow/updates/
+          )
+          if [[ -f "deploy/release/feed/inputs/${VERSION}.json" ]]; then
+            args+=(-inputs "deploy/release/feed/inputs/${VERSION}.json")
+          fi
+          if [[ "$META_EXISTS" == "true" ]]; then
+            args+=(-meta "$RUNNER_TEMP/tuf-metadata")
+          fi
+          go run ./deploy/release/feed build "${args[@]}" | tee feed-out-summary.txt
+          {
+            echo "### Targets to sign offline"
+            echo
+            echo '```'
+            cat feed-out-summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feed-targets
+          path: feed-out/
+          if-no-files-found: error
+          retention-days: 30
+
   publish-binaries:
     name: Publish the binaries
-    needs: [binaries, verify-install, deploy-ssh-image, deploy-compose-image]
+    needs: [gates, binaries, verify-install, verify-compose, deploy-ssh-image, deploy-compose-image, feed]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -555,8 +702,16 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: release-notes
+          path: release-notes
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
           name: dhow-signed
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: feed-targets
+          path: feed-out
       - name: Check the archives against SHA256SUMS
         working-directory: dist
         run: sha256sum --check --strict SHA256SUMS
@@ -567,14 +722,14 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            flags=(--verify-tag --title "$TAG" --generate-notes)
+            flags=(--verify-tag --title "$TAG" --notes-file release-notes/body.md)
             if [[ "$VERSION" == *-* ]]; then
               flags+=(--prerelease)
             fi
             gh release create "$TAG" "${flags[@]}"
           fi
           gh release upload "$TAG" --clobber \
-            dist/*.tar.gz dist/*.tar.gz.spdx.json dist/SHA256SUMS dist/SHA256SUMS.sigstore.json
+            dist/*.tar.gz dist/*.tar.gz.spdx.json dist/SHA256SUMS dist/SHA256SUMS.sigstore.json feed-out/dhow-release.json
 
   mirror-action:
     name: Mirror the GitHub Action to Khaymah/dhow-action
