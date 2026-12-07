@@ -10,10 +10,13 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math/big"
 	"net"
 	"strings"
 	"time"
+
+	engine "github.com/Khaymah/dhow/internal/installer"
 )
 
 const (
@@ -24,7 +27,10 @@ const (
 	postgresSSLWait    = 15 * time.Second
 	postgresSSLOn      = "on"
 	showSSLQ           = "SHOW ssl"
+	showSSLFilesQ      = "SELECT current_setting('ssl_cert_file') || ' ' || current_setting('ssl_key_file')"
+	defaultSSLFiles    = postgresCertName + " " + postgresKeyName
 	turnOnSSLQ         = "ALTER SYSTEM SET ssl = 'on';\nSELECT pg_reload_conf();\n"
+	resetSSLQ          = "ALTER SYSTEM RESET ssl;\nSELECT pg_reload_conf();\n"
 	postgresSerialBits = 128
 )
 
@@ -33,7 +39,7 @@ var (
 	modePostgresCert = FileMode{Perm: 0o644, Owner: postgresUser, Group: postgresUser}
 
 	ErrPostgresHalfPair = errors.New("only one of server.crt and server.key exists in the PostgreSQL data directory")
-	ErrPostgresSSLOff   = errors.New("PostgreSQL did not turn ssl on; read its log for the reason")
+	ErrPostgresSSLOff   = errors.New("PostgreSQL did not turn ssl on, so the setting was put back; read the PostgreSQL log for the reason")
 )
 
 func (b *Builder) postgresTLSStep() Step {
@@ -50,13 +56,28 @@ func (b *Builder) postgresTLSStep() Step {
 			if err := b.waitPostgres(ctx); err != nil {
 				return err
 			}
-			if err := b.ensurePostgresPair(certPath, keyPath); err != nil {
+			if err := b.ensurePostgresPair(ctx, certPath, keyPath); err != nil {
 				return err
 			}
 			if _, err := run(ctx, b.Sys, turnOn); err != nil {
 				return err
 			}
-			return b.waitPostgresSSL(ctx)
+			if err := b.waitPostgresSSL(ctx); err != nil {
+				_, resetErr := run(ctx, b.Sys, asPostgres(d, resetSSLQ))
+				if resetErr != nil {
+					b.wrotePostgresPair = nil
+				}
+				return errors.Join(err, resetErr)
+			}
+			return nil
+		},
+		Undo: func(context.Context) error {
+			var errs []error
+			for _, p := range b.wrotePostgresPair {
+				errs = append(errs, b.Sys.Remove(p))
+			}
+			b.wrotePostgresPair = nil
+			return errors.Join(errs...)
 		},
 	}
 }
@@ -77,8 +98,22 @@ func (b *Builder) waitPostgresSSL(ctx context.Context) error {
 	return nil
 }
 
-func (b *Builder) ensurePostgresPair(certPath, keyPath string) error {
-	haveCert, haveKey := exists(b.Sys, certPath), exists(b.Sys, keyPath)
+func (b *Builder) ensurePostgresPair(ctx context.Context, certPath, keyPath string) error {
+	out, err := run(ctx, b.Sys, asPostgres(b.Det.Distro, "", "-tA", "-c", showSSLFilesQ))
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(out.Stdout)) != defaultSSLFiles {
+		return nil
+	}
+	haveCert, err := b.regularFile(certPath)
+	if err != nil {
+		return err
+	}
+	haveKey, err := b.regularFile(keyPath)
+	if err != nil {
+		return err
+	}
 	if haveCert && haveKey {
 		return nil
 	}
@@ -92,7 +127,26 @@ func (b *Builder) ensurePostgresPair(certPath, keyPath string) error {
 	if err := b.Sys.WriteFile(keyPath, key, modePostgresKey); err != nil {
 		return err
 	}
-	return b.Sys.WriteFile(certPath, cert, modePostgresCert)
+	b.wrotePostgresPair = append(b.wrotePostgresPair, keyPath)
+	if err := b.Sys.WriteFile(certPath, cert, modePostgresCert); err != nil {
+		return err
+	}
+	b.wrotePostgresPair = append(b.wrotePostgresPair, certPath)
+	return nil
+}
+
+func (b *Builder) regularFile(path string) (bool, error) {
+	info, err := b.Sys.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode.IsRegular() {
+		return false, fmt.Errorf("%s %w", path, engine.ErrNotRegular)
+	}
+	return true, nil
 }
 
 func loopbackCertificate(now time.Time) (certPEM, keyPEM []byte, err error) {

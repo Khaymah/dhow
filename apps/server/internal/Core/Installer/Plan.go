@@ -26,7 +26,8 @@ type Builder struct {
 	Sleep   func(time.Duration)
 	PGDG    PGDGCheck
 
-	restart bool
+	restart           bool
+	wrotePostgresPair []string
 }
 
 func (b *Builder) sleep(d time.Duration) {

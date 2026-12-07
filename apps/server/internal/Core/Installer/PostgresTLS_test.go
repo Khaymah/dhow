@@ -12,16 +12,24 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	engine "github.com/Khaymah/dhow/internal/installer"
 )
 
 const rockyInstallAnswers = "mode: native\ndomain: dhow.example.com\ndatabase: {mode: install}\nproxy: {kind: none}\ninstall_packages: true\n"
 
 func tlsBuilder(t *testing.T, f *fakeSys) *Builder {
 	t.Helper()
-	return &Builder{Sys: f, Det: Detect(context.Background(), f), A: answers(t, rockyInstallAnswers), M: NewMessages(LangEn), Version: "1.2.3", Exe: f.exe, Sleep: func(time.Duration) {}}
+	b := &Builder{Sys: f, Det: Detect(context.Background(), f), A: answers(t, rockyInstallAnswers), M: NewMessages(LangEn), Version: "1.2.3", Exe: f.exe, Sleep: func(time.Duration) {}}
+	sslFiles(f, b, defaultSSLFiles+"\n")
+	return b
 }
 
 func showSSL(d Distro) string { return asPostgres(d, "", "-tA", "-c", showSSLQ).String() }
+
+func sslFiles(f *fakeSys, b *Builder, value string) {
+	f.stdout[asPostgres(b.Det.Distro, "", "-tA", "-c", showSSLFilesQ).String()] = value
+}
 
 func sslTurnsOnWhenAsked(b *Builder) {
 	show := showSSL(b.Det.Distro)
@@ -78,10 +86,56 @@ func TestTheInstallerStopsOnHalfAPostgresKeyPairAndWritesNothing(t *testing.T) {
 	assert.NotContains(t, strings.Join(f.stdins, ""), "ALTER SYSTEM", "ssl is not turned on with half a pair")
 }
 
-func TestTheInstallerFailsWhenPostgresKeepsSSLOff(t *testing.T) {
+func TestTheInstallerPutsSSLBackAndRemovesItsPairWhenPostgresKeepsSSLOff(t *testing.T) {
 	f := rockyHost()
 	b := tlsBuilder(t, f)
-	require.ErrorIs(t, b.postgresTLSStep().Apply(context.Background()), ErrPostgresSSLOff)
+	step := b.postgresTLSStep()
+	require.ErrorIs(t, step.Apply(context.Background()), ErrPostgresSSLOff)
+	assert.Contains(t, strings.Join(f.stdins, ""), "ALTER SYSTEM RESET ssl", "a failed reload does not leave ssl on for the next restart")
+	require.NoError(t, step.Undo(context.Background()))
+	dir := PostgresDataDir(b.Det.Distro)
+	assert.False(t, f.has(dir+"/server.key"))
+	assert.False(t, f.has(dir+"/server.crt"))
+}
+
+func TestTheInstallerKeepsItsPairWhenPuttingSSLBackFails(t *testing.T) {
+	f := rockyHost()
+	b := tlsBuilder(t, f)
+	f.onRun = func(f *fakeSys, c Command) {
+		if strings.Contains(string(c.Stdin), "ALTER SYSTEM RESET ssl") {
+			f.mu.Lock()
+			f.failOnce[c.String()] = true
+			f.mu.Unlock()
+		}
+	}
+	step := b.postgresTLSStep()
+	err := step.Apply(context.Background())
+	require.ErrorIs(t, err, ErrPostgresSSLOff)
+	require.ErrorIs(t, err, ErrCommandFailed)
+	require.NoError(t, step.Undo(context.Background()))
+	assert.True(t, f.has(PostgresDataDir(b.Det.Distro)+"/server.key"), "ssl may still be on, so the key stays")
+}
+
+func TestTheInstallerRefusesALinkInPlaceOfThePostgresKey(t *testing.T) {
+	f := rockyHost()
+	b := tlsBuilder(t, f)
+	dir := PostgresDataDir(b.Det.Distro)
+	f.put(dir+"/server.key", "", 0o777)
+	f.files[dir+"/server.key"].link = true
+	require.ErrorIs(t, b.postgresTLSStep().Apply(context.Background()), engine.ErrNotRegular)
+	assert.False(t, f.has(dir+"/server.crt"))
+	assert.NotContains(t, strings.Join(f.stdins, ""), "ALTER SYSTEM")
+}
+
+func TestTheInstallerWritesNoPairWhenTheClusterPointsAtOtherFiles(t *testing.T) {
+	f := rockyHost()
+	b := tlsBuilder(t, f)
+	sslTurnsOnWhenAsked(b)
+	sslFiles(f, b, "/etc/pki/tls/certs/db.crt /etc/pki/tls/private/db.key\n")
+	require.NoError(t, b.postgresTLSStep().Apply(context.Background()))
+	dir := PostgresDataDir(b.Det.Distro)
+	assert.False(t, f.has(dir+"/server.key"))
+	assert.False(t, f.has(dir+"/server.crt"))
 }
 
 func TestOnlyTheDnfPlanTurnsOnPostgresTLS(t *testing.T) {
