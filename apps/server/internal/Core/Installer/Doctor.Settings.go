@@ -173,18 +173,18 @@ func (d Doctor) settingSources(ctx context.Context) []Finding {
 	stored, known := d.storedSettings(ctx)
 	out := make([]Finding, 0, len(settingspec.Keys()))
 	for _, k := range settingspec.Keys() {
-		var source Key
+		var source string
 		switch {
 		case env[k.Env]:
-			source = KeySourceEnv
+			source = SourceEnv
 		case !known:
-			source = KeySourceUnknown
+			source = ""
 		case stored[k.Env]:
-			source = KeySourceDatabase
+			source = SourceDatabase
 		default:
-			source = KeySourceDefault
+			source = SourceDefault
 		}
-		out = append(out, Finding{Severity: SeverityInfo, Title: d.M.T(KeyCheckSetting, k.Env, d.M.T(source))})
+		out = append(out, SettingSourceFinding(d.M, k.Env, source))
 	}
 	return append(out, d.providerSource(ctx)...)
 }

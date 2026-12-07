@@ -10,6 +10,7 @@ const PAGES_BY_DOC: Readonly<Record<string, readonly string[]>> = {
   'security-model.md': ['audit'],
   'guides/about-and-doctor.md': ['system', 'about'],
   'guides/instance-settings.md': ['systemSettings'],
+  'install/updates.md': ['systemUpdates'],
   'guides/help-and-faq.md': ['help'],
   'guides/notifications.md': ['notifications'],
 };

@@ -32,7 +32,8 @@ export type TSettingId =
   | 'system.organizations'
   | 'system.passwords'
   | 'system.rateLimits'
-  | 'system.logs';
+  | 'system.logs'
+  | 'system.updates';
 
 export interface ISettingEntry {
   id: TSettingId;
@@ -98,6 +99,7 @@ export const SETTINGS: readonly ISettingEntry[] = [
   { id: 'system.passwords', page: 'system', anchor: 'passwords', label: 'settings.passwords.title', icon: 'key', allow: instanceOwner },
   { id: 'system.rateLimits', page: 'system', anchor: 'rate-limits', label: 'settings.rateLimits.title', icon: 'shield', allow: instanceOwner },
   { id: 'system.logs', page: 'system', anchor: 'logs', label: 'settings.logs.title', icon: 'file', allow: instanceOwner },
+  { id: 'system.updates', page: 'system', anchor: 'updates', label: 'settings.updates.title', icon: 'shield', allow: instanceOwner },
 ];
 
 export const settingEntry = (id: TSettingId): ISettingEntry => {

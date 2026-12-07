@@ -109,7 +109,7 @@ func add(root *os.Root, p string, info fs.FileInfo, out map[string]entry) error 
 		if err != nil {
 			return err
 		}
-		if !LinkStaysInside(p, target) {
+		if !SafeLink(p, target) {
 			return fmt.Errorf("%w: %s", ErrUnsupported, p)
 		}
 		e.link = target
@@ -128,6 +128,10 @@ func LinkStaysInside(name, target string) bool {
 	}
 	resolved := path.Clean(path.Join(path.Dir(name), target))
 	return resolved != ".." && !strings.HasPrefix(resolved, "../")
+}
+
+func SafeLink(name, target string) bool {
+	return LinkStaysInside(name, target) && !hasControl(target) && dotsOnlyLead(target)
 }
 
 func writeEntry(root *os.Root, tw *tar.Writer, e entry) error {

@@ -79,13 +79,13 @@ FOR UPDATE;
 UPDATE "Jobs"
 SET "State" = 'canceled', "FailureReason" = 'CANCELED', "FinishedAt" = now(), "CancelRequestedAt" = now(),
     "CancelRequestedBy" = sqlc.narg('user_id')::uuid, "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = 'queued'
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = 'queued'
 RETURNING *;
 
 -- name: RequestJobCancel :one
 UPDATE "Jobs"
 SET "CancelRequestedAt" = now(), "CancelRequestedBy" = sqlc.narg('user_id')::uuid, "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" IN ('leased', 'running') AND "CancelRequestedAt" IS NULL
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" IN ('leased', 'running') AND "CancelRequestedAt" IS NULL
 RETURNING *;
 
 -- name: LockRunnerSlots :exec
@@ -132,7 +132,7 @@ RETURNING *;
 -- name: MarkJobLeased :one
 UPDATE "Jobs"
 SET "State" = 'leased', "AttemptCount" = "AttemptCount" + 1, "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = 'queued'
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = 'queued'
 RETURNING "AttemptCount";
 
 -- name: LockActiveLease :one
@@ -163,20 +163,20 @@ FOR SHARE;
 -- name: ExtendLease :one
 UPDATE "Leases"
 SET "ExpiresAt" = now() + make_interval(secs => @ttl_seconds::float8), "LastHeartbeatAt" = now(), "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = 'active'
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = 'active'
 RETURNING "ExpiresAt";
 
 -- name: StartAttempt :one
 UPDATE "JobAttempts"
 SET "State" = 'running', "StartedAt" = now(), "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = 'leased'
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = 'leased'
 RETURNING *;
 
 -- name: MarkJobRunning :one
 UPDATE "Jobs"
 SET "State" = 'running', "StartedAt" = COALESCE("StartedAt", now()),
     "Deadline" = now() + make_interval(secs => @timeout_seconds::float8), "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = 'leased'
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = 'leased'
 RETURNING *;
 
 -- name: InsertAttemptStep :one
@@ -188,7 +188,7 @@ RETURNING "Id";
 -- name: MarkMutationStarted :exec
 UPDATE "JobAttempts"
 SET "MutationStartedAt" = COALESCE("MutationStartedAt", now()), "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = 'running';
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = 'running';
 
 -- name: GetAttemptStepState :one
 SELECT "State"
@@ -204,13 +204,13 @@ WHERE "AttemptId" = @attempt_id AND "Index" = @index AND "State" = 'running';
 UPDATE "JobAttempts"
 SET "State" = @state, "FailureReason" = @failure_reason, "ExitCode" = sqlc.narg(exit_code)::integer,
     "CompletionDigest" = sqlc.narg(completion_digest)::bytea, "FinishedAt" = now(), "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" IN ('leased', 'running')
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" IN ('leased', 'running')
 RETURNING *;
 
 -- name: EndLease :execrows
 UPDATE "Leases"
 SET "State" = @state, "EndedAt" = now(), "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = 'active';
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = 'active';
 
 -- name: InterruptAttemptSteps :exec
 UPDATE "AttemptSteps"
@@ -226,13 +226,13 @@ FOR UPDATE;
 -- name: FinishJob :one
 UPDATE "Jobs"
 SET "State" = @state, "FailureReason" = @failure_reason, "FinishedAt" = now(), "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = @from_state
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = @from_state
 RETURNING *;
 
 -- name: RequeueJob :one
 UPDATE "Jobs"
 SET "State" = 'queued', "Deadline" = NULL, "UpdatedAt" = now()
-WHERE "Id" = @id AND "State" = @from_state
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "State" = @from_state
 RETURNING *;
 
 -- name: PickExpiredLease :one
@@ -292,7 +292,7 @@ LIMIT 1
 FOR UPDATE;
 
 -- name: GetLeaseAttempt :one
-SELECT l."Id", l."AttemptId", l."JobId", a."State" AS "AttemptState"
+SELECT l."Id", l."AttemptId", l."JobId", l."OrganizationId", a."State" AS "AttemptState"
 FROM "Leases" l
 JOIN "JobAttempts" a ON a."Id" = l."AttemptId"
 WHERE l."Id" = @id;

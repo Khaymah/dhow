@@ -155,6 +155,13 @@ func TestUnpackRefusesEntriesThatLeaveTheWorkspace(t *testing.T) {
 			{name: "s", typeflag: tar.TypeSymlink, link: "x"},
 			{name: "h", typeflag: tar.TypeLink, link: "s"},
 		}},
+		{"hard link inside the workspace", []tarEntry{
+			{name: "a.txt", typeflag: tar.TypeReg, body: "same"},
+			{name: "b.txt", typeflag: tar.TypeLink, link: "a.txt"},
+		}},
+		{"a newline in the name", []tarEntry{{name: "a\nb", typeflag: tar.TypeReg, body: "x"}}},
+		{"an escape in the name", []tarEntry{{name: "a\x1b[31mb", typeflag: tar.TypeReg, body: "x"}}},
+		{"a right-to-left mark in the name", []tarEntry{{name: "a\u202eb", typeflag: tar.TypeReg, body: "x"}}},
 		{"file over a directory", []tarEntry{{name: "d/", typeflag: tar.TypeDir}, {name: "d", typeflag: tar.TypeReg, body: "x"}}},
 	}
 	for _, c := range cases {
@@ -169,15 +176,6 @@ func TestUnpackRefusesEntriesThatLeaveTheWorkspace(t *testing.T) {
 			assert.Len(t, left, 1, "nothing was written next to the workspace")
 		})
 	}
-}
-
-func TestUnpackAcceptsHardLinksInside(t *testing.T) {
-	dst := t.TempDir()
-	data := craft(t, tarEntry{name: "a.txt", typeflag: tar.TypeReg, body: "same"}, tarEntry{name: "b/c.txt", typeflag: tar.TypeLink, link: "a.txt"})
-	require.NoError(t, archive.Unpack(bytes.NewReader(data), dst, archive.Limits{}))
-	got, err := os.ReadFile(filepath.Join(dst, "b/c.txt"))
-	require.NoError(t, err)
-	assert.Equal(t, "same", string(got))
 }
 
 func TestUnpackStopsAtItsLimits(t *testing.T) {

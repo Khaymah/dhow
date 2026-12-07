@@ -3,6 +3,7 @@ package sources
 import (
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 
@@ -18,8 +19,10 @@ import (
 )
 
 const (
-	repositoryPath = "/organizations/{id}/projects/{projectId}/repository"
-	GitHookPath    = config.WebhookPrefix + "/git/{hookId}"
+	repositoryPath         = "/organizations/{id}/projects/{projectId}/repository"
+	GitHookPath            = config.WebhookPrefix + "/git/{hookId}"
+	GitLabHookPath         = config.WebhookPrefix + "/gitlab/{hookId}"
+	gitLabApplicationsPath = "/instance/settings/gitlab-applications"
 )
 
 type Deps struct {
@@ -29,6 +32,10 @@ type Deps struct {
 }
 
 func Policies() []policy.Rule {
+	return slices.Concat(genericPolicies(), githubPolicies(), gitLabPolicies())
+}
+
+func genericPolicies() []policy.Rule {
 	return []policy.Rule{
 		policy.Project(http.MethodGet, repositoryPath, policy.ProjectRead, "id", "projectId").AllowTokens(),
 		policy.Project(http.MethodPut, repositoryPath, policy.ProjectManage, "id", "projectId").AllowTokens(),
@@ -37,6 +44,18 @@ func Policies() []policy.Rule {
 		policy.Project(http.MethodPost, repositoryPath+"/rotate-deploy-key", policy.ProjectManage, "id", "projectId").AllowTokens(),
 		policy.Project(http.MethodPost, repositoryPath+"/confirm-deploy-key", policy.ProjectManage, "id", "projectId").AllowTokens(),
 		policy.Project(http.MethodPost, repositoryPath+"/rotate-webhook-secret", policy.ProjectManage, "id", "projectId").AllowTokens(),
+	}
+}
+
+func gitLabPolicies() []policy.Rule {
+	return []policy.Rule{
+		policy.Project(http.MethodGet, repositoryPath+"/gitlab/applications", policy.ProjectManage, "id", "projectId").AllowTokens(),
+		policy.Project(http.MethodPost, repositoryPath+"/gitlab/start", policy.ProjectManage, "id", "projectId"),
+		policy.Project(http.MethodPost, repositoryPath+"/gitlab/callback", policy.ProjectManage, "id", "projectId"),
+		policy.Project(http.MethodPost, repositoryPath+"/gitlab/manual", policy.ProjectManage, "id", "projectId").AllowTokens(),
+		policy.Instance(http.MethodGet, gitLabApplicationsPath, policy.InstanceSettingsManage),
+		policy.Instance(http.MethodPut, gitLabApplicationsPath, policy.InstanceSettingsManage),
+		policy.Instance(http.MethodDelete, gitLabApplicationsPath+"/{applicationId}", policy.InstanceSettingsManage),
 	}
 }
 
@@ -67,11 +86,15 @@ type webhookRoute struct {
 }
 
 func WebhookPolicies() []policy.Rule {
-	return []policy.Rule{policy.Webhook(http.MethodPost, GitHookPath)}
+	return []policy.Rule{
+		policy.Webhook(http.MethodPost, GitHookPath), policy.Webhook(http.MethodPost, GitHubHookPath), policy.Webhook(http.MethodPost, GitLabHookPath),
+	}
 }
 
 func webhookRoutes(h *webhookHandler) []webhookRoute {
-	handlers := map[string]http.HandlerFunc{GitHookPath: h.provider(models.ProviderGeneric)}
+	handlers := map[string]http.HandlerFunc{
+		GitHookPath: h.provider(models.ProviderGeneric), GitHubHookPath: h.github, GitLabHookPath: h.provider(models.ProviderGitLab),
+	}
 	out := make([]webhookRoute, 0, len(handlers))
 	for _, rule := range WebhookPolicies() {
 		if handler, ok := handlers[rule.Path]; ok {

@@ -1,0 +1,38 @@
+name: Feature request / طلب ميزة
+description: Suggest an improvement or a new capability. / اقترح تحسينًا أو ميزة جديدة.
+title: "[Feature] "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        للأسئلة والأفكار غير الناضجة استخدم [Discussions](https://github.com/Khaymah/dhow/discussions). / For questions and early ideas, use [Discussions](https://github.com/Khaymah/dhow/discussions).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / المشكلة
+      description: What are you trying to do, and what stops you? / ماذا تريد أن تفعل، وما الذي يمنعك؟
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution / الحل المقترح
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered / بدائل فكرت فيها
+  - type: input
+    id: version
+    attributes:
+      label: Version / الإصدار
+      description: "Output of `dhow-server version`, if relevant. / ناتج `dhow-server version`، إن كان مناسبًا."
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Before you submit / قبل الإرسال
+      options:
+        - label: I searched the existing issues and discussions. / بحثت في الـ issues والنقاشات الموجودة.
+          required: true

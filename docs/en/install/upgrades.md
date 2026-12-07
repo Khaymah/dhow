@@ -6,7 +6,7 @@ This page is for whoever runs a Dhow server. It explains what happens to the dat
 
 ## How the database changes between releases
 
-Every release brings database migrations. They run automatically when Dhow starts, under a lock, so only one process migrates at a time. Each migration is one of two kinds:
+Every release brings database migrations. They run automatically when Dhow starts, under a lock, so only one process migrates at a time. If Dhow is stopped by force while it applies a migration, the database may still be running the last command it received. On the next start Dhow waits until that command ends, five minutes at most, and then continues. Each migration is one of two kinds:
 
 | Kind | What it does | Does the previous release still run after it? |
 |---|---|---|
@@ -63,7 +63,7 @@ The binary has three commands that read the database and change nothing. They ne
 
 Run them **with the new release** before you replace the current one, so it knows the new migrations.
 
-**Warning:** `dry-run` runs on the live database while Dhow uses it, and takes the same locks the real migration takes. Users may wait until it finishes or reaches its deadline. Run it at a quiet time. For large changes, try it on a restored copy of the database rather than on the live one (U5 will add the `--against-backup` option for that).
+**Warning:** `dry-run` runs on the live database while Dhow uses it, and takes the same locks the real migration takes. Users may wait until it finishes or reaches its deadline. Run it at a quiet time. For large changes, try it on a backup rather than on the live database, with the `--against-backup` option described in [Try an upgrade on a backup](backup.md#try-an-upgrade-on-a-backup).
 
 With the binary and systemd, put the new file next to the old one and run it with the service's own settings:
 
@@ -92,6 +92,62 @@ What the `dry-run` output means:
 - **`PREFLIGHT_MIGRATION_FAILED`:** a migration failed, and the message names the file, the statement number and the error. Do not upgrade until you understand why.
 
 In every other case the database does not change.
+
+## Upgrading with the update button
+
+On an install made by the installer (systemd) the instance owner can press **Update now** on the **Updates** page. The server installs nothing by itself, and the server account (`dhow`) cannot write to `/usr/local/bin` or `/etc/systemd`. A separate service that runs as root swaps the binary. The decision and its details are in [ADR-0143](../../../Plan/ADR/0143-updater-engine.md).
+
+| Unit | What it does |
+|---|---|
+| `dhow-update.path` | Watches `/var/lib/dhow/update/request.json` and starts the service when a request is written |
+| `dhow-update.service` | Runs the update as root, with limited access to `/usr/local/bin`, its own state and that folder only |
+| `dhow-update.timer` | Tries again if a request is still waiting for the update window |
+| `dhow-update-recover.service` | Runs at boot before `dhow.service` and rolls back any update that stopped halfway |
+
+What happens when you press the button:
+
+1. The server checks that you are the instance owner, that the session is a user session and not an API token, and asks for a fresh second factor.
+2. The server accepts only the newest version, taken from the signed feed data it verified itself. It does not accept a number typed in the browser unless it matches.
+3. The server writes the request to `/var/lib/dhow/update/request.json` with the reason `user`, and records the event `system.updates.apply_requested`. It accepts only one waiting request, and at most 5 attempts in 10 minutes.
+4. The service checks the signature and digest of the release, tries the migrations on a backup in a temporary database, then takes a new backup.
+5. If the new release changes the database in a way the old release cannot work with, the service stops Dhow completely before the backup, so no write is lost between the backup and the swap. If a step fails before the swap, it starts Dhow again and postpones the update to the next window.
+6. It swaps the binary, restarts the service, and runs a health check that must stay green for several seconds.
+7. If the check fails, the service goes back to the previous binary on its own, restores the database from the backup if the update changed it, and records the event `system.updates.rolled_back` with the failure reason in the `Reason` field.
+
+The page shows progress and the result and refreshes itself. It reads them from `status.json` in the request folder. The server reads this file read-only, with a size cap and a strict schema, so it does not trust a file that has an unknown field. The server mails the owners when an update fails or rolls back, and records the event once per request.
+
+What the helper enforces on the request: the request carries `NotAfter` one hour after it was written, so an old request does not run. The helper leaves at least 30 seconds between two requests, so the `dhow` account cannot run root in a loop. The helper writes the file `helper-ready` on every run, and the server shows the button only when this file is owned by root and fresh (within 3 hours). The server accepts `status.json` only when root owns it. The commands the page shows at `NEEDS_ATTENTION` are fixed in the server and are not read from this file.
+
+If the rollback itself fails, the service stops and the state stays `NEEDS_ATTENTION`. In this state `dhow.service` does not start, even after the machine reboots: before every start systemd runs `dhow-server update gate` as root, which exits with code 78 and blocks the start. It does the same when an update is left open halfway and the helper is not working on it now. Fix the state with `sudo dhow-server update recover --manual`, then start the service.
+
+The backup key and the database credentials are not copied to a folder that `dhow` can read. The helper passes them to the migration try as descriptors of unlinked files. The helper connects as the role `dhow_updater` to `127.0.0.1` with `sslmode=require`, so `ssl` must be on in PostgreSQL and `pg_hba.conf` must allow a `hostssl` line for this role. The installer tries this connection and stops with a clear message if it is refused, and `dhow-server doctor` repeats the same check.
+
+On a Compose install there is no button. The page shows the upgrade commands pinned by digest for you to copy and run yourself, as in [Install with Compose](compose.md).
+
+To follow an update from the terminal:
+
+```bash
+sudo dhow-server update status
+sudo systemctl status dhow-update.path dhow-update.timer
+sudo journalctl -u dhow-update.service -u dhow-update-recover.service
+```
+
+The units, their state and their permissions are created when you install with the installer. If you installed Dhow by hand, copy the units from `deploy/systemd/` and enable them as in [Install on systemd](binary-systemd.md).
+
+## Rolling back after an update with a root command
+
+Rolling back is not a button and not a request file. The `dhow` account writes the request, so if rolling back were accepted there, a compromised process could put the server back on a release that has a vulnerability. So the rollback is a command you run on the server as root:
+
+```bash
+sudo dhow-server update rollback
+```
+
+- The command goes back to the version that was installed before the last upgrade, which is kept for 7 days only.
+- It refuses if the installed binary changed after the upgrade, or if the saved file is damaged.
+- If going back needs the database restored, run it with `--confirm` and the version you go back to. **Everything saved in Dhow after the update is lost** when the database is restored, because it returns to the backup taken before the update.
+- A manual rollback does not mark the version as failed, so you can upgrade to it again later.
+
+The **Updates** page shows this command with a copy button and a short explanation.
 
 ## Roll back
 
@@ -137,6 +193,14 @@ bash get.sh --component runner
 
 Upgrade the server first and then the runners, because a runner one version behind works with a newer server, and the other way round works only when a shared version exists. New features an old runner does not know do not raise the protocol version. They are announced in `"RequiredFeatures"` on the job, so a job that needs a feature never reaches a runner that does not know it.
 
+## API and `.dhow.yml` compatibility
+
+Inside `/api/v1` we only add: a new endpoint, an optional field, or a new value in a list. A client must tolerate fields and values it does not know. When we decide to remove an operation, we mark it as going away at least one release before the removal. The answer to that operation carries three headers: `Deprecation` with the time of the announcement, `Sunset` with the date it stops, and `Link` pointing to this page. Dhow records in the audit log every API token that still uses it, once an hour for each token and operation. The removal itself happens in `/api/v2` only.
+
+The server and `dhow lint` accept the current `.dhow.yml` file version and the one before it. A file with the previous version works with the warning `VERSION_DEPRECATED`, and `dhow migrate --check` tells you whether it needs to move. Only version 1 exists today, so the command says the file needs no migration and exits with `0`. The command makes no network call. A file with a version newer than the server is refused with `VERSION_UNSUPPORTED`, so update the server.
+
 ## Notes for particular releases
 
 Ingest tokens made before migration 00078 have no recorded confirmation for protected environments. Dhow refuses the upload of any such token that reaches a protected environment with `403 INGEST_REACH_NOT_ACKNOWLEDGED` until a project admin confirms the reach from the token list. This is intended, because it fails closed. No release was published before this one, so in practice nobody is affected.
+
+Admin invitations made before this change stay valid until they expire, which is 7 days. Accepting one asks nothing of the person who sent it, because the holder of the link accepts it. From this release on, inviting an admin, sending an admin invitation again, binding the admin role to a team, and adding someone to a team that holds that role all need the current factor and a browser session, and an API token cannot do them. Revoke any old admin invitation you do not recognise and create it again.

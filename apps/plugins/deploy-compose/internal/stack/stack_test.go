@@ -22,7 +22,10 @@ import (
 	"github.com/Khaymah/dhow/internal/deployrelease"
 )
 
-const project = "shop"
+const (
+	project = "shop"
+	ownerID = "0190a1b2-0000-7000-8000-000000000001"
+)
 
 func digest(n int) string {
 	return fmt.Sprintf("registry.example.com/shop/web@sha256:%064x", n)
@@ -116,7 +119,7 @@ type rollout struct {
 func (r *rig) deploy(id string, o rollout) (*deployrelease.Failure, *events) {
 	r.t.Helper()
 	path, sum := pack(r.t, o.files, o.links)
-	act := &stack.Activator{Project: project, File: "compose.yaml", WaitTimeout: 30 * time.Second, Policy: r.policy}
+	act := &stack.Activator{Project: project, TargetID: ownerID, File: "compose.yaml", WaitTimeout: 30 * time.Second, Policy: r.policy}
 	cfg := deployrelease.Config{
 		DeployPath: "/srv/app", ReleaseID: id, Keep: 5, HookTimeout: time.Minute, FirstFailure: deployrelease.FirstFailureKeep,
 		ArchivePath: path, ArchiveDigest: sum, Activator: act,
@@ -149,7 +152,7 @@ func args(id string, tail ...string) string {
 }
 
 func up(id string) string {
-	return args(id, "up", "--detach", "--wait", "--no-build", "--wait-timeout=30")
+	return args(id, "up", "--detach", "--wait", "--no-build", "--remove-orphans", "--wait-timeout=30")
 }
 
 func pull(id string) string { return args(id, "pull", "--quiet") }
@@ -157,7 +160,7 @@ func pull(id string) string { return args(id, "pull", "--quiet") }
 func onlyDocker(lines []string) []string {
 	var out []string
 	for _, l := range lines {
-		if strings.HasPrefix(l, "env -i ") && !strings.HasSuffix(l, " config --format json") {
+		if strings.HasPrefix(l, "env -i ") && !strings.HasSuffix(l, " config --format json") && !strings.Contains(l, " docker ps ") {
 			out = append(out, l)
 		}
 	}
@@ -177,7 +180,7 @@ func TestADeployPullsThenStartsTheServicesWithOneQuotedLinePerCommand(t *testing
 	assert.Equal(t, []string{pull("r1"), up("r1")}, onlyDocker(r.log.forHost("a")))
 	assert.Equal(t, "releases/r1", r.hosts[0].current())
 	assert.True(t, rec.has(deployrelease.EventVerified))
-	assert.Equal(t, "services:\n    web:\n        image: "+digest(1)+"\n", r.hosts[0].read("/srv/app/releases/r1/compose.dhow.yaml"))
+	assert.Equal(t, "services:\n    web:\n        image: "+digest(1)+"\n        labels:\n            io.dhow.target: "+ownerID+"\n", r.hosts[0].read("/srv/app/releases/r1/compose.dhow.yaml"))
 }
 
 func TestTheImagesInputPinsAServiceWithoutTouchingTheFile(t *testing.T) {
@@ -230,7 +233,7 @@ func TestTheFileOnTheServerIsCheckedAgainAndMustBeARegularFile(t *testing.T) {
 	h := r.hosts[0]
 	rel := deployrelease.Release{DeployPath: "/srv/app", Path: "/srv/app/releases/r9", ID: "r9"}
 	require.NoError(t, h.MkdirAll(rel.Path, 0o755))
-	act := &stack.Activator{Project: project, File: "compose.yaml"}
+	act := &stack.Activator{Project: project, TargetID: ownerID, File: "compose.yaml"}
 
 	require.NoError(t, os.WriteFile(h.path(rel.Path+"/compose.yaml"), []byte(composeFile(1, "    privileged: true\n")), 0o644))
 	err := act.Prepare(context.Background(), h, rel)
@@ -274,7 +277,7 @@ func TestAServiceThatDoesNotComeUpHealthyRollsBackToThePreviousImages(t *testing
 	r := newRig(t, "a")
 	okDeploy(t, r, 1)
 	r.hosts[0].docker = func(argv []string) deployrelease.ExecResult {
-		if strings.Contains(strings.Join(argv, " "), "releases/r2") && argv[len(argv)-5] == "up" {
+		if strings.Contains(strings.Join(argv, " "), "releases/r2") && argv[len(argv)-6] == "up" {
 			return deployrelease.ExecResult{ExitCode: 1, Output: []byte("container web is unhealthy")}
 		}
 		return deployrelease.ExecResult{}
@@ -291,10 +294,33 @@ func TestAServiceThatDoesNotComeUpHealthyRollsBackToThePreviousImages(t *testing
 	assert.True(t, group)
 }
 
+func TestEveryUpRemovesTheOrphansIncludingTheRollbackOne(t *testing.T) {
+	r := newRig(t, "a")
+	okDeploy(t, r, 1)
+	r.hosts[0].docker = func(argv []string) deployrelease.ExecResult {
+		if strings.Contains(strings.Join(argv, " "), "releases/r2") && argv[len(argv)-6] == "up" {
+			return deployrelease.ExecResult{ExitCode: 1, Output: []byte("container extra is unhealthy")}
+		}
+		return deployrelease.ExecResult{}
+	}
+	before := len(r.log.forHost("a"))
+	f, _ := r.deploy("r2", rollout{files: map[string]string{"compose.yaml": composeFile(2, "")}})
+	require.NotNil(t, f)
+	assert.Equal(t, deployrelease.ExitRolledBack, f.Exit)
+	var ups int
+	for _, line := range onlyDocker(r.log.forHost("a")[before:]) {
+		if strings.Contains(line, " up ") {
+			ups++
+			assert.Contains(t, line, " --remove-orphans ", line)
+		}
+	}
+	assert.Equal(t, 2, ups, "the failed start and the rollback")
+}
+
 func TestTheFirstReleaseThatDoesNotComeUpIsKeptForTheAdministrator(t *testing.T) {
 	r := newRig(t, "a")
 	r.hosts[0].docker = func(argv []string) deployrelease.ExecResult {
-		if argv[len(argv)-5] == "up" {
+		if argv[len(argv)-6] == "up" {
 			return deployrelease.ExecResult{ExitCode: 1}
 		}
 		return deployrelease.ExecResult{}
@@ -309,7 +335,7 @@ func TestTheSecondServerFailingInTheSecondBatchRollsBackTheFirst(t *testing.T) {
 	r := newRig(t, "a", "b")
 	okDeploy(t, r, 1)
 	r.hosts[1].docker = func(argv []string) deployrelease.ExecResult {
-		if strings.Contains(strings.Join(argv, " "), "releases/r2") && argv[len(argv)-5] == "up" {
+		if strings.Contains(strings.Join(argv, " "), "releases/r2") && argv[len(argv)-6] == "up" {
 			return deployrelease.ExecResult{ExitCode: 1}
 		}
 		return deployrelease.ExecResult{}
@@ -340,7 +366,7 @@ func TestTheEnvFileOfTheServerIsUsedWhenItIsThere(t *testing.T) {
 }
 
 func TestEveryArgumentIsOneWordOrOneQuotedWord(t *testing.T) {
-	act := &stack.Activator{Project: project, File: "deploy/my app.yaml"}
+	act := &stack.Activator{Project: project, TargetID: ownerID, File: "deploy/my app.yaml"}
 	argv := act.Argv(deployrelease.Release{DeployPath: "/srv/app", Path: "/srv/app/releases/r1"}, "/dev/null", "up")
 	line, err := deployrelease.Command(argv...)
 	require.NoError(t, err)

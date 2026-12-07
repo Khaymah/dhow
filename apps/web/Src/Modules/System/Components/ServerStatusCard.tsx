@@ -69,15 +69,6 @@ export const ServerStatusCard = ({ onOpenCheck, onOpenStatus, className }: IServ
                   }}
                 />
               ))}
-              <Row
-                icon="info"
-                title={t('status.build.version')}
-                end={
-                  <bdi dir="ltr" className="font-mono text-code text-primary">
-                    {meta.data.Version}
-                  </bdi>
-                }
-              />
             </Rows>
           </>
         ) : null}

@@ -13,8 +13,9 @@ const (
 	MaxNodes       = 50_000
 	MaxIssues      = 200
 
-	SupportedVersion = 1
-	MaxNameLength    = 100
+	SupportedVersion       = 1
+	OldestSupportedVersion = max(SupportedVersion-1, 1)
+	MaxNameLength          = 100
 
 	MaxJobs            = 64
 	MaxRunJobs         = 256

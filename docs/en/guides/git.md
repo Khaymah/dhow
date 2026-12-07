@@ -2,7 +2,7 @@
 
 # Link a Git repository
 
-Dhow links each project to one Git repository. This page covers generic Git: Gitea, Forgejo and any Git server that speaks SSH or https. Linking GitHub and GitLab comes in later phases. The dashboard steps are in [Projects and runs](projects.md#link-a-repository); this page shows them with the API.
+Dhow links each project to one Git repository. This page covers generic Git: Gitea, Forgejo and any Git server that speaks SSH or https. GitHub has its own page: [Connect GitHub](github.md). Linking GitLab is in the section [Connect GitLab](#connect-gitlab) below. The dashboard steps are in [Projects and runs](projects.md#link-a-repository); this page shows them with the API.
 
 ## The address
 
@@ -82,6 +82,96 @@ Dhow does not keep the request body, because it can hold names and email address
 
 To rotate the secret, use `POST .../repository/rotate-webhook-secret`. The new secret is shown once, and the old one stops working at once.
 
+## Connect GitLab
+
+Dhow links a GitLab project in two ways: sign in with OAuth2 and Dhow prepares everything itself, or link by hand. In both ways Dhow reaches the repository with a read-only deploy key made for this repository, and it receives webhooks on an address and with a secret made for it.
+
+**Dhow never keeps the user's token.** It uses the token for this one linking request, then revokes it in GitLab before it answers. It is not stored in the database, a log, an event or a run secret. No response shows a token, a private key or a secret.
+
+### Register a GitLab application
+
+The instance owner registers an OAuth application once for each GitLab server (GitLab.com or your own server). This needs `DHOW_PUBLIC_URL`, because the return address is built from it.
+
+1. In GitLab open Preferences, then Applications, and create a new application.
+2. Set the Redirect URI to `<DHOW_PUBLIC_URL>/connect/gitlab/callback`, turn on Confidential, and choose the `api` scope only.
+3. Save the application in Dhow with `instance.settings.manage`:
+
+```http
+PUT /api/v1/instance/settings/gitlab-applications
+```
+
+```json
+{"BaseUrl": "https://gitlab.example.com", "ClientId": "<application-id>", "ClientSecret": "<secret>"}
+```
+
+- The address is `https://` with a DNS name, no password and no query. The secret is write-only and never comes back in a response.
+- `GET` lists the applications without their secrets, and `DELETE .../{applicationId}` removes an application. Repositories that are already linked keep working after the removal.
+
+### Link by signing in to GitLab
+
+The user needs `project.manage` on the project, and needs to be Maintainer or Owner on the GitLab project. The project must have no repository.
+
+In the web app: open the project repository, choose "GitLab", type the server address and the project path, then press "Sign in to GitLab". After you agree, GitLab sends you back to the project page. The "Link by hand" button on the same page opens [Link by hand](#link-by-hand). Registering the application is done with the request below only.
+
+```http
+POST /api/v1/organizations/{id}/projects/{projectId}/repository/gitlab/start
+```
+
+```json
+{"BaseUrl": "https://gitlab.example.com", "Project": "group/subgroup/name"}
+```
+
+Dhow answers with the sign-in address (`AuthorizeUrl`) to open in the browser. The step is valid for 10 minutes and one use, and a `state` value and PKCE protect it. After the user agrees, GitLab sends the browser back to `/connect/gitlab/callback` with `code` and `state`, and the web app sends them to:
+
+```http
+POST /api/v1/organizations/{id}/projects/{projectId}/repository/gitlab/callback
+```
+
+```json
+{"State": "<state>", "Code": "<code>"}
+```
+
+Then Dhow does this, in order:
+
+1. It checks the `state`, and that the user and the project are the ones that started the step.
+2. It refuses a token that does not belong to the Dhow application with `GITLAB_FLOW_INVALID`, a token without the `api` scope with `GITLAB_SCOPE_MISSING`, and a user whose role is lower than Maintainer with `GITLAB_PROJECT_ACCESS`. It refuses the link if the SSH host in the repository address is not the GitLab host you typed. In that case use [Link by hand](#link-by-hand).
+3. It creates in GitLab a read-only key (deploy key), and a push and tag push webhook with a secret made for this repository.
+4. It creates a project access token with the Developer role and the `api` scope for about a year. Dhow uses it to send commit statuses and to check that the commit is the head of the branch. Dhow renews it 30 days before it expires. If GitLab does not allow the token, the link finishes without commit statuses and without this check.
+5. It revokes the user's token, then answers `201`.
+
+As with a generic Git repository, the host key waits until [you confirm its fingerprint](#the-host-key). If the link fails after the key, the webhook and the token were created in GitLab, Dhow tries to delete them, and if that fails you delete them in GitLab yourself.
+
+If GitLab refuses the project token when Dhow renews it or uses it, Dhow shows the repository state "The GitLab token does not work", records it in the audit log, and stops using the token. Webhooks are still accepted without the head check, and commit statuses stop. Unlink the repository and link it again to fix it. Dhow counts a `401` answer as a refused token. For a `403` answer, Dhow asks GitLab about the token itself, and counts the token as refused only if GitLab says it is revoked or expired. Otherwise Dhow treats the `403` as a temporary failure and tries again later. If your GitLab version cannot renew the project token, the repository state shows "This GitLab cannot renew the token" and the audit log records it once. The token keeps working until it expires. Unlink the repository and link it again before then.
+
+### Link by hand
+
+For a GitLab server that the instance owner has no application for:
+
+```http
+POST /api/v1/organizations/{id}/projects/{projectId}/repository/gitlab/manual
+```
+
+```json
+{"BaseUrl": "https://gitlab.example.com", "Project": "group/subgroup/name"}
+```
+
+It answers `201` with the public key `DeployKeyPublic`, the webhook address `WebhookUrl` and its secret `WebhookSecret`, and the secret is shown once. Add the key in GitLab as a read-only key, add the webhook for push and tag push events, and put the secret in the Secret token field. If the SSH port is not 22, add `CloneUrl` in the form `ssh://git@host:port/group/name.git`.
+
+### The difference between the two ways
+
+| | Sign in with OAuth2 | By hand |
+|---|---|---|
+| The key and the webhook | Dhow creates them in GitLab | You add them |
+| Commit statuses | Sent to GitLab under the name `dhow` | Not sent |
+| Checking that the commit is the head of the branch | Dhow checks GitLab before the run | No check, and the checkout decides later |
+| Renewing the key and the secret | Unlink the repository and link it again | `rotate-deploy-key` and `rotate-webhook-secret` |
+
+### Webhooks from GitLab
+
+The webhook address is `/webhooks/gitlab/<HookId>`, and GitLab sends the secret in the `X-Gitlab-Token` header. Dhow compares it in constant time, and a wrong secret always answers `401 WEBHOOK_REJECTED` with no effect. Dhow accepts push and tag push events only, and ignores the rest. If the commit in the webhook is not the head of the branch or the tag at GitLab (or the branch was deleted), Dhow records the result `superseded` and starts no run. If Dhow cannot ask GitLab (a server error, the rate limit or a timeout), it answers `503` with `Retry-After` and records nothing, so you send it again later. If GitLab refuses the token (`401` or `403`), Dhow accepts the webhook without this check and records the reason on the delivery. A duplicate webhook is recognised before any question to GitLab.
+
+Dhow does not need to read the pipeline file through the GitLab API: a discovery job reads it with the deploy key, like generic Git.
+
 ## Unlink the repository
 
 ```http
@@ -89,3 +179,5 @@ DELETE /api/v1/organizations/{id}/projects/{projectId}/repository
 ```
 
 It needs `project.manage`. The deploy key and the webhook stop at once, Dhow erases the stored key and secret, cancels the open runs with `REPOSITORY_UNLINKED` and abandons the commit statuses it has not sent: a webhook to the old URL answers `401`, and no new run starts until you link a repository again. Linking again makes a new key, a new URL and a new secret. Remove the key and the webhook from the Git server too.
+
+When you linked by signing in to GitLab, Dhow tries to revoke the project token at GitLab on unlink, and writes to the log if that fails. The key and the webhook that Dhow created stay in GitLab, so delete them in the GitLab project settings yourself.

@@ -11,12 +11,21 @@ const (
 	CodeSettingInvalid     = "SETTING_INVALID"
 	CodeMailNotConfigured  = "MAIL_NOT_CONFIGURED"
 	CodeMailTestFailed     = "MAIL_TEST_FAILED"
+	CodeUpdateCheckOff     = "UPDATE_CHECK_OFF"
+
+	CodeUpdateNotAvailable     = "UPDATE_NOT_AVAILABLE"
+	CodeUpdateApplyUnavailable = "UPDATE_APPLY_UNAVAILABLE"
+	CodeUpdateInProgress       = "UPDATE_IN_PROGRESS"
 
 	KeySettingLockedByEnv          = "errors.settingLockedByEnv"
 	KeySettingChanged              = "errors.settingChanged"
 	KeySettingInvalid              = "errors.settingInvalid"
 	KeyMailNotConfigured           = "errors.mailNotConfigured"
 	KeyMailTestFailed              = "errors.mailTestFailed"
+	KeyUpdateCheckOff              = "errors.updateCheckOff"
+	KeyUpdateNotAvailable          = "errors.updateNotAvailable"
+	KeyUpdateApplyUnavailable      = "errors.updateApplyUnavailable"
+	KeyUpdateInProgress            = "errors.updateInProgress"
 	KeySettingsSecondFactorMissing = "errors.settingsSecondFactor"
 )
 
@@ -44,6 +53,22 @@ func MailTestFailed(err error) *AppError {
 	e := New(http.StatusBadGateway, CodeMailTestFailed, KeyMailTestFailed)
 	e.Err = err
 	return e
+}
+
+func UpdateCheckOff() *AppError {
+	return New(http.StatusConflict, CodeUpdateCheckOff, KeyUpdateCheckOff)
+}
+
+func UpdateNotAvailable() *AppError {
+	return New(http.StatusConflict, CodeUpdateNotAvailable, KeyUpdateNotAvailable)
+}
+
+func UpdateApplyUnavailable() *AppError {
+	return New(http.StatusConflict, CodeUpdateApplyUnavailable, KeyUpdateApplyUnavailable)
+}
+
+func UpdateInProgress() *AppError {
+	return New(http.StatusConflict, CodeUpdateInProgress, KeyUpdateInProgress)
 }
 
 func SettingsSecondFactorMissing() *AppError {

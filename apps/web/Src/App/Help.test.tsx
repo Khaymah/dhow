@@ -35,7 +35,7 @@ describe('the help button in the page header', () => {
     mount('/about');
     await screen.findByRole('heading', { level: 1, name: Ar['shell.nav.about'] });
     const link = await within(main()).findByRole('link', { name: HELP_BUTTON });
-    expect(link).toHaveAttribute('href', 'https://github.com/Khaymah/dhow/blob/main/docs/guides/about-and-doctor.md');
+    expect(link).toHaveAttribute('href', 'https://khaymah.github.io/dhow/ar/guides/about-and-doctor.html');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noreferrer noopener');
     expect(link).toHaveAccessibleDescription(Ar['help.hint.about']);
@@ -44,7 +44,7 @@ describe('the help button in the page header', () => {
   it('follows the page when the user opens a detail page of a section', async () => {
     mount('/jobs/0198a000-0000-7000-8000-0000000000c1');
     const link = await screen.findByRole('link', { name: HELP_BUTTON });
-    expect(link).toHaveAttribute('href', expect.stringContaining('/docs/guides/jobs.md'));
+    expect(link).toHaveAttribute('href', expect.stringContaining('/ar/guides/jobs.html'));
   });
 
   it.each(SECTIONS.filter((section) => ['/', '/about', '/help', '/notifications', '/account/preferences'].includes(section.path)))(
@@ -52,7 +52,7 @@ describe('the help button in the page header', () => {
     async (section) => {
       mount(section.path);
       const link = await screen.findByRole('link', { name: HELP_BUTTON });
-      expect(link).toHaveAttribute('href', expect.stringContaining(`/docs/${DOC_LINKS[section.id] ?? 'missing'}`));
+      expect(link).toHaveAttribute('href', expect.stringContaining(`/ar/${(DOC_LINKS[section.id] ?? 'missing').replace(/\.md$/, '.html')}`));
       expect(link).toHaveAccessibleDescription(Ar[`help.hint.${section.id}`]);
     },
   );
@@ -87,7 +87,7 @@ describe('the help page', () => {
     const outside = calls.filter((call) => !new URL(call.url).pathname.startsWith('/api/'));
     expect(outside).toEqual([]);
     const links = within(main()).getAllByRole('link');
-    const docs = links.filter((link) => link.getAttribute('href')?.startsWith('https://github.com/Khaymah/dhow/blob/main/docs/'));
+    const docs = links.filter((link) => link.getAttribute('href')?.startsWith('https://khaymah.github.io/dhow/ar/'));
     expect(docs.length).toBeGreaterThan(5);
     for (const link of docs) expect(link).toHaveAttribute('rel', 'noreferrer noopener');
   });

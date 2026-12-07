@@ -71,7 +71,7 @@ The project name (`ComposeProject`), the file name (`ComposeFile`) and the optio
 
 ## Images by digest
 
-After the `images` input is merged with the file, the image of every service must have the form `name@sha256:...`. Anything else stops the deploy with `COMPOSE_IMAGE_NOT_PINNED` before any connection.
+After the `images` input is merged with the file, the image of every service must have the form `name@sha256:...`. Anything else stops the deploy with `COMPOSE_IMAGE_NOT_PINNED` before any connection. The same rule applies to the image that a mount of type `image` names (`source`): it must have the form `name@sha256:...` in the file, and the `images` input does not change it. After Compose computes the file it must be the one that was checked, or the deploy fails with `COMPOSE_RESOLVED_UNSAFE`.
 
 Images can be pinned from the pipeline instead of the file. This helps when an earlier job builds the image and knows the digest:
 
@@ -130,8 +130,10 @@ Because the Compose file comes from a commit and runs with Docker rights, the pl
 | `COMPOSE_ENV_FORBIDDEN` | a variable that starts with `COMPOSE_`, `DOCKER_` or `LD_` in `shared/.env`, or a line in it that the plugin cannot read |
 | `COMPOSE_UNSAFE_NETWORK_MODE` | a `network_mode` other than `none` (except `host`, which follows its own rule). To attach a service to a network use `networks` |
 | `COMPOSE_UNSAFE_PROJECT_NAME` | a `name:` at the top of the file that is not the project name of the target |
-| `COMPOSE_UNSAFE_LABEL` | a label that starts with `com.docker.` |
+| `COMPOSE_UNSAFE_LABEL` | a label that starts with `com.docker.` or `io.dhow.`, or a label whose key holds `${...}` because the variable could build that prefix. The final model is checked too |
 | `COMPOSE_UNSAFE_BIND_OPTIONS` | in the long bind form: `bind.propagation`, `bind.selinux`, `bind.recursive` or `bind.create_host_path: true` |
+| `COMPOSE_PROJECT_FOREIGN` | A container of the same Compose project on the server belongs to another target in Dhow (the `io.dhow.target` label holds a different target id). The deploy does not start and nothing is removed |
+| `COMPOSE_PROJECT_UNVERIFIED` | The owner of the containers of the project could not be checked: listing the containers failed, or there are too many. The deploy does not start and nothing is removed |
 | `COMPOSE_RESOLVED_UNSAFE` | the file after Compose computed the variables and merged it disagrees with what was checked: a project, an image, a bind, a security option or a volume |
 | `COMPOSE_INVALID` | a file that is not valid YAML, or uses a YAML tag that is not a core tag such as `!reset` and `!override`, has more than one document, has a repeated key, has no services, is larger than 256 KiB, is not in the archive, has text where the value must be `true` or `false` (such as `read_only: "true"`), or has a mount mode in `volumes` that is not known |
 
@@ -173,7 +175,7 @@ volumes:
 - A variable that is not defined becomes empty, and Compose warns.
 - The values in `shared/.env` can be read by the application, by design: put in it only what the application may see. Variables that are used in `environment` appear inside the container.
 - A `shared/.env` with a variable that starts with `COMPOSE_`, `DOCKER_` or `LD_` stops the deploy with `COMPOSE_ENV_FORBIDDEN`, because those variables change what Compose reads. The plugin reads the file by the same rules as Compose (`export`, spaces and Windows line ends), and a line that it cannot read stops the deploy with the same code. Do not use multi-line values in this file.
-- Where `${...}` is allowed: in the values of `environment` (list or map), and in `command`, `entrypoint`, `labels` and `healthcheck.test` only. These are strings that belong to the container, and they never become paths on the server or security settings. Anywhere else, such as `image`, `ports`, `networks`, `volumes`, `read_only` and `privileged`, the deploy fails with `COMPOSE_UNSAFE_INTERPOLATION`, even with `AllowUnsafeCompose`.
+- Where `${...}` is allowed: in the values of `environment` (list or map), and in `command`, `entrypoint`, `labels` (in their values, not their keys) and `healthcheck.test` only. These are strings that belong to the container, and they never become paths on the server or security settings. Anywhere else, such as `image`, `ports`, `networks`, `volumes`, `read_only` and `privileged`, the deploy fails with `COMPOSE_UNSAFE_INTERPOLATION`, even with `AllowUnsafeCompose`.
 - The reason: the plugin checks the file as it is, while Compose computes the variables after that. A value such as `read_only: "${RO:-false}"` looks like text to the checker and becomes `false` for Compose, so the folder is bound writable. For this reason variables are not accepted where the value affects the server.
 - To write a literal `$`, write `$$`. Writing `$$$X` means a literal `$` followed by a variable, so it is refused outside the allowed places.
 - Booleans and numbers that the plugin reads must be of their YAML type (`true` and `false` without quotes). The mode in a `volumes` entry such as `:ro` accepts the known flags only (`ro`, `rw`, `private`, `rprivate`, `nocopy`, `delegated`, `cached` and `consistent`), and an entry has at most three parts. The other SELinux and propagation flags (`z`, `Z`, `shared` and `slave`) are not accepted.
@@ -246,6 +248,7 @@ The same SSH codes for `DEPLOY_ROLLED_BACK` (10), `DEPLOY_HEALTH_FAILED` (11), `
 ## Common errors
 
 - **`COMPOSE_IMAGE_NOT_PINNED`:** a service has an image with a name or a tag only. Pin the digest in the file or with the `images` input.
+- **`COMPOSE_PROJECT_FOREIGN`:** A Compose project with this name on the server belongs to another target, for example two targets with one project name on one machine that you reached by two different addresses. Give one of the two targets another project name (`ComposeProject`) and deploy again. Containers deployed before this label have no owner, so the first deploy after it adopts them, and the services are recreated once to carry the label.
 - **`DEPLOY_FAILED` with `manifest unknown` in the log:** the image is not in the registry. Make sure the job that built it pushed it before the deploy.
 - **`DEPLOY_FAILED` with `unauthorized` in the log:** the deploy account did not log in to the registry on the server. Run `docker login` as that account.
 - **`DEPLOY_ROLLED_BACK` and an `unhealthy` service:** the `healthcheck` of the service did not succeed within `wait_timeout`. Raise the timeout or fix the check. A service without a `healthcheck` counts as healthy as soon as it runs, and the external `health_check_url` check is then the only protection, so write a `healthcheck` for every service.
@@ -254,7 +257,7 @@ The same SSH codes for `DEPLOY_ROLLED_BACK` (10), `DEPLOY_HEALTH_FAILED` (11), `
 
 ## Limits of this version
 
-- The plugin does not delete images, volumes or orphan containers. Removing a service from the file does not stop its container.
+- The plugin does not delete images or volumes. Orphan containers are removed by every start with `--remove-orphans`: a service you delete from the file stops at the next deploy, and a service that only a failed release had is removed by the rollback.
 - There is no manual rollback and no "check the target" button yet.
 - Dhow does not write application secrets on the server. Put `shared/.env` there yourself.
 - The plugin does not support `build`, `include` or `extends`, nor more than one Compose file for a target.

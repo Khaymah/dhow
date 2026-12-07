@@ -113,7 +113,7 @@ journalctl -u dhow | grep setup_url
 | الإعداد | الأثر |
 |---|---|
 | `User=dhow`، `NoNewPrivileges=yes`، `CapabilityBoundingSet=` (فارغ)، `AmbientCapabilities=` | تعمل العملية بلا صلاحيات خاصة، ولا تستطيع أبدًا الحصول على capability، ولا حتى عبر ملف setuid. المنفذ 8080 لا يحتاج إلى أي منها. |
-| `ProtectSystem=strict`، `ProtectHome=yes`، `PrivateTmp=yes`، `StateDirectory=dhow dhow/blobs` | نظام الملفات كله للقراءة فقط عند داو، و`/home` و`/root` و`/run/user` مخفية، و`/tmp` خاص، و`/var/lib/dhow` وحده قابل للكتابة. وsystemd ينشئ `/var/lib/dhow/blobs` (`0700`) للملفات الناتجة والذاكرة المؤقتة. |
+| `ProtectSystem=strict`، `ProtectHome=yes`، `PrivateTmp=yes`، `ReadOnlyPaths=/usr/local/bin /etc/systemd`، `StateDirectory=dhow dhow/blobs dhow/update` | نظام الملفات كله للقراءة فقط عند داو، و`/home` و`/root` و`/run/user` مخفية، و`/tmp` خاص، و`/var/lib/dhow` وحده قابل للكتابة. وsystemd ينشئ `/var/lib/dhow/blobs` (`0700`) للملفات الناتجة والذاكرة المؤقتة، و`/var/lib/dhow/update` لطلب التحديث وحالته. ولا يستطيع داو الكتابة في `/usr/local/bin` ولا في `/etc/systemd`. |
 | `PrivateDevices=yes`، `DevicePolicy=closed`، `PrivateUsers=yes`، `PrivateIPC=yes` | لا أجهزة فعلية، وuser namespace فيه `dhow` وroot فقط، وSystem V IPC خاص. |
 | `ProtectKernelTunables=yes`، `ProtectKernelModules=yes`، `ProtectKernelLogs=yes`، `ProtectControlGroups=yes`، `ProtectClock=yes`، `ProtectHostname=yes`، `ProtectProc=invisible`، `ProcSubset=pid` | لا يمكن تغيير النواة (kernel) ولا cgroups ولا الساعة ولا اسم الجهاز، والعمليات الأخرى غير مرئية. |
 | `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX` | IP وUnix sockets فقط، بلا netlink ولا raw packets. |
@@ -138,17 +138,17 @@ journalctl -u dhow | grep setup_url
    dhow-server healthcheck
    ```
 
+إذا نسخت وحدات التحديث من `deploy/systemd/` وفعّلتها، يظهر زر **حدّث الآن** في صفحة **التحديثات**، ويكفي بعده `sudo dhow-server update rollback` للرجوع. الخطوات في [الترقية بزر التحديث](upgrades.md#الترقية-بزر-التحديث) و[الرجوع بعد التحديث بأمر root](upgrades.md#الرجوع-بعد-التحديث-بأمر-root). بدون هذه الوحدات تبقى الترقية بالخطوات أعلاه.
+
 تحديثات قاعدة البيانات تعمل عند بدء داو، تحت قفل، فلا تطبّقها إلا عملية واحدة في كل مرة. إذا فشل تحديث، لا يبدأ داو ويبقى الجدول القديم. لتجربة التحديثات قبل الترقية، وللرجوع إلى الإصدار السابق، راجع [الترقية والرجوع إلى إصدار أقدم](upgrades.md). الرجوع بالملف التنفيذي وحده يكفي في أغلب الحالات، والنسخة الاحتياطية تلزم عندما يرفع تحديث الحد الأدنى لقاعدة البيانات.
 
 ## النسخ الاحتياطي والاسترجاع
 
 ```sh
-runuser -u postgres -- pg_dump -d dhow --format=custom > /root/dhow-$(date +%F).dump
-tar -C /etc -czf /root/dhow-etc-$(date +%F).tar.gz dhow
-chmod 600 /root/dhow-*
+sudo CREDENTIALS_DIRECTORY=/etc/dhow/credentials dhow-server backup create
 ```
 
-انسخ الملفين إلى مكان غير هذا الجهاز. نسخة `/etc/dhow` فيها سلسلة المفاتيح. للاسترجاع: أوقف داو، واسترجع قاعدة البيانات بـ `pg_restore --clean --if-exists --no-owner -d dhow` كمستخدم superuser، وأعد `/etc/dhow` بالمفتاح السري نفسه وسلسلة المفاتيح نفسها، ثم شغّل داو مرة أخرى. عند البدء يقارن داو قيم الفحص في القاعدة بالسلسلة، ويتوقف إذا لم تتطابق.
+النسخة مشفّرة وتضم قاعدة البيانات و`/etc/dhow` بسلسلة المفاتيح. ينشئ المثبّت مفتاح النسخ في `/etc/dhow/credentials/dhow-backup-key`، ولا يغيّره إذا وُجد. انسخ المفتاح والنسخة إلى مكان غير هذا الجهاز، ولا تحفظهما معًا. للاسترجاع: أوقف داو، ثم شغّل `dhow-server backup restore FILE --key-file /etc/dhow/credentials/dhow-backup-key --in-place --force --confirm replace-dhow`، ثم شغّل داو. عند البدء يقارن داو قيم الفحص في القاعدة بالسلسلة، ويتوقف إذا لم تتطابق. الخيارات والحد وعدد النسخ المحفوظة والنسخة اليومية ورموز الخروج في [النسخ الاحتياطي والاسترجاع](backup.md).
 
 ## إزالة التثبيت
 

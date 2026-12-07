@@ -12,6 +12,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Khaymah/dhow/deploy/docs-check/docsmd"
 )
 
 const root = "../.."
@@ -82,11 +84,11 @@ func allPairs(t *testing.T) []pair {
 	return out
 }
 
-func read(t *testing.T, rel string) page {
+func read(t *testing.T, rel string) docsmd.Page {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 	require.NoError(t, err, "read %s", rel)
-	return parsePage(string(raw))
+	return docsmd.Parse(string(raw))
 }
 
 func exists(rel string) bool {
@@ -132,16 +134,16 @@ func TestBothVersionsHaveTheSameStructure(t *testing.T) {
 		}
 		ar, en := read(t, p.arabic), read(t, p.english)
 		for level := 1; level <= 6; level++ {
-			assert.Equal(t, en.headings[level], ar.headings[level],
+			assert.Equal(t, en.Headings[level], ar.Headings[level],
 				"%s and %s have a different number of level-%d headings", p.arabic, p.english, level)
 		}
-		assert.Equal(t, len(en.tables), len(ar.tables), "%s and %s have a different number of tables", p.arabic, p.english)
-		for i := 0; i < len(en.tables) && i < len(ar.tables); i++ {
-			assert.Equal(t, en.tables[i], ar.tables[i], "table %d has a different number of rows in %s and %s", i+1, p.arabic, p.english)
+		assert.Equal(t, len(en.Tables), len(ar.Tables), "%s and %s have a different number of tables", p.arabic, p.english)
+		for i := 0; i < len(en.Tables) && i < len(ar.Tables); i++ {
+			assert.Equal(t, en.Tables[i], ar.Tables[i], "table %d has a different number of rows in %s and %s", i+1, p.arabic, p.english)
 		}
-		assert.Equal(t, len(en.blocks), len(ar.blocks), "%s and %s have a different number of code blocks", p.arabic, p.english)
-		for i := 0; i < len(en.blocks) && i < len(ar.blocks); i++ {
-			assert.Equal(t, en.blocks[i], ar.blocks[i], "code block %d differs between %s and %s: code blocks are byte-identical", i+1, p.arabic, p.english)
+		assert.Equal(t, len(en.Blocks), len(ar.Blocks), "%s and %s have a different number of code blocks", p.arabic, p.english)
+		for i := 0; i < len(en.Blocks) && i < len(ar.Blocks); i++ {
+			assert.Equal(t, en.Blocks[i], ar.Blocks[i], "code block %d differs between %s and %s: code blocks are byte-identical", i+1, p.arabic, p.english)
 		}
 	}
 }
@@ -155,7 +157,7 @@ func TestFirstLineLinksTheOtherVersion(t *testing.T) {
 			if !exists(side.file) {
 				continue
 			}
-			m := side.want.FindStringSubmatch(read(t, side.file).first)
+			m := side.want.FindStringSubmatch(read(t, side.file).First)
 			if !assert.NotNil(t, m, "%s must start with a link to %s (%s)", side.file, side.other, side.want) {
 				continue
 			}
@@ -164,28 +166,28 @@ func TestFirstLineLinksTheOtherVersion(t *testing.T) {
 	}
 }
 
-func checkLink(t *testing.T, file string, l link) {
+func checkLink(t *testing.T, file string, l docsmd.Link) {
 	t.Helper()
-	if scheme.MatchString(l.target) {
+	if scheme.MatchString(l.Target) {
 		return
 	}
-	target, anchor, _ := strings.Cut(l.target, "#")
+	target, anchor, _ := strings.Cut(l.Target, "#")
 	resolved := file
 	if target != "" {
 		resolved = path.Join(path.Dir(file), target)
 		if !exists(resolved) {
-			t.Errorf("%s:%d links to %s, which does not exist", file, l.line, l.target)
+			t.Errorf("%s:%d links to %s, which does not exist", file, l.Line, l.Target)
 			return
 		}
 	}
-	if l.line > 1 && isEnglish(file) && isArabicDoc(resolved) {
-		t.Errorf("%s:%d links to the Arabic page %s: link to its English version", file, l.line, resolved)
+	if l.Line > 1 && isEnglish(file) && isArabicDoc(resolved) {
+		t.Errorf("%s:%d links to the Arabic page %s: link to its English version", file, l.Line, resolved)
 	}
-	if l.line > 1 && !isEnglish(file) && isEnglish(resolved) {
-		t.Errorf("%s:%d links to the English page %s: link to its Arabic version", file, l.line, resolved)
+	if l.Line > 1 && !isEnglish(file) && isEnglish(resolved) {
+		t.Errorf("%s:%d links to the English page %s: link to its Arabic version", file, l.Line, resolved)
 	}
-	if anchor != "" && strings.HasSuffix(resolved, ".md") && !read(t, resolved).slugs[anchor] {
-		t.Errorf("%s:%d links to #%s, which is not a heading in %s", file, l.line, anchor, resolved)
+	if anchor != "" && strings.HasSuffix(resolved, ".md") && !read(t, resolved).Slugs[anchor] {
+		t.Errorf("%s:%d links to #%s, which is not a heading in %s", file, l.Line, anchor, resolved)
 	}
 }
 
@@ -195,7 +197,7 @@ func TestEveryLinkResolvesInItsVersion(t *testing.T) {
 			if !exists(file) {
 				continue
 			}
-			for _, l := range read(t, file).links {
+			for _, l := range read(t, file).Links {
 				checkLink(t, file, l)
 			}
 		}
@@ -214,14 +216,14 @@ func TestSlugsFollowGitHub(t *testing.T) {
 		"[الإعدادات](configuration.md) من اللوحة":          "الإعدادات-من-اللوحة",
 	}
 	for heading, want := range cases {
-		assert.Equal(t, want, slugOf(heading), heading)
+		assert.Equal(t, want, docsmd.SlugOf(heading), heading)
 	}
-	p := parsePage("# Setup\n\n## Setup\n\n```sh\n# not a heading\n```\n")
-	assert.True(t, p.slugs["setup"])
-	assert.True(t, p.slugs["setup-1"])
-	assert.Equal(t, 1, p.headings[1])
-	assert.Equal(t, 1, p.headings[2])
-	assert.Len(t, p.blocks, 1)
+	p := docsmd.Parse("# Setup\n\n## Setup\n\n```sh\n# not a heading\n```\n")
+	assert.True(t, p.Slugs["setup"])
+	assert.True(t, p.Slugs["setup-1"])
+	assert.Equal(t, 1, p.Headings[1])
+	assert.Equal(t, 1, p.Headings[2])
+	assert.Len(t, p.Blocks, 1)
 }
 
 var (
@@ -256,7 +258,7 @@ func TestCodeLinksToDocsResolve(t *testing.T) {
 					t.Errorf("%s links to %s, which does not exist", p, m[1])
 					continue
 				}
-				if m[2] != "" && !read(t, m[1]).slugs[m[2]] {
+				if m[2] != "" && !read(t, m[1]).Slugs[m[2]] {
 					t.Errorf("%s links to %s#%s, which is not a heading there", p, m[1], m[2])
 				}
 			}

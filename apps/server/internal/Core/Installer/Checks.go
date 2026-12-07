@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	settingspec "github.com/Khaymah/dhow/apps/server/internal/Config/Settings"
 	engine "github.com/Khaymah/dhow/internal/installer"
 )
 
@@ -72,6 +73,20 @@ type ServerInputs struct {
 	Sys          System
 	Now          func() time.Time
 	DatabaseTime func(ctx context.Context) (time.Time, error)
+	Feed         *FeedFacts
+	Host         *HostReport
+	Sources      *SettingSources
+}
+
+type HostReport struct {
+	Facts HostFacts
+	Found bool
+}
+
+type SettingSources struct {
+	Values        map[string]string
+	Providers     int
+	ProvidersFrom string
 }
 
 func ServerChecks(ctx context.Context, in ServerInputs, m Messages) []ServerCheck {
@@ -79,8 +94,15 @@ func ServerChecks(ctx context.Context, in ServerInputs, m Messages) []ServerChec
 	for _, r := range in.Readiness {
 		out = append(out, serverCheck(r.Name, ReadinessFinding(m, r.Name, r.Ok)))
 	}
+	if in.Feed != nil {
+		out = append(out, serverCheck(CheckUpdateFeed, FeedFinding(m, *in.Feed)))
+		if f, found := FeedClockFinding(m, *in.Feed); found {
+			out = append(out, serverCheck(CheckUpdateClock, f))
+		}
+	}
+	out = append(out, hostChecks(in, m)...)
 	if in.Sys == nil {
-		return out
+		return append(out, sourceChecks(in, m)...)
 	}
 	if in.StateDir != "" {
 		free, err := in.Sys.FreeBytes(in.StateDir)
@@ -91,7 +113,39 @@ func ServerChecks(ctx context.Context, in ServerInputs, m Messages) []ServerChec
 			out = append(out, serverCheck(CheckClock, ClockFinding(m, in.Now(), dbNow)))
 		}
 	}
-	return append(out, serverCheck(CheckMPTCP, engine.KernelMPTCP(in.Sys, m)))
+	out = append(out, serverCheck(CheckMPTCP, engine.KernelMPTCP(in.Sys, m)))
+	return append(out, sourceChecks(in, m)...)
+}
+
+func hostChecks(in ServerInputs, m Messages) []ServerCheck {
+	if in.Host == nil {
+		return nil
+	}
+	now := time.Now()
+	if in.Now != nil {
+		now = in.Now()
+	}
+	report := in.Host
+	out := []ServerCheck{serverCheck(CheckUpdateHelper, HostReportFinding(m, report.Facts, report.Found, now))}
+	if !HostFactsFresh(report.Facts, report.Found, now) {
+		return out
+	}
+	for _, c := range HostFindings(m, report.Facts, now) {
+		out = append(out, serverCheck(c.Code, c.Finding))
+	}
+	return out
+}
+
+func sourceChecks(in ServerInputs, m Messages) []ServerCheck {
+	if in.Sources == nil {
+		return nil
+	}
+	keys := settingspec.Keys()
+	out := make([]ServerCheck, 0, len(keys)+1)
+	for _, k := range keys {
+		out = append(out, serverCheck(CheckSettingPrefix+k.Env, SettingSourceFinding(m, k.Env, in.Sources.Values[k.Env])))
+	}
+	return append(out, serverCheck(CheckProviders, ProvidersSourceFinding(m, in.Sources.Providers, in.Sources.ProvidersFrom)))
 }
 
 func serverCheck(code string, f Finding) ServerCheck {

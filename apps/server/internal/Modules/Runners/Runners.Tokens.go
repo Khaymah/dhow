@@ -35,7 +35,7 @@ func principalOf(ctx context.Context) (auth.Principal, error) {
 	return p, nil
 }
 
-func (s *Service) CreateRegistrationToken(ctx context.Context, org uuid.UUID, in models.TokenInput) (models.CreatedToken, error) {
+func (s *Service) CreateRegistrationToken(ctx context.Context, org uuid.UUID, in models.TokenInput, factor auth.Factor) (models.CreatedToken, error) {
 	p, err := principalOf(ctx)
 	if err != nil {
 		return models.CreatedToken{}, err
@@ -43,6 +43,9 @@ func (s *Service) CreateRegistrationToken(ctx context.Context, org uuid.UUID, in
 	settings, ae := validateTokenInput(in)
 	if ae != nil {
 		return models.CreatedToken{}, ae
+	}
+	if err := s.factors.ConfirmFactor(ctx, p, factor); err != nil {
+		return models.CreatedToken{}, err
 	}
 	secret, raw, err := runnerauth.NewRegistrationToken()
 	if err != nil {

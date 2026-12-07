@@ -17,6 +17,9 @@ The chaos suite (`apps/runner/Test/Chaos`) runs the real `dhow-server` and `dhow
 | The server is down for 90 seconds | The runner fences itself and kills the sandbox within 35 seconds. When the server comes back, it retries the job once, with no overlap. |
 | The network between the runner and the server is a blackhole for 60 seconds | Same as the 90-second outage. |
 | PostgreSQL restarts during a job | The job succeeds without a retry. |
+| PostgreSQL is stopped for 120 seconds while the server keeps running | `/health/live` stays `200`, and `/health/ready` answers `503` and never `200`. When the database is back, `/health/ready` is `200` again and the server process is the same one, not restarted. The job that did no mutating step runs again once, with no overlap, and the job that began a mutating step ends `lost` with `LOST_AFTER_MUTATION` and never runs again. |
+| The database is lost and restored from a backup while a runner is connected | The server is killed and the database is dropped. The run that began a mutating step ends `lost` with `LOST_AFTER_MUTATION`, its old attempt never reports again, and it is not run again. The run that did no mutating step runs again once with a fencing token above every token the runner saw before the restore, and succeeds. The runner accepts that token because `dhow-server backup restore` moved the fencing counter forward ([ADR-0133](../../../Plan/ADR/0133-fencing-after-restore.md)). |
+| `kill -9` of the server in the middle of the migrations | On a new database where every DDL command is slowed on purpose, the server is not ready while it migrates, and it is killed after 20 migrations. The next start waits until the database session the killed server left behind is gone, then finishes the migrations: the last version, and the number of columns, indexes and constraints, are the same as on the main database, and no invalid index is left. |
 | The job is canceled while its image is still being pulled | The job ends `canceled`, and no sandbox starts. |
 | `kill -9` of the server after a notification was queued and before the receiver answered | The server comes back, the lease of the row ends and the notification is sent again with the same `Dhow-Delivery` and a valid signature, then becomes `sent`. No notification is lost. The scenario needs a private IPv4 address on the machine, otherwise it is skipped. |
 
@@ -34,11 +37,13 @@ echo "127.0.0.1 sink.dhow.test" | sudo tee -a /etc/hosts
 make runner-chaos CHAOS_RUN="systemd-run --user --pipe --wait --collect -p Delegate=yes --"
 ```
 
-The suite takes 10 to 15 minutes. It sets up everything it needs in a fresh directory under `/tmp`:
+The suite takes about 15 minutes on a CI machine. It sets up everything it needs in a fresh directory under `/tmp`:
 
 - a throwaway CA;
 - a TLS registry on `localhost:5000`, with a slow path on `localhost:5001`;
 - the server, and a runner registered through the real API.
+
+The backup scenario runs `pg_dump` and `pg_restore` from the same `postgres:18` image, with `podman run --network host`.
 
 It removes all of this when it ends. If a scenario fails, the server and runner logs are in that directory.
 

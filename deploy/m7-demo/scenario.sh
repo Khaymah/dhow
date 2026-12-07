@@ -4,6 +4,26 @@
 captures=
 events_pid=
 log_lines=50000
+sweep_extra=
+
+plugin_images() {
+  plugin_image dhow-deploy-ssh apps/plugins/deploy-ssh/Dockerfile ssh_plugin || return 1
+  export DHOW_DEMO_DEPLOY_SSH_IMAGE=$ssh_plugin
+}
+
+hosts_up() {
+  for _ in $(seq 240); do
+    docker compose exec -T sshd test -s /etc/ssh/ssh_host_ed25519_key.pub </dev/null 2>/dev/null &&
+      docker compose exec -T sshd nc -z 127.0.0.1 22 </dev/null 2>/dev/null && return 0
+    sleep 1
+  done
+  why "sshd never became ready"
+  return 1
+}
+
+leak_sweep() {
+  DHOW_DEMO_EXPECT_TARGETS=1 DHOW_DEMO_EXPECT_NOTIFY=1 DHOW_DEMO_SWEEP_EXTRA="$captures${sweep_extra:+:$sweep_extra}" bash "$demo_dir/leak-sweep.sh"
+}
 
 noisy_step() {
   local extra=$work/noisy-step
@@ -31,7 +51,22 @@ capture_all() {
     capture unread /api/v1/me/notifications/unread-count &&
     capture doctor /api/v1/system/doctor &&
     capture overview "/api/v1/organizations/$org_id/overview" &&
-    capture board "$(project_path)/deploy-board"
+    capture board "$(project_path)/deploy-board" &&
+    capture_credential_routes
+}
+
+capture_credential_routes() {
+  local org=/api/v1/organizations/$org_id
+  capture secrets-organization "$org/secrets" &&
+    capture secrets-project "$(project_path)/secrets" &&
+    capture secrets-environment "$(env_path)/secrets" &&
+    capture registry-organization "$org/registry-credentials" &&
+    capture registry-project "$(project_path)/registry-credentials" &&
+    capture keys /api/v1/system/keys &&
+    capture api-tokens "$org/api-tokens" &&
+    capture my-api-tokens /api/v1/me/api-tokens &&
+    capture registration-tokens "$org/runner-registration-tokens" &&
+    capture ingest-tokens "$(project_path)/ingest-tokens"
 }
 
 doctor_is_plain() {

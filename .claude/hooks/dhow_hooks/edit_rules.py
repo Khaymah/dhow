@@ -3,7 +3,7 @@ import re
 import subprocess
 
 from . import (arabic_rules, cli_rules, crypto_rules, go_comments, js_comments, migration_rules, port_rules, runner_rules,
-               web_rules, webhook_rules)
+               updater_rules, web_rules, webhook_rules)
 from .common import GENERATED_PATH, is_test, is_ts, new_lines
 
 CSS_EXT = (".css",)
@@ -599,6 +599,7 @@ CHECKS = (
     cli_rules.check_cli_layout,
     cli_rules.check_cli_imports,
     cli_rules.check_cli_process_calls,
+    updater_rules.check_updater_imports,
     check_ts,
     web_rules.check_web_imports,
     web_rules.check_web_text,

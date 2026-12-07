@@ -52,6 +52,8 @@ A host needs at least 1 CPU core, 2 GiB of memory and 5 GiB of free disk (2 core
 
 ## Documentation
 
+All the documentation is on the [documentation site](https://khaymah.github.io/dhow/en/index.html), built from the files in `docs/`.
+
 | Doc | Contents |
 |---|---|
 | [Architecture](docs/en/architecture.md) | Components, data model, job lifecycle, storage, targets, install methods |
@@ -75,6 +77,7 @@ A host needs at least 1 CPU core, 2 GiB of memory and 5 GiB of free disk (2 core
 | [About Dhow and the server checks](docs/en/guides/about-and-doctor.md) | The version, build and license, the server checks for the instance owner, and the reload bar after an update |
 | [Help inside Dhow](docs/en/guides/help-and-faq.md) | The Help button on every page, the Help page with search that works offline, the What's new card, and where the content comes from |
 | [Frequently asked questions](docs/en/faq.md) | The most common questions about getting started, signing in, runs, secrets, and notifications |
+| [Community and support](docs/en/community.md) | Where to ask, where to report a bug, how to report a security problem, the expected reply time, and the Code of Conduct |
 | [Roadmap](docs/en/roadmap.md) | Milestones toward v1.0 |
 | [ADRs](Plan/ADR/) | Every architectural and product decision, with alternatives |
 
@@ -83,8 +86,8 @@ A host needs at least 1 CPU core, 2 GiB of memory and 5 GiB of free disk (2 core
 Dhow is the from-scratch successor to **Deploy Center v3**. We built Deploy Center after an attack on our servers, to
 deploy without SSH keys spread everywhere. A later review found problems in its foundations that patching cannot fix:
 pipelines run on the control plane host with its privileges, commands are built as shell strings, and sessions cannot be
-revoked. So Deploy Center receives security fixes only, and a migration tool will import its projects into Dhow. See
-[ADR-0002](Plan/ADR/0002-rewrite-with-v3-hotfix.md).
+revoked. So Deploy Center receives security fixes only. There is no import tool, and projects move to Dhow by hand. See
+[ADR-0002](Plan/ADR/0002-rewrite-with-v3-hotfix.md) and [ADR-0138](Plan/ADR/0138-deploy-center-importer-out-of-scope.md).
 
 ## License
 

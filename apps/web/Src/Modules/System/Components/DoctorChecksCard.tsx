@@ -1,7 +1,12 @@
+import { useId } from 'react';
+
+import { docsUrl } from '@/Core/Help/DocsUrl';
 import { Badge, type TBadgeTone } from '@/Core/Ui/Badge';
 import { Card } from '@/Core/Ui/Card';
+import { ErrorHelp } from '@/Core/Ui/ErrorHelp';
 import type { TIconName } from '@/Core/Ui/Icons';
 import { Row, Rows } from '@/Core/Ui/Row';
+import { useI18n } from '@/I18n/useI18n';
 import { useT } from '@/I18n/useT';
 import type { TDoctorCheck, TDoctorStatus } from '@/Modules/System/Types/SystemTypes';
 
@@ -18,6 +23,21 @@ export const DoctorBadge = ({ status }: { status: TDoctorStatus }) => {
   );
 };
 
+const DoctorCheckRow = ({ check }: { check: TDoctorCheck }) => {
+  const { Locale } = useI18n();
+  const fixId = useId();
+  const fix = check.Fix ?? '';
+  const helpHref = check.DocsPath === undefined ? null : docsUrl(check.DocsPath, Locale);
+
+  return (
+    <Row
+      title={check.Title}
+      sub={fix === '' && helpHref === null ? undefined : <ErrorHelp fix={fix} helpHref={helpHref} fixId={fixId} />}
+      end={<DoctorBadge status={check.Status} />}
+    />
+  );
+};
+
 export const DoctorChecksCard = ({ checks }: { checks: TDoctorCheck[] }) => {
   const t = useT();
 
@@ -25,18 +45,7 @@ export const DoctorChecksCard = ({ checks }: { checks: TDoctorCheck[] }) => {
     <Card title={t('about.checks.title')} icon="server">
       <Rows label={t('about.checks.title')}>
         {checks.map((check) => (
-          <Row
-            key={check.Code}
-            title={check.Title}
-            sub={
-              check.Fix ? (
-                <>
-                  <span className="text-primary">{t('api.error.fix')}</span> {check.Fix}
-                </>
-              ) : undefined
-            }
-            end={<DoctorBadge status={check.Status} />}
-          />
+          <DoctorCheckRow key={check.Code} check={check} />
         ))}
       </Rows>
       <p className="m-0 border-t border-line px-card py-3 text-body-sm text-secondary">{t('about.checks.hostNote')}</p>

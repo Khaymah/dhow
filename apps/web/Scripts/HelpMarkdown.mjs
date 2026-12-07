@@ -7,12 +7,13 @@ export class HelpError extends Error {
   }
 }
 
-export const EXTERNAL_PREFIX = 'https://github.com/Khaymah/dhow';
+export const EXTERNAL_PREFIXES = ['https://khaymah.github.io/dhow', 'https://github.com/Khaymah/dhow'];
 
 const DOC_PATH = /^[a-z0-9][a-z0-9/_-]*\.md$/;
 const DOC_ANCHOR = /^[^\s#<>"'\\]+$/u;
 const hasControl = (text) => Array.from(text).some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127);
-const EXTERNAL_URL = /^https:\/\/github\.com\/Khaymah\/dhow(?:[/?#][A-Za-z0-9._~:/?#@!$&*+,;=%-]*)?$/;
+const URL_TAIL = /^(?:[/?#][A-Za-z0-9._~:/?#@!$&*+,;=%-]*)?$/;
+const isAllowedExternal = (url) => EXTERNAL_PREFIXES.some((prefix) => url.startsWith(prefix) && URL_TAIL.test(url.slice(prefix.length)));
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const FENCE = /^```([A-Za-z0-9_-]*)\s*$/;
 const HEADING = /^(#{1,6}) +(\S.*)$/;
@@ -26,7 +27,7 @@ export const resolveLink = (url, sourceRel, locate, where) => {
   if (url.startsWith('//')) throw fail('is protocol-relative');
   if (url.startsWith('/')) throw fail('is an absolute path');
   if (SCHEME.test(url)) {
-    if (!EXTERNAL_URL.test(url)) throw fail(`has a scheme or host outside the allowlist (${EXTERNAL_PREFIX})`);
+    if (!isAllowedExternal(url)) throw fail(`has a scheme or host outside the allowlist (${EXTERNAL_PREFIXES.join(', ')})`);
     return { Type: 'external', Href: url };
   }
   const hash = url.indexOf('#');

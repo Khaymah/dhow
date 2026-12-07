@@ -17,6 +17,9 @@ func answers(t *testing.T, yaml string) Answers {
 	return a
 }
 
+const vmAnswers = "mode: native\ndomain: dhow.vm.test\ndatabase: {mode: existing, url_file: /root/dhow-server-vm/database-url}\nproxy: {kind: none}\n" +
+	"install_packages: false\ndaily_backup: true\nbreached_password_check: false\nupdate_check: false\n"
+
 func commands(p Plan) string {
 	var out []string
 	for _, s := range p.Steps {
@@ -138,6 +141,28 @@ func blockerCases() []planCase {
 			yaml:      "mode: native\ndomain: dhow.example.com\ndatabase: {mode: existing, url_file: /root/db}\nproxy: {kind: none}\n",
 			absent:    []string{"apt-get", "dnf"},
 			wantFiles: []string{UnitPath},
+		},
+		{
+			name: "debian 13 with an existing database installs in manual mode with the update units and the daily backup",
+			host: func() *fakeSys {
+				f := debianHost()
+				f.put(OSReleasePath, "ID=debian\nVERSION_ID=\"13\"\nVERSION_CODENAME=trixie\nPRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n", 0o644)
+				return f
+			},
+			yaml:      vmAnswers,
+			absent:    []string{"apt-get", "dnf"},
+			wantFiles: []string{UnitPath, DatabaseURLPath, EnvFilePath, UpdateTimerPath, UpdatePathPath, UpdateRecoverPath, BackupTimerPath},
+		},
+		{
+			name: "ubuntu 26.04 with an existing database installs in manual mode with the update units and the daily backup",
+			host: func() *fakeSys {
+				f := debianHost()
+				f.put(OSReleasePath, "ID=ubuntu\nVERSION_ID=\"26.04\"\nVERSION_CODENAME=resolute\nPRETTY_NAME=\"Ubuntu 26.04 LTS\"\n", 0o644)
+				return f
+			},
+			yaml:      vmAnswers,
+			absent:    []string{"apt-get", "dnf"},
+			wantFiles: []string{UnitPath, DatabaseURLPath, EnvFilePath, UpdateTimerPath, UpdatePathPath, UpdateRecoverPath, BackupTimerPath},
 		},
 		{
 			name:         "declined packages",

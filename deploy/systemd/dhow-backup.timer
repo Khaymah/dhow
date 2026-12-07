@@ -1,0 +1,12 @@
+[Unit]
+Description=Take a Dhow backup every day
+Documentation=https://github.com/Khaymah/dhow/blob/main/docs/install/backup.md
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=30min
+Persistent=true
+Unit=dhow-backup.service
+
+[Install]
+WantedBy=timers.target

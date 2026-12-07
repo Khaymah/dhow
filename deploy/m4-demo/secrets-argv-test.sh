@@ -48,7 +48,7 @@ check "the body file is removed after the call" test ! -e "$work/call.req"
 check "a quote in a header cannot break out of the curl config" test "$(curl_quote 'a"b\c')" = 'a\"b\\c'
 for script in deploy/m4-demo/run.sh deploy/m4-demo/project.sh deploy/e2e/run.sh deploy/e2e/push.sh deploy/m5-demo/run.sh deploy/m5-demo/lib.sh \
   deploy/m6-demo/run.sh deploy/m6-demo/lib.sh deploy/m6-demo/pipeline.sh deploy/m6-demo/compose-target.sh \
-  deploy/m7-demo/run.sh deploy/m7-demo/notify.sh deploy/m7-demo/scenario.sh; do
+  deploy/m7-demo/run.sh deploy/m7-demo/notify.sh deploy/m7-demo/scenario.sh deploy/m9-drill/run.sh deploy/m9-drill/lib.sh; do
   for pattern in '--user ' 'extraHeader' '-hmac ' '--password '; do
     check "$script passes no secret with $pattern" absent "$pattern" "$root/$script"
   done

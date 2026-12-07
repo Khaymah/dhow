@@ -27,6 +27,10 @@ func newWorld(t *testing.T) world {
 	return world{env: env, owner: owner, org: env.OrganizationID(d.OrgSlug)}
 }
 
+func (w world) factor() map[string]any {
+	return apptest.PasswordFactor(apptest.DefaultSetup().Password)
+}
+
 func (w world) path(rest string) string { return "/organizations/" + w.org.String() + rest }
 
 func (w world) register(token string, id *apptest.RunnerIdentity) (*runnerv1.RegisterResponse, error) {

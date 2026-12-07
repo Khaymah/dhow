@@ -38,7 +38,7 @@ func TestNoKeyOrTokenReachesAnyResponseOrLogLine(t *testing.T) {
 		}
 		return res
 	}
-	create := record(w.owner.Do(apptest.Request{Method: http.MethodPost, Path: w.path("/runner-registration-tokens"), Body: map[string]any{"MaxUses": 2}}))
+	create := record(w.owner.Do(apptest.Request{Method: http.MethodPost, Path: w.path("/runner-registration-tokens"), Body: map[string]any{"MaxUses": 2, "CurrentFactor": w.factor()}}))
 	require.Equal(t, http.StatusCreated, create.Status)
 	var created struct {
 		Token             string

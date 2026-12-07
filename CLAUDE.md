@@ -21,7 +21,7 @@
 | `apps/plugins` | الإضافات الرسمية، كل واحدة binary بصورتها (`deploy-ssh`: النشر بـ SSH، ومعاها اختبار الـ E2E على sshd حقيقي) |
 | `packages/openapi` | `openapi.yaml`، عقد الـ REST API (spec-first) |
 | `packages/proto` | بروتوكول الـ runner مع الـ control plane (Connect/gRPC) |
-| `internal/` | packages Go مشتركة بين التطبيقات (منها `archive`: تعبئة الأرشيف وفكه وبثه بقواعد آمنة، و`deployrelease`: محرك الإصدارات الذرية والفحص والرجوع على سيرفر بعيد، وفرعه `sshremote` للنقل بـ SSH وSFTP) |
+| `internal/` | packages Go مشتركة بين التطبيقات (منها `archive`: تعبئة الأرشيف وفكه وبثه بقواعد آمنة، و`deployrelease`: محرك الإصدارات الذرية والفحص والرجوع على سيرفر بعيد، وفرعه `sshremote` للنقل بـ SSH وSFTP، و`updater`: محرّك الترقية والرجوع اللي بيشتغل root ومابيدخلش وضع السيرفر، والأمر `dhow-server update` متوصّل في `cmd/dhow-server/update.go`) |
 | `ee/` | المميزات التجارية (Dhow Enterprise License)، وكل الباقي AGPL-3.0 |
 | `deploy/` | Dockerfiles وCompose وHelm |
 | `docs/` | وثائق عامة بالعربي المبسّط، ونسختها الإنجليزي في `docs/en/` بنفس المسارات (ADR-0064) |
@@ -70,6 +70,7 @@
 
 - `make check`: lint وactionlint واختبارات Go بـ `-race` وgovulncheck واختبارات الـ hooks و`make docs-check`. الـ CI بيشغّل نفس الـ targets، فشغّلها قبل أي push.
 - `make docs-check`: بيتأكد إن `docs/` و`docs/en/` (وملفات الـ root وجنبها `.en.md`) فيهم نفس الملفات، ونفس عدد العناوين في كل مستوى، ونفس الجداول والصفوف، ونفس الـ code blocks بالحرف، وإن كل رابط وanchor بيوصل جوه نسخته، وإن روابط الكود للوثائق موجودة (`deploy/docs-check`).
+- `make docs-site`: بيبني موقع الوثائق (عربي وإنجليزي) في `dist/docs-site` بمولّد `deploy/docs-site`، وبيفشل لو في رابط أو anchor مكسور أو صفحة برّه القايمة في `nav.go`. و`pages.yml` بينشره على GitHub Pages (`https://khaymah.github.io/dhow/`)، وروابط الواجهة (`DOCS_BASE_URL`) بتروح له (ADR-0137).
 - `make help` بيعرض كل الـ targets. نسخة Go مثبّتة في `go.mod`، والـ Makefile بيبني الأدوات بيها.
 - الواجهة: جوه `apps/web` شغّل `pnpm lint` و`pnpm typecheck` و`pnpm test` و`pnpm build` و`pnpm size` (ميزانية الحجم من `apps/web/Scripts/SizeBudgets.json`: JS الأولاني 128 KB gzip كحد مفروض (الحالي 123.8، وأي ميزة جديدة lazy عشان ما يكبرش)، وكل chunk كسول 60 KB و35 KB لعارض السجل، وCSS أقل من 30 KB).
 - `make web` بيبني الواجهة وينسخها في `apps/server/internal/App/WebDist/` (مش بيتعمله commit)، و`make release` بيبني الـ binary بيها. `make check` و`make build` Go بس، من غير الواجهة، والـ CI بيشغّل job الواجهة (`web`) لوحده.
@@ -88,6 +89,7 @@
 - أي نص عربي أو إنجليزي مكتوب في JSX أو في `aria-label` و`title` و`placeholder` بره `I18n/Locales/` والاختبارات.
 - العامية المصرية والفصحى التقيلة في كتالوجات الرسائل العربي (ADR-0062)، وفي الوثائق العربي: `docs/` بره `docs/en/`، وREADME وCONTRIBUTING وSECURITY (من غير الـ code blocks والـ inline code).
 - الوثائق في النسختين: أي `git commit` فيه ملف تحت `docs/` من غير مقابله في `docs/en/` (أو العكس، أو ملف root من غير `.en.md` بتاعه) بيترفض ويقول الملف الناقص. الـ rename من `docs/X` لـ `docs/en/X` بيتحسب الاتنين (ADR-0064).
+- `internal/updater` بره وضع السيرفر: أي import ليه غير من `apps/server/cmd/dhow-server` مرفوض (ADR-0143).
 - الملفات المتولّدة.
 - الأسرار.
 - `appcrypto.NewSealer` بره `Core/Crypto`: القيم بتتختم بـ `Core/Keys`، والصيغة القديمة `0x01` اتقفلت (ADR-0082 وADR-0088).

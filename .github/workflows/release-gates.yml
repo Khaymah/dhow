@@ -1,0 +1,100 @@
+name: Release gates
+
+on:
+  workflow_call:
+    outputs:
+      kind:
+        description: patch, minor, major or initial, worked out from the previous stable tag
+        value: ${{ jobs.gates.outputs.kind }}
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  gates:
+    name: Check the tag and build the release notes
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      kind: ${{ steps.gate.outputs.kind }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check that the ref is a release tag
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [[ ! "$REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::the release gates run on a tag such as v1.2.3 or v1.2.3-rc.1, not on $REF"
+            exit 1
+          fi
+      - name: Require the tagged commit to be on main
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          git rev-parse --verify --quiet refs/remotes/origin/main > /dev/null || {
+            echo "::error::the checkout has no origin/main, so the tagged commit cannot be checked"
+            exit 1
+          }
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::$SHA is not an ancestor of main. Release tags are cut from main only."
+            exit 1
+          fi
+      - name: Require a green upgrade test on this commit, on main, in this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          runs=$(gh api "repos/${GH_REPO}/actions/workflows/ci.yml/runs?head_sha=${SHA}&status=success&per_page=100" \
+            --jq '.workflow_runs[] | [.id, .head_repository.full_name, .head_branch, .event] | @tsv')
+          while IFS=$'\t' read -r run_id repo branch event; do
+            [[ "$run_id" =~ ^[0-9]+$ && "$repo" == "$GH_REPO" && "$branch" == main ]] || continue
+            [[ "$event" == push || "$event" == workflow_dispatch ]] || continue
+            passed=$(gh api "repos/${GH_REPO}/actions/runs/${run_id}/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name | startswith("Upgrade (")) | select(.conclusion == "success")] | length')
+            if [[ "$passed" =~ ^[0-9]+$ && "$passed" -ge 1 ]]; then
+              echo "The Upgrade job passed in CI run $run_id on main at $SHA."
+              exit 0
+            fi
+          done <<< "$runs"
+          echo "::error::no successful ci.yml run on main in $GH_REPO has a passing Upgrade job at $SHA. Run CI on main at this commit first (Actions, CI, Run workflow, branch main), see ADR-0125."
+          exit 1
+      - name: Run the release gates
+        id: gate
+        env:
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          go run ./deploy/release/gate -tag "$TAG" -sha "$SHA" > "$RUNNER_TEMP/gate.out"
+          cat "$RUNNER_TEMP/gate.out" >> "$GITHUB_OUTPUT"
+      - name: Refuse a release built on the test root of the update feed
+        run: go run ./deploy/release/feed check-root
+      - name: Build the release notes from the commits
+        env:
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          mkdir release-notes
+          go run ./deploy/release/changelog -tag "$TAG" -sha "$SHA" -repo "$REPOSITORY" > release-notes/body.md
+          cat release-notes/body.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: release-notes/
+          if-no-files-found: error
+          retention-days: 7

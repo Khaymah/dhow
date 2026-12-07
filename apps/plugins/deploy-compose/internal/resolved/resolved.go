@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/Khaymah/dhow/apps/plugins/deploy-compose/internal/policy"
@@ -13,8 +14,10 @@ const Code = "COMPOSE_RESOLVED_UNSAFE"
 
 type Expect struct {
 	Project     string
+	TargetID    string
 	ReleaseDir  string
 	Images      map[string]string
+	MountImages []string
 	AllowUnsafe bool
 }
 
@@ -67,6 +70,12 @@ func checkService(name string, svc map[string]any, e Expect) error {
 	}
 	if _, ok := svc["build"]; ok {
 		return bad("service " + name + " builds an image")
+	}
+	if policy.ReservedLabels(svc["labels"]) {
+		return bad("service " + name + " has a label with the reserved prefix")
+	}
+	if err := checkOwner(name, svc["labels"], e); err != nil {
+		return err
 	}
 	if err := checkVolumes(name, svc["volumes"], e); err != nil {
 		return err
@@ -130,7 +139,11 @@ func checkVolumes(name string, v any, e Expect) error {
 		}
 		kind, _ := m["type"].(string)
 		switch kind {
-		case "volume", "tmpfs", "image":
+		case "volume", "tmpfs":
+		case "image":
+			if source, _ := m["source"].(string); !policy.ValidImage(source) || !slices.Contains(e.MountImages, source) {
+				return bad("an image mount of service " + name + " is not the pinned one")
+			}
 		case "bind":
 			if err := checkBind(name, m, e); err != nil {
 				return err
@@ -160,7 +173,37 @@ func checkBind(name string, m map[string]any, e Expect) error {
 	return nil
 }
 
+func checkOwner(name string, labels any, e Expect) error {
+	if !policy.ValidOwner(e.TargetID) {
+		return bad("the target that owns the project is not known")
+	}
+	own, _ := labels.(map[string]any)
+	if value, _ := own[policy.OwnerLabel].(string); value != e.TargetID {
+		return bad("service " + name + " does not carry the owner label of the target")
+	}
+	if len(policy.DhowLabelKeys(labels)) != 1 {
+		return bad("service " + name + " has a label in the namespace of Dhow")
+	}
+	return nil
+}
+
+func checkTopLabels(model map[string]any) error {
+	for _, kind := range []string{"volumes", "networks", "secrets", "configs"} {
+		items, _ := model[kind].(map[string]any)
+		for name, raw := range items {
+			item, _ := raw.(map[string]any)
+			if policy.ReservedLabels(item["labels"]) || len(policy.DhowLabelKeys(item["labels"])) > 0 {
+				return bad(kind + " " + name + " has a label with the reserved prefix")
+			}
+		}
+	}
+	return nil
+}
+
 func checkTop(model map[string]any, e Expect) error {
+	if err := checkTopLabels(model); err != nil {
+		return err
+	}
 	volumes, _ := model["volumes"].(map[string]any)
 	for name, raw := range volumes {
 		v, _ := raw.(map[string]any)

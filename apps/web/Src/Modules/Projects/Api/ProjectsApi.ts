@@ -72,3 +72,28 @@ export const rotateWebhookSecret = (organizationId: string, projectId: string): 
   request(() =>
     ApiClient.POST('/organizations/{id}/projects/{projectId}/repository/rotate-webhook-secret', projectPath(organizationId, projectId)),
   );
+
+export type TGitLabChoice = TSchemas['GitLabChoice'];
+export type TGitLabFlow = TSchemas['GitLabFlow'];
+export type TStartGitLab = TSchemas['StartGitLabFlowRequest'];
+export type TLinkGitLabManually = TSchemas['LinkGitLabManuallyRequest'];
+
+export const gitLabChoicesKey = (organizationId: string, projectId: string) =>
+  [...projectsKey(organizationId), 'gitlab-choices', projectId] as const;
+
+export const listGitLabChoices = (organizationId: string, projectId: string): Promise<TGitLabChoice[]> =>
+  request(() => ApiClient.GET('/organizations/{id}/projects/{projectId}/repository/gitlab/applications', projectPath(organizationId, projectId)));
+
+export const startGitLab = (organizationId: string, projectId: string, body: TStartGitLab): Promise<TGitLabFlow> =>
+  request(() => ApiClient.POST('/organizations/{id}/projects/{projectId}/repository/gitlab/start', { ...projectPath(organizationId, projectId), body }));
+
+export const completeGitLab = (organizationId: string, projectId: string, State: string, Code: string): Promise<TRepository> =>
+  request(() =>
+    ApiClient.POST('/organizations/{id}/projects/{projectId}/repository/gitlab/callback', {
+      ...projectPath(organizationId, projectId),
+      body: { State, Code },
+    }),
+  );
+
+export const linkGitLabManually = (organizationId: string, projectId: string, body: TLinkGitLabManually): Promise<TRepositoryWithSecret> =>
+  request(() => ApiClient.POST('/organizations/{id}/projects/{projectId}/repository/gitlab/manual', { ...projectPath(organizationId, projectId), body }));

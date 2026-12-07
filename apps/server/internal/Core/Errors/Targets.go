@@ -11,6 +11,7 @@ const (
 	CodeTargetKeyNotFound     = "TARGET_KEY_NOT_FOUND"
 	CodeDeployPathInvalid     = "DEPLOY_PATH_INVALID"
 	CodeTargetKeyNameTaken    = "TARGET_KEY_NAME_TAKEN"
+	CodeComposeProjectTaken   = "COMPOSE_PROJECT_TAKEN"
 	KeyTargetExists           = "errors.targetExists"
 	KeyTargetDuplicate        = "errors.targetDuplicate"
 	KeyTargetVersionConflict  = "errors.targetVersionConflict"
@@ -19,6 +20,7 @@ const (
 	KeyTargetKeyNotFound      = "errors.targetKeyNotFound"
 	KeyDeployPathInvalid      = "errors.deployPathInvalid"
 	KeyTargetKeyNameTaken     = "errors.targetKeyNameTaken"
+	KeyComposeProjectTaken    = "errors.composeProjectTaken"
 )
 
 func TargetExists() *AppError {
@@ -27,6 +29,10 @@ func TargetExists() *AppError {
 
 func TargetDuplicate() *AppError {
 	return New(http.StatusConflict, CodeTargetDuplicate, KeyTargetDuplicate)
+}
+
+func ComposeProjectTaken() *AppError {
+	return New(http.StatusConflict, CodeComposeProjectTaken, KeyComposeProjectTaken)
 }
 
 func TargetVersionConflict() *AppError {

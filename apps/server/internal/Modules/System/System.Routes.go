@@ -37,7 +37,7 @@ func Policies() []policy.Rule {
 
 func Routes(r chi.Router, d Deps) {
 	health := NewHealthService(d.DB, d.Migrations, d.Log, d.Checks...)
-	controller := NewController(health, NewMetaService(d.Queries, d.Build)).
+	controller := NewController(health, NewMetaService(d.Queries)).
 		WithKeys(d.Keys).
 		WithDoctor(NewDoctorService(health, d.Build, d.Doctor))
 	strict := gen.NewStrictHandlerWithOptions(controller, nil, gen.StrictHTTPServerOptions{

@@ -15,6 +15,15 @@ const (
 	SystemKeysRekeyed            = "system.keys.rekeyed"
 	SystemKeysRekeyStarted       = "system.keys.rekey_started"
 	SystemKeysRekeyFailed        = "system.keys.rekey_failed"
+	SystemUpdatesAvailable       = "system.updates.available"
+	SystemUpdatesCheckRequested  = "system.updates.check_requested"
+	SystemUpdatesCheckFailed     = "system.updates.check_failed"
+	SystemUpdatesStateReset      = "system.updates.state_reset"
+	SystemUpdatesApplyRequested  = "system.updates.apply_requested"
+	SystemUpdatesApplied         = "system.updates.applied"
+	SystemUpdatesFailed          = "system.updates.failed"
+	SystemUpdatesRolledBack      = "system.updates.rolled_back"
+	SystemUpdatesNeedsAttention  = "system.updates.needs_attention"
 
 	IdentityOrganizationUpdated = "identity.organization.updated"
 
@@ -62,6 +71,8 @@ const (
 	AuthApiTokenCreated  = "auth.api_token_created" //nolint:gosec // An audit action name, not a credential.
 	AuthApiTokenRevoked  = "auth.api_token_revoked" //nolint:gosec // An audit action name, not a credential.
 
+	APIDeprecatedUsed = "api.deprecated_used"
+
 	RunnerRegistered               = "runner.registered"
 	RunnerUpdated                  = "runner.updated"
 	RunnerRevoked                  = "runner.revoked"
@@ -85,6 +96,10 @@ const (
 	ProjectDeployKeyConfirmed   = "project.deploy_key_confirmed"
 	ProjectWebhookSecretRotated = "project.webhook_secret_rotated"
 	ProjectRepositoryUnlinked   = "project.repository_unlinked"
+	ProjectGitConnectionCreated = "project.git_connection_created"
+	ProjectGitConnectionClosed  = "project.git_connection_closed"
+	ProjectRepositoryAccessLost = "project.repository_token_lost"
+	ProjectRepositoryNoRenewal  = "project.repository_token_renewal_unsupported"
 
 	RunCreated         = "project.run_created"
 	RunStarted         = "project.run_started"
@@ -167,6 +182,15 @@ func AuditedEvents() []string {
 		SystemKeysRekeyed,
 		SystemKeysRekeyStarted,
 		SystemKeysRekeyFailed,
+		SystemUpdatesAvailable,
+		SystemUpdatesCheckRequested,
+		SystemUpdatesCheckFailed,
+		SystemUpdatesStateReset,
+		SystemUpdatesApplyRequested,
+		SystemUpdatesApplied,
+		SystemUpdatesFailed,
+		SystemUpdatesRolledBack,
+		SystemUpdatesNeedsAttention,
 		IdentityOrganizationUpdated,
 		IdentityOrganizationCreated,
 		IdentityOwnershipTransferred,
@@ -208,6 +232,7 @@ func AuditedEvents() []string {
 		AuthIdentityUnlinked,
 		AuthApiTokenCreated,
 		AuthApiTokenRevoked,
+		APIDeprecatedUsed,
 		RunnerRegistered,
 		RunnerUpdated,
 		RunnerRevoked,
@@ -227,6 +252,10 @@ func AuditedEvents() []string {
 		ProjectDeployKeyConfirmed,
 		ProjectWebhookSecretRotated,
 		ProjectRepositoryUnlinked,
+		ProjectGitConnectionCreated,
+		ProjectGitConnectionClosed,
+		ProjectRepositoryAccessLost,
+		ProjectRepositoryNoRenewal,
 		RunCreated,
 		RunStarted,
 		RunCancelRequested,

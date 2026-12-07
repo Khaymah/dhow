@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	auth "github.com/Khaymah/dhow/apps/server/internal/Core/Auth"
 	apperrors "github.com/Khaymah/dhow/apps/server/internal/Core/Errors"
 	eventbus "github.com/Khaymah/dhow/apps/server/internal/Core/EventBus"
 	policy "github.com/Khaymah/dhow/apps/server/internal/Core/Policy"
@@ -14,16 +15,36 @@ import (
 	models "github.com/Khaymah/dhow/apps/server/internal/Modules/Identity/Models"
 )
 
-func (s *Service) AddTeamMember(ctx context.Context, org, team, user uuid.UUID) (models.TeamChange, error) {
+var errFactorRequired = errors.New("identity: this grant needs a confirmed factor")
+
+func (s *Service) AddTeamMember(ctx context.Context, org, team, user uuid.UUID, factor *auth.Factor) (models.TeamChange, error) {
 	now := s.now()
-	change, err := s.teamChange(ctx, org, team, []uuid.UUID{user}, true, func(q *sqlc.Queries, _ *teamTx) error {
-		if _, err := loadMember(ctx, q, org, user); isNotFound(err) {
-			return apperrors.ValidationFailed(detail(fieldUserID, messageNotAMember))
-		} else if err != nil {
-			return err
+	confirmed := false
+	add := func() (models.TeamChange, error) {
+		return s.teamChange(ctx, org, team, []uuid.UUID{user}, true, func(q *sqlc.Queries, t *teamTx) error {
+			if t.admin && !confirmed {
+				return errFactorRequired
+			}
+			if _, err := loadMember(ctx, q, org, user); isNotFound(err) {
+				return apperrors.ValidationFailed(detail(fieldUserID, messageNotAMember))
+			} else if err != nil {
+				return err
+			}
+			return q.InsertTeamMember(ctx, sqlc.InsertTeamMemberParams{OrganizationID: org, TeamID: team, UserID: user, Now: now})
+		})
+	}
+	change, err := add()
+	if errors.Is(err, errFactorRequired) {
+		p, _, actorErr := actorIn(ctx, org)
+		if actorErr != nil {
+			return models.TeamChange{}, actorErr
 		}
-		return q.InsertTeamMember(ctx, sqlc.InsertTeamMemberParams{OrganizationID: org, TeamID: team, UserID: user, Now: now})
-	})
+		if err = s.confirmGrant(ctx, p, factor); err != nil {
+			return models.TeamChange{}, err
+		}
+		confirmed = true
+		change, err = add()
+	}
 	if uniqueConstraint(err) == constraintTeamMember {
 		return models.TeamChange{}, apperrors.AlreadyMember()
 	}
@@ -61,13 +82,30 @@ func bindableRole(v string) (policy.Role, *apperrors.AppError) {
 	return r, nil
 }
 
-func (s *Service) CreateRoleBinding(ctx context.Context, org, team uuid.UUID, scope, role string) (models.TeamChange, error) {
+func (s *Service) confirmBinding(ctx context.Context, org uuid.UUID, role policy.Role, factor *auth.Factor) error {
+	if !grantsAdmin(role) {
+		return nil
+	}
+	p, actor, err := actorIn(ctx, org)
+	if err != nil {
+		return err
+	}
+	if !policy.CanGrant(actor, role) {
+		return apperrors.RoleNotAllowed()
+	}
+	return s.confirmGrant(ctx, p, factor)
+}
+
+func (s *Service) CreateRoleBinding(ctx context.Context, org, team uuid.UUID, scope, role string, factor *auth.Factor) (models.TeamChange, error) {
 	if scope != scopeOrg {
 		return models.TeamChange{}, apperrors.ValidationFailed(invalid(fieldScope))
 	}
 	r, ae := bindableRole(role)
 	if ae != nil {
 		return models.TeamChange{}, ae
+	}
+	if err := s.confirmBinding(ctx, org, r, factor); err != nil {
+		return models.TeamChange{}, err
 	}
 	now := s.now()
 	change, err := s.teamChange(ctx, org, team, nil, true, func(q *sqlc.Queries, t *teamTx) error {
@@ -95,10 +133,13 @@ func lockBinding(ctx context.Context, q *sqlc.Queries, org, team, binding uuid.U
 	return row, err
 }
 
-func (s *Service) UpdateRoleBinding(ctx context.Context, org, team, binding uuid.UUID, role string) (models.TeamChange, error) {
+func (s *Service) UpdateRoleBinding(ctx context.Context, org, team, binding uuid.UUID, role string, factor *auth.Factor) (models.TeamChange, error) {
 	r, ae := bindableRole(role)
 	if ae != nil {
 		return models.TeamChange{}, ae
+	}
+	if err := s.confirmBinding(ctx, org, r, factor); err != nil {
+		return models.TeamChange{}, err
 	}
 	now := s.now()
 	var from string

@@ -51,8 +51,7 @@ func (c *Controller) GetMeta(ctx context.Context, _ gen.GetMetaRequestObject) (g
 	if err != nil {
 		return nil, err
 	}
-	build := buildToGen(meta.Build)
-	data := gen.Meta{Version: meta.Version, Commit: meta.Commit, ServerBuild: &build, SetupRequired: meta.SetupRequired}
+	data := gen.Meta{SetupRequired: meta.SetupRequired}
 	return gen.GetMeta200JSONResponse{Success: true, Message: ptr(messageMeta), Data: &data}, nil
 }
 

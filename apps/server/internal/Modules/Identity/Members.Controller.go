@@ -35,6 +35,14 @@ func factorOf(f gen.CurrentFactor) auth.Factor {
 	return out
 }
 
+func optionalFactorOf(f *gen.CurrentFactor) *auth.Factor {
+	if f == nil {
+		return nil
+	}
+	out := factorOf(*f)
+	return &out
+}
+
 func memberChangeToGen(c models.MemberChange) *gen.MemberChange {
 	out := &gen.MemberChange{UserId: c.UserID, Revoked: int(c.Revoked)}
 	if c.Role != "" {
@@ -77,12 +85,7 @@ func (c *Controller) ChangeMemberRole(ctx context.Context, req gen.ChangeMemberR
 	if req.Body == nil {
 		return nil, apperrors.BadRequest()
 	}
-	var factor *auth.Factor
-	if req.Body.CurrentFactor != nil {
-		f := factorOf(*req.Body.CurrentFactor)
-		factor = &f
-	}
-	change, err := c.service.ChangeRole(ctx, req.Id, req.UserId, string(req.Body.Role), factor)
+	change, err := c.service.ChangeRole(ctx, req.Id, req.UserId, string(req.Body.Role), optionalFactorOf(req.Body.CurrentFactor))
 	if err != nil {
 		return nil, err
 	}

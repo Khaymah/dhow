@@ -36,6 +36,7 @@ const (
 
 const (
 	CodeLastOwner               = "LAST_OWNER"
+	CodeOrganizationLimit       = "ORGANIZATION_LIMIT"
 	CodeRoleNotAllowed          = "ROLE_NOT_ALLOWED"
 	CodeAlreadyMember           = "ALREADY_MEMBER"
 	CodeInvitationPending       = "INVITATION_PENDING"
@@ -105,6 +106,7 @@ const (
 
 const (
 	KeyLastOwner               = "errors.lastOwner"
+	KeyOrganizationLimit       = "errors.organizationLimit"
 	KeyRoleNotAllowed          = "errors.roleNotAllowed"
 	KeyAlreadyMember           = "errors.alreadyMember"
 	KeyInvitationPending       = "errors.invitationPending"

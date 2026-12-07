@@ -109,7 +109,7 @@ func dotsOnlyLead(target string) bool {
 
 func walkEntry(h *tar.Header, seen, links map[string]bool) (Entry, error) {
 	name, ok := validName(h.Name)
-	if !ok || hasControl(name) {
+	if !ok {
 		return Entry{}, fmt.Errorf("%w: %q", ErrUnsafe, h.Name)
 	}
 	if seen[name] || underLink(name, links) {
@@ -129,7 +129,7 @@ func walkEntry(h *tar.Header, seen, links map[string]bool) (Entry, error) {
 			e.Mode = execMode
 		}
 	case tar.TypeSymlink:
-		if !LinkStaysInside(name, h.Linkname) || hasControl(h.Linkname) || !dotsOnlyLead(h.Linkname) {
+		if !SafeLink(name, h.Linkname) {
 			return Entry{}, fmt.Errorf("%w: the link %s leaves the release", ErrUnsafe, name)
 		}
 		e.Kind, e.Mode, e.Link = KindSymlink, execMode, h.Linkname

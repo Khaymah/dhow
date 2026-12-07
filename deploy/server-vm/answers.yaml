@@ -1,0 +1,11 @@
+mode: native
+domain: dhow.vm.test
+database:
+  mode: existing
+  url_file: /root/dhow-server-vm/database-url
+proxy:
+  kind: none
+install_packages: false
+daily_backup: true
+breached_password_check: false
+update_check: false

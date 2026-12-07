@@ -222,3 +222,52 @@ func TestDownToTakesTheMigrationLock(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, migrations.SchemaCurrent, state, "nothing was rolled back while the lock was held")
 }
+
+func TestUpWaitsWhileAnotherSessionStillRunsAMigration(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.NewPool(t)
+	_, err := pool.Exec(ctx, `CREATE TABLE "OrphanProbe" ("V" int)`)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO "OrphanProbe" VALUES (1), (1)`)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `CREATE UNIQUE INDEX CONCURRENTLY "IX_OrphanProbe" ON "OrphanProbe" ("V")`)
+	require.Error(t, err)
+	_, err = pool.Exec(ctx, `TRUNCATE "OrphanProbe"`)
+	require.NoError(t, err)
+	m := migrator(t, pool, withFiles(t, map[string]string{
+		"99001_orphan_index.sql": "-- +goose NO TRANSACTION\n-- dhow:phase expand\n-- +goose Up\nCREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS \"IX_OrphanProbe\" ON \"OrphanProbe\" (\"V\");\n",
+	}), migrations.Binary{})
+
+	holder, err := pool.Acquire(ctx)
+	require.NoError(t, err)
+	t.Cleanup(holder.Release)
+	_, err = holder.Exec(ctx, "SELECT pg_advisory_lock($1)", migrations.RunLockID)
+	require.NoError(t, err)
+	unlocked := false
+	unlock := func() {
+		if !unlocked {
+			_, err := holder.Exec(ctx, "SELECT pg_advisory_unlock($1)", migrations.RunLockID)
+			assert.NoError(t, err)
+			unlocked = true
+		}
+	}
+	t.Cleanup(unlock)
+
+	short, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	_, err = m.Up(short)
+	require.Error(t, err, "Up waits while the session of an interrupted run is still alive")
+	exists, valid := indexValid(t, ctx, pool, "IX_OrphanProbe")
+	assert.True(t, exists, "the index that session may still be building is not dropped under it")
+	assert.False(t, valid)
+	entries, err := m.Plan(ctx)
+	require.NoError(t, err)
+	assert.Len(t, migrations.Pending(entries), 1, "nothing was applied while the other session held the run lock")
+
+	unlock()
+	_, err = m.Up(ctx)
+	require.NoError(t, err, "Up goes on once that session is gone")
+	exists, valid = indexValid(t, ctx, pool, "IX_OrphanProbe")
+	assert.True(t, exists)
+	assert.True(t, valid)
+}

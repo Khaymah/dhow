@@ -75,6 +75,8 @@ type GuardOptions struct {
 	Instance  func() policy.InstanceSettings
 	Log       *slog.Logger
 	Now       func() time.Time
+
+	Deprecations *middleware.Deprecations
 }
 
 type Guard struct {
@@ -88,6 +90,8 @@ type Guard struct {
 	instance  func() policy.InstanceSettings
 	log       *slog.Logger
 	now       func() time.Time
+
+	deprecations *middleware.Deprecations
 }
 
 func NewGuard(o GuardOptions) *Guard {
@@ -101,7 +105,7 @@ func NewGuard(o GuardOptions) *Guard {
 	}
 	return &Guard{
 		resolver: o.Resolver, members: o.Members, tokens: o.Tokens, projects: o.Projects, apiTokens: o.APITokens, csrf: o.CSRF, origin: OriginOf(o.PublicURL),
-		instance: instance, log: o.Log, now: now,
+		instance: instance, log: o.Log, now: now, deprecations: o.Deprecations,
 	}
 }
 
@@ -139,6 +143,7 @@ func (g *Guard) Middleware(table *policy.Table) func(http.Handler) http.Handler 
 					response.Error(w, r, ae)
 					return
 				}
+				g.markDeprecated(ctx, w, rule, true)
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}
@@ -156,8 +161,19 @@ func (g *Guard) Middleware(table *policy.Table) func(http.Handler) http.Handler 
 					return
 				}
 			}
+			g.markDeprecated(ctx, w, rule, false)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
+	}
+}
+
+func (g *Guard) markDeprecated(ctx context.Context, w http.ResponseWriter, rule policy.Rule, viaToken bool) {
+	op, ok := g.deprecations.Apply(w, rule.Method, rule.Path)
+	if !ok || !viaToken {
+		return
+	}
+	if p, found := PrincipalFrom(ctx); found {
+		g.deprecations.CountToken(ctx, p.TokenID, op)
 	}
 }
 

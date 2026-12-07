@@ -6,6 +6,10 @@ info:
     Public REST API of the Dhow control plane. This file is the source of truth (spec-first):
     change it, run `make gen`, then implement. JSON field names are PascalCase and path segments are kebab-case.
     Every response uses the envelope: Success is required, and Data, Message, Meta and Error are omitted when absent.
+
+    An operation that will be removed carries `deprecated: true`, `x-dhow-deprecated-at` and `x-dhow-sunset` (both
+    `YYYY-MM-DD`) and `externalDocs.url`. The server then answers it with the `Deprecation`, `Sunset` and `Link`
+    headers and records each API token that still calls it. A test keeps this file and `App/Deprecations.go` equal.
   license:
     name: AGPL-3.0-only
     url: https://www.gnu.org/licenses/agpl-3.0.html
@@ -113,8 +117,12 @@ tags:
   - name: settings
     description: >-
       Server settings that the instance owner changes from the dashboard (ADR-0063): mail, organization creation, the
-      breached-password check, rate limits and log limits. Served by the Settings module. An environment variable
-      always wins and locks its setting.
+      breached-password check, rate limits, log limits and the update check. Served by the Settings module. An
+      environment variable always wins and locks its setting.
+  - name: updates
+    description: >-
+      The update check (ADR-0142): what the signed feed says is the newest release, when it was last verified and why a
+      check failed. Served by the Updates module. Only the instance owner can read or start it.
 paths:
   /health/live:
     get:
@@ -165,7 +173,9 @@ paths:
       operationId: getMeta
       tags: [system]
       summary: Instance metadata
-      description: Public information the UI needs before sign-in.
+      description: >-
+        Public information the UI needs before sign-in. It never carries the version or the commit of the server: those
+        come back after sign-in, in `ServerBuild` of `GET /system/doctor`.
       security: []
       responses:
         "200":
@@ -218,6 +228,86 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DoctorResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /system/updates:
+    get:
+      operationId: getUpdates
+      tags: [updates]
+      summary: The newest release the signed feed announced, and the state of the update check
+      description: >-
+        Needs `instance.settings.manage` (the instance owner, from a browser session); any other signed-in user gets
+        `403 FORBIDDEN` and never sees the policy or the feed state. Nothing here installs anything in M10: the
+        effective policy is always `notify`, and `Policy` is only what the owner saved for later versions. When the
+        check is off (`DHOW_UPDATE_CHECK=off` or the dashboard setting) the answer says `Enabled: false` and the
+        server has made no connection.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: The state of the update check.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateStatusResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /system/updates/check:
+    post:
+      operationId: checkForUpdates
+      tags: [updates]
+      summary: Ask the signed feed now
+      description: >-
+        Needs `instance.settings.manage`. Verifies the feed exactly as the background check does, under the same
+        advisory lock, and answers with the new state. A feed that is unreachable, expired or fails verification is
+        not an error of this call: the answer is `200` and `LastErrorCode` says why, and the stored feed state is the
+        one from before the call. Asking again within a minute of the last check, or while another instance is
+        checking, answers `429 RATE_LIMITED` with `Retry-After` and does not connect. When the check is off the answer
+        is `409 UPDATE_CHECK_OFF` and no connection is made.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      responses:
+        "200":
+          description: The state after the check.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateStatusResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /system/updates/apply:
+    post:
+      operationId: applyUpdate
+      tags: [updates]
+      summary: Update this server to the newest release the signed feed announced
+      description: >-
+        Needs `instance.settings.manage`, a browser session (an API token answers `403 SESSION_REQUIRED`), a second factor
+        on the caller's account and a fresh `CurrentFactor`. `Version` must be the newest release in the feed state this
+        server verified itself and newer than the running version, otherwise `409 UPDATE_NOT_AVAILABLE`. The server only
+        writes a small request file for the update helper, which runs as root, checks the version against the signed feed
+        again, takes a backup and swaps the binary. Nothing else is asked of the server. A Compose install, or a host
+        without the update units, answers `409 UPDATE_APPLY_UNAVAILABLE`, and a request still waiting or a running update
+        answers `409 UPDATE_IN_PROGRESS`. When the check is off the answer is `409 UPDATE_CHECK_OFF`. Three requests per
+        user in ten minutes (`429 RATE_LIMITED` after that). The request is audited as `system.updates.apply_requested`.
+        The update itself is followed in `Apply` of `GET /system/updates`. A rollback is never a request: it is the root
+        command in `Apply.RollbackCommand`.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplyUpdateRequest"
+      responses:
+        "200":
+          description: The request was written. `Apply.State` is `pending` until the helper picks it up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateStatusResponse"
         default:
           $ref: "#/components/responses/Error"
   /setup:
@@ -1169,7 +1259,8 @@ paths:
       summary: Create an organization
       description: >-
         Needs `org.create`, an instance-level action: only the instance owner may create organizations, unless the
-        server runs with `DHOW_ORG_CREATION=any-user`. The caller becomes its only owner.
+        server runs with `DHOW_ORG_CREATION=any-user`. The caller becomes its only owner. A user who is not the
+        instance owner may own at most 20 organizations; the next one answers `409 ORGANIZATION_LIMIT`.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -1376,8 +1467,9 @@ paths:
       summary: Change a member's role
       description: >-
         Needs `member.manage`. Nobody grants a role above their own (`ROLE_NOT_ALLOWED`), only owners change an
-        owner, and the caller cannot change their own role. Granting or taking away the owner role also needs a
-        current factor of the caller. Every session of the member is revoked, so the new role applies at once.
+        owner, and the caller cannot change their own role. Granting the `admin` role or a higher one, or taking
+        away the owner role, also needs a current factor of the caller, and granting `admin` or higher is refused
+        for an API token with `SESSION_REQUIRED`. Every session of the member is revoked, so the new role applies at once.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -1482,7 +1574,9 @@ paths:
       summary: Create a team
       description: >-
         Needs `member.manage`. An optional `Role` binds the team to the organization at that role in the same request,
-        capped by the caller's own role. Team names are unique in the organization, ignoring case.
+        capped by the caller's own role. A `Role` of `admin` needs a current factor of the caller and a browser session
+        (`SESSION_REQUIRED` for an API token), like a role binding does. Team names are unique in the organization,
+        ignoring case.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -1583,6 +1677,8 @@ paths:
       description: >-
         Needs `member.manage`, and the caller's role must be at least every role the team grants. Only members of the
         organization can join its teams. If the member's effective role rises, every session of the member is revoked.
+        Adding anyone to a team that holds a binding of the `admin` role or a higher one needs a current factor of the
+        caller and a browser session (`SESSION_REQUIRED` for an API token).
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -1638,7 +1734,8 @@ paths:
       description: >-
         Needs `member.manage`. The role is capped by the caller's own role and is never `owner`. A team has at most one
         binding per scope target. Only the `org` scope exists today; project and environment scopes arrive with
-        projects. Members whose effective role rises are signed out everywhere.
+        projects. Binding `admin` needs a current factor of the caller and a browser session (`SESSION_REQUIRED` for
+        an API token). Members whose effective role rises are signed out everywhere.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -1667,8 +1764,9 @@ paths:
       tags: [teams]
       summary: Change the role a binding grants
       description: >-
-        Needs `member.manage`, and the caller's role must be at least both the old and the new role. Members whose
-        effective role changes are signed out everywhere.
+        Needs `member.manage`, and the caller's role must be at least both the old and the new role. Changing the
+        binding to `admin` needs a current factor of the caller and a browser session (`SESSION_REQUIRED` for an API
+        token). Members whose effective role changes are signed out everywhere.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -1750,7 +1848,8 @@ paths:
       tags: [invitations]
       summary: Invite someone by email
       description: >-
-        Needs `member.manage`. The role is capped by the caller's own role and is never `owner`. The answer carries the
+        Needs `member.manage`. The role is capped by the caller's own role and is never `owner`. Inviting as `admin`
+        needs a current factor of the caller and a browser session (`SESSION_REQUIRED` for an API token). The answer carries the
         invitation link once (`${PUBLIC_URL}/invite#<token>`); the server keeps only the token's SHA-256. The link
         works once and expires after 7 days. When SMTP is set up the link is emailed too, and `EmailStatus` says
         whether that worked: the invitation exists either way. An open invitation for the same address is
@@ -1807,7 +1906,9 @@ paths:
       description: >-
         Needs `member.manage` and a role at least the invited one. Replaces the token, so the old link stops working,
         and starts a new 7-day period. Emails the new link when SMTP is set up. An invitation is sent at most 5 times in
-        all; after that the answer is 409 `INVITATION_SEND_LIMIT`, so revoke it and invite again. A member may create or resend `DHOW_RATE_LIMIT_INVITES_USER` invitations an hour and an organization
+        all; after that the answer is 409 `INVITATION_SEND_LIMIT`, so revoke it and invite again. Making a new link for an
+        invitation of the `admin` role needs a current factor of the caller and a browser session (`SESSION_REQUIRED`
+        for an API token), decided by the role stored on the invitation. A member may create or resend `DHOW_RATE_LIMIT_INVITES_USER` invitations an hour and an organization
         may receive `DHOW_RATE_LIMIT_INVITES_ORG`; above either the answer is 429 `RATE_LIMITED` with `Retry-After`.
       security:
         - SessionCookie: []
@@ -1816,6 +1917,12 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/InvitationId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResendInvitationRequest"
       responses:
         "200":
           description: The invitation and its new link.
@@ -2207,12 +2314,13 @@ paths:
       tags: [runners]
       summary: Create a runner registration token
       description: >-
-        Needs `runner.manage`. The token is returned once, in this response only, together with the command that
-        registers a runner. It is valid for one use and one hour by default, for at most 50 uses and 24 hours.
+        Needs `runner.manage`, a browser session and a current factor of the caller. An API token is refused with
+        `SESSION_REQUIRED`, and a missing or wrong factor is `INVALID_CURRENT_FACTOR`. The token is returned
+        once, in this response only, together with the command that registers a runner. It is valid for one use and
+        one hour by default, for at most 50 uses and 24 hours.
       security:
         - SessionCookie: []
           CsrfToken: []
-        - ApiToken: []
       parameters:
         - $ref: "#/components/parameters/Id"
       requestBody:
@@ -2857,7 +2965,8 @@ paths:
         environment (422 `TARGET_KEY_NOT_FOUND` if it is missing); leave it out and use `generate-key` instead. A bad field is 422
         `VALIDATION_FAILED`, a forbidden path is 422 `DEPLOY_PATH_INVALID`, an address Dhow never connects to is 422
         `TARGET_HOST_BLOCKED`, a name used twice in the environment is 409 `TARGET_EXISTS`, and the same host, port and path in another
-        target of the organization is 409 `TARGET_DUPLICATE`.
+        target of the organization is 409 `TARGET_DUPLICATE`. A Compose target whose project name is already used by another
+        Compose target on the same host and port of the organization is 409 `COMPOSE_PROJECT_TAKEN`.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -2945,7 +3054,8 @@ paths:
       summary: Change a deploy target
       description: >-
         Needs `environment.manage` and a fresh `CurrentFactor`. Changes only the fields that are sent. `Version` is the one the caller read:
-        an older one is 409 `TARGET_VERSION_CONFLICT` and changes nothing. The name and the kind never change.
+        an older one is 409 `TARGET_VERSION_CONFLICT` and changes nothing. The name and the kind never change. A new Compose `ProjectName`
+        that another Compose target of the organization already uses on one of the hosts is 409 `COMPOSE_PROJECT_TAKEN`.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -3162,7 +3272,8 @@ paths:
       summary: Add a host to a target
       description: >-
         Needs `environment.manage`, a fresh `CurrentFactor` and the `Version` the caller read. The host goes last. A target has at most 10
-        hosts: the 11th is 422 `VALIDATION_FAILED` on `Hosts`.
+        hosts: the 11th is 422 `VALIDATION_FAILED` on `Hosts`. A host where another Compose target of the organization already
+        runs the same project name is 409 `COMPOSE_PROJECT_TAKEN`.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -3223,7 +3334,8 @@ paths:
       summary: Change the address of a host
       description: >-
         Needs `environment.manage`, a fresh `CurrentFactor` and the `Version`. A new `Host` or `Port` drops the pinned host key and the
-        pending one, because they belong to the old address.
+        pending one, because they belong to the old address. A new address where another Compose target of the organization
+        already runs the same project name is 409 `COMPOSE_PROJECT_TAKEN`.
       security:
         - SessionCookie: []
           CsrfToken: []
@@ -4504,6 +4616,418 @@ paths:
                 $ref: "#/components/schemas/WebhookSecretResponse"
         default:
           $ref: "#/components/responses/Error"
+  /instance/git-providers/github:
+    get:
+      operationId: getGitHubApp
+      tags: [sources]
+      summary: Show the GitHub App of this server
+      description: >-
+        Needs `instance.settings.manage`. Shows whether a GitHub App is set up, its id, its slug and the addresses
+        GitHub uses. Never shows the private key, the webhook secret or the client secret.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: The GitHub App, or `Configured` set to false.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubAppResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /instance/git-providers/github/manifest:
+    post:
+      operationId: startGitHubManifest
+      tags: [sources]
+      summary: Start making the GitHub App
+      description: >-
+        Needs `instance.settings.manage`. Answers the address to post the manifest to on GitHub and the manifest itself.
+        The `state` in the address is single use, tied to the caller's account and expires after 10 minutes. Needs
+        `DHOW_PUBLIC_URL`. An existing App answers `409 GITHUB_APP_EXISTS`.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartGitHubManifestRequest"
+      responses:
+        "200":
+          description: Where to send the browser and what to send.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubManifestResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /instance/git-providers/github/manifest-callback:
+    post:
+      operationId: finishGitHubManifest
+      tags: [sources]
+      summary: Finish making the GitHub App
+      description: >-
+        Needs `instance.settings.manage`. The page GitHub sends the browser back to posts the `code` and the `state`
+        once. A `state` that is unknown, expired, used, or made by another account answers `400 GITHUB_SETUP_INVALID`.
+        The server trades the code for the App and keeps its keys sealed. None of them comes back.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitHubCodeRequest"
+      responses:
+        "200":
+          description: The new GitHub App.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubAppResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /instance/git-providers/github/remove:
+    post:
+      operationId: removeGitHubApp
+      tags: [sources]
+      summary: Remove the GitHub App from this server
+      description: >-
+        Needs `instance.settings.manage`. Forgets the App's keys and closes every GitHub connection. The repositories stay
+        linked and show `connection_revoked` until someone connects GitHub again. The App itself stays on GitHub until
+        its owner deletes it there.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      responses:
+        "200":
+          description: The server without a GitHub App.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubAppResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/git-connections:
+    get:
+      operationId: listGitConnections
+      tags: [sources]
+      summary: List the Git connections of an organization
+      description: Needs `project.read` in the organization.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The connections, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnectionsResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/git-connections/github/install:
+    post:
+      operationId: startGitHubInstall
+      tags: [sources]
+      summary: Start connecting a GitHub installation
+      description: >-
+        Needs `git.connect`. Answers the GitHub address where the App is installed. Its `state` is single use, tied to
+        the caller's account and this organization, and expires after 10 minutes. Without a GitHub App on the server it
+        answers `409 GITHUB_APP_NOT_CONFIGURED`.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubInstallResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/git-connections/github/install-callback:
+    post:
+      operationId: finishGitHubInstall
+      tags: [sources]
+      summary: Finish connecting a GitHub installation
+      description: >-
+        Needs `git.connect`. The page GitHub sends the browser back to posts the `installation_id`, the `code` and the
+        `state` once. The server trades the code for the person's own token, keeps it only for this call, and connects
+        the installation only if it is in that person's list on GitHub (`403 GITHUB_INSTALLATION_NOT_YOURS`
+        otherwise). An installation that another organization already uses answers `409 GITHUB_INSTALLATION_TAKEN`.
+        The same organization connecting it again answers 200 with the same connection.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinishGitHubInstallRequest"
+      responses:
+        "200":
+          description: The connection already existed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnectionResponse"
+        "201":
+          description: The new connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnectionResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/git-connections/{connectionId}/revoke:
+    post:
+      operationId: revokeGitConnection
+      tags: [sources]
+      summary: Close a Git connection
+      description: >-
+        Needs `git.connect`. The repositories that use the connection stay linked and show `connection_revoked`. The
+        installation stays on GitHub until its owner removes it there.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/GitConnectionId"
+      responses:
+        "200":
+          description: The closed connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnectionResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/git-connections/{connectionId}/repositories:
+    get:
+      operationId: listGitConnectionRepositories
+      tags: [sources]
+      summary: List the repositories a connection can read
+      description: >-
+        Needs `project.manage` in the organization. Asks GitHub for the repositories of the installation, so the list is
+        what GitHub shows now. A closed connection answers `409 GIT_CONNECTION_UNAVAILABLE`.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/GitConnectionId"
+      responses:
+        "200":
+          description: The repositories, at most 500. `Truncated` says there are more.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnectionRepositoriesResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/projects/{projectId}/repository/gitlab/applications:
+    get:
+      operationId: listGitLabChoices
+      tags: [sources]
+      summary: The GitLab addresses the instance owner registered an application for
+      description: >-
+        Needs `project.manage` on the project. Lists the `BaseUrl` of every registered GitLab OAuth application and the
+        `RedirectUri` the owner gave GitLab. A client secret never comes back. An empty list means "Connect GitLab"
+        cannot start, and the manual link is the way.
+      security:
+        - SessionCookie: []
+        - ApiToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: The addresses.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitLabChoicesResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/projects/{projectId}/repository/gitlab/start:
+    post:
+      operationId: startGitLabFlow
+      tags: [sources]
+      summary: Start "Connect GitLab" with OAuth2
+      description: >-
+        Needs `project.manage` on the project, and the project needs no repository (409 `REPOSITORY_ALREADY_LINKED`).
+        Answers the GitLab sign-in address for the browser (state and PKCE, 10 minutes, one use). `Project` is the full
+        path of the GitLab project, or its number. Dhow uses the OAuth token for this one connection only, makes the
+        read-only deploy key, the webhook and a narrow project access token, then revokes and forgets the user token. An
+        address with no registered application answers 422 `GITLAB_APP_NOT_REGISTERED`, and a server with no
+        `DHOW_PUBLIC_URL` answers 422 `GITLAB_PUBLIC_URL_MISSING`. A user can start 20 times an hour.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartGitLabFlowRequest"
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitLabFlowResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/projects/{projectId}/repository/gitlab/callback:
+    post:
+      operationId: completeGitLabFlow
+      tags: [sources]
+      summary: Finish "Connect GitLab" with the code GitLab returned
+      description: >-
+        Needs `project.manage` on the project, from the same user and project that started. Checks the state, exchanges
+        the code with PKCE, refuses a token without the `api` scope (422 `GITLAB_SCOPE_MISSING`) or a user who is not
+        Maintainer on the project (422 `GITLAB_PROJECT_ACCESS`), then makes the deploy key, the webhook and the project
+        token in GitLab and links the repository. The user token is revoked before the answer, and nothing keeps it. A
+        state that is wrong, used or older than 10 minutes answers 400 `GITLAB_FLOW_INVALID`. The host key waits for
+        confirmation like a generic repository.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteGitLabFlowRequest"
+      responses:
+        "201":
+          description: The linked repository. The webhook is already in GitLab, so no secret is shown.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepositoryResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/projects/{projectId}/repository/gitlab/manual:
+    post:
+      operationId: linkGitLabManually
+      tags: [sources]
+      summary: Link a GitLab project by hand
+      description: >-
+        Needs `project.manage` on the project. For a GitLab with no registered application. Dhow makes the deploy key and
+        the webhook secret and shows them once; the user adds both in GitLab. There is no API token, so Dhow sends no
+        commit statuses and cannot check that a pushed commit is still the head of its branch before the run. The webhook
+        goes to the address `WebhookUrl` with `X-Gitlab-Token` set to the secret.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+        - ApiToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkGitLabManuallyRequest"
+      responses:
+        "201":
+          description: The link, with the webhook secret shown once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkRepositoryResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /instance/settings/gitlab-applications:
+    get:
+      operationId: listGitLabApplications
+      tags: [sources]
+      summary: The GitLab OAuth applications of this instance
+      description: >-
+        Needs `instance.settings.manage`. One application for each GitLab address (GitLab.com or a self-managed server).
+        The client secret is write-only and never comes back. `RedirectUri` is what the owner enters in GitLab.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: The applications.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitLabApplicationsResponse"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: saveGitLabApplication
+      tags: [sources]
+      summary: Register or replace a GitLab OAuth application
+      description: >-
+        Needs `instance.settings.manage`. Replaces the application of the same `BaseUrl`. The address must be `https://`
+        with a DNS name. In GitLab, create the application with the `api` scope, as confidential, with the `RedirectUri`
+        of this instance.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveGitLabApplicationRequest"
+      responses:
+        "200":
+          description: The application, without its secret.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitLabApplicationResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /instance/settings/gitlab-applications/{applicationId}:
+    delete:
+      operationId: removeGitLabApplication
+      tags: [sources]
+      summary: Remove a GitLab OAuth application
+      description: >-
+        Needs `instance.settings.manage`. Repositories that are already linked keep working, because they use their
+        own deploy key and webhook. New connections to that address cannot start until another application is saved.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The application was removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
   /organizations/{id}/projects/{projectId}/runs:
     get:
       operationId: listRuns
@@ -5686,6 +6210,33 @@ paths:
                 $ref: "#/components/schemas/InstanceSettingsResponse"
         default:
           $ref: "#/components/responses/Error"
+  /instance/settings/updates:
+    put:
+      operationId: setUpdateSettings
+      tags: [settings]
+      summary: Change the update check, the update policy, its window and the release channel
+      description: >-
+        Same rules as `PUT /instance/settings/mail`. `Check` turns the background check on or off. `Policy` and
+        `Window` are saved now, but in M10 every policy only notifies: `security` and `all` install nothing. `Window`
+        is `HH:MM-HH:MM` in UTC, or "" for any time. The feed address (`DHOW_UPDATE_URL`) cannot be changed here.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetUpdateSettingsRequest"
+      responses:
+        "200":
+          description: Every group, after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceSettingsResponse"
+        default:
+          $ref: "#/components/responses/Error"
   /instance/settings/oidc:
     get:
       operationId: getOidcSettings
@@ -5844,6 +6395,13 @@ components:
         A personal API token. Accepted only on the routes that list it, never together with a session cookie, and
         without the CSRF token or the Origin check because a browser never sends it on its own.
   parameters:
+    GitConnectionId:
+      name: connectionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ProviderId:
       name: providerId
       in: path
@@ -6316,10 +6874,27 @@ components:
           $ref: "#/components/schemas/IntegerSetting"
         JobLogMaxBytes:
           $ref: "#/components/schemas/IntegerSetting"
+    UpdateSettings:
+      type: object
+      additionalProperties: false
+      required: [Version, Check, Policy, Window, Channel]
+      properties:
+        Version:
+          type: integer
+          format: int64
+          minimum: 0
+        Check:
+          $ref: "#/components/schemas/StringSetting"
+        Policy:
+          $ref: "#/components/schemas/StringSetting"
+        Window:
+          $ref: "#/components/schemas/StringSetting"
+        Channel:
+          $ref: "#/components/schemas/StringSetting"
     InstanceSettings:
       type: object
       additionalProperties: false
-      required: [Mail, Organizations, Passwords, RateLimits, Logs]
+      required: [Mail, Organizations, Passwords, RateLimits, Logs, Updates]
       properties:
         Mail:
           $ref: "#/components/schemas/MailSettings"
@@ -6331,6 +6906,8 @@ components:
           $ref: "#/components/schemas/RateLimitSettings"
         Logs:
           $ref: "#/components/schemas/LogSettings"
+        Updates:
+          $ref: "#/components/schemas/UpdateSettings"
     InstanceSettingsResponse:
       allOf:
         - $ref: "#/components/schemas/Envelope"
@@ -6446,6 +7023,30 @@ components:
           format: int64
           minimum: 1048576
           maximum: 1073741824
+    SetUpdateSettingsRequest:
+      type: object
+      additionalProperties: false
+      required: [Version, CurrentFactor]
+      properties:
+        Version:
+          type: integer
+          format: int64
+          minimum: 0
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
+        Check:
+          type: string
+          enum: [on, "off"]
+        Policy:
+          type: string
+          enum: [notify, security, all]
+        Window:
+          type: string
+          maxLength: 11
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$|^$'
+        Channel:
+          type: string
+          enum: [stable, rc]
     MailTest:
       type: object
       additionalProperties: false
@@ -6728,12 +7329,12 @@ components:
             `BAD_REQUEST`, `VALIDATION_FAILED`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `UNAUTHENTICATED`,
             `FORBIDDEN`, `CSRF_FAILED`, `INVALID_CREDENTIALS`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_BREACHED`,
             `SETUP_COMPLETED`, `SETUP_TOKEN_INVALID`, `CONFLICT`, `MFA_CHALLENGE_EXPIRED`, `INVALID_MFA_CODE`,
-            `INVALID_CURRENT_FACTOR`, `ENROLLMENT_EXPIRED`, `PASSKEY_REJECTED`, `LAST_OWNER`, `ROLE_NOT_ALLOWED`,
+            `INVALID_CURRENT_FACTOR`, `ENROLLMENT_EXPIRED`, `PASSKEY_REJECTED`, `LAST_OWNER`, `ORGANIZATION_LIMIT`, `ROLE_NOT_ALLOWED`,
             `ALREADY_MEMBER`, `INVITATION_PENDING`, `INVITATION_INVALID`, `INVITATION_EMAIL_MISMATCH`,
             `INVITATION_ACCOUNT_EXISTS`, `SECOND_FACTOR_REQUIRED`, `SETTING_LOCKED_BY_ENV`, `SETTING_CHANGED`,
-            `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`,
+            `SETTING_INVALID`, `MAIL_NOT_CONFIGURED`, `MAIL_TEST_FAILED`, `UPDATE_CHECK_OFF`, `UPDATE_NOT_AVAILABLE`, `UPDATE_APPLY_UNAVAILABLE`, `UPDATE_IN_PROGRESS`, `OIDC_PROVIDER_EXISTS`, `OIDC_PROVIDER_LIMIT`,
             `OIDC_PROVIDER_LINKED`, `OIDC_PROVIDER_ONLY_SIGN_IN`, `PROJECT_ARCHIVED`, `FORK_POLICY_NOT_ALLOWED`,
-            `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`,
+            `ENVIRONMENT_EXISTS`, `ENVIRONMENT_VERSION_CONFLICT`, `REVIEWER_NOT_ELIGIBLE`, `TARGET_EXISTS`, `TARGET_DUPLICATE`, `COMPOSE_PROJECT_TAKEN`,
             `TARGET_VERSION_CONFLICT`, `TARGET_HOST_BLOCKED`, `TARGET_HOST_UNREACHABLE`, `TARGET_KEY_NOT_FOUND`,
             `DEPLOY_PATH_INVALID`, `TARGET_KEY_NAME_TAKEN`, `TARGET_KEY_NEEDS_FACTOR`, `HOST_KEY_NOT_PENDING` or `HOST_KEY_FINGERPRINT_MISMATCH`.
           example: INTERNAL
@@ -6858,16 +7459,8 @@ components:
     Meta:
       type: object
       additionalProperties: false
-      required: [Version, Commit, SetupRequired]
+      required: [SetupRequired]
       properties:
-        Version:
-          type: string
-          example: v0.1.0
-        Commit:
-          type: string
-          example: 2e39188
-        ServerBuild:
-          $ref: "#/components/schemas/ServerBuild"
         SetupRequired:
           type: boolean
           description: True until the first owner completes setup.
@@ -6905,6 +7498,12 @@ components:
         Fix:
           type: string
           description: What to do, the same sentence as `dhow-server doctor`. Absent when the status is `ok` or `info`.
+        DocsPath:
+          type: string
+          description: >-
+            Relative path of a page under `docs/` (Arabic) or `docs/en/` (English), with an anchor already in the locale
+            of the response, for a check that is `warn` or `fail`. Absent when no page helps.
+          example: install/backup.md#a-daily-backup
     DoctorReport:
       type: object
       additionalProperties: false
@@ -6925,6 +7524,213 @@ components:
           properties:
             Data:
               $ref: "#/components/schemas/DoctorReport"
+    UpdateSecurity:
+      type: object
+      additionalProperties: false
+      required: [Severity, Advisories]
+      properties:
+        Severity:
+          type: string
+          enum: [none, low, moderate, high, critical]
+        Advisories:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+    UpdateNotes:
+      type: object
+      additionalProperties: false
+      required: [Ar, En]
+      properties:
+        Ar:
+          type: string
+        En:
+          type: string
+    UpdateAction:
+      type: object
+      additionalProperties: false
+      required: [Key, Url]
+      properties:
+        Key:
+          type: string
+        Url:
+          type: string
+          format: uri
+    UpdateRelease:
+      type: object
+      additionalProperties: false
+      required: [Version, Date, Channel, Kind, Security, Contract, Notes, Actions]
+      properties:
+        Version:
+          type: string
+          example: 1.4.2
+        Date:
+          type: string
+          format: date-time
+        Channel:
+          type: string
+          enum: [stable, rc]
+        Kind:
+          type: string
+          enum: [patch, minor, major, initial]
+        Security:
+          $ref: "#/components/schemas/UpdateSecurity"
+        RequiresFrom:
+          type: string
+        Contract:
+          type: boolean
+        Notes:
+          $ref: "#/components/schemas/UpdateNotes"
+        NotesPath:
+          type: string
+        Image:
+          $ref: "#/components/schemas/UpdateImage"
+        Actions:
+          type: array
+          maxItems: 16
+          items:
+            $ref: "#/components/schemas/UpdateAction"
+    ApplyUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [Version, CurrentFactor]
+      properties:
+        Version:
+          type: string
+          minLength: 5
+          maxLength: 64
+          example: 1.4.2
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
+    UpdateImage:
+      type: object
+      additionalProperties: false
+      required: [Repository, IndexDigest]
+      properties:
+        Repository:
+          type: string
+          example: ghcr.io/khaymah/dhow
+        IndexDigest:
+          type: string
+          description: The signed digest of the multi-architecture image index, `sha256:` and 64 hex digits.
+    UpdateApply:
+      type: object
+      additionalProperties: false
+      required: [Mode, State, Step, Code, DatabaseRestored, Commands, RollbackCommand]
+      properties:
+        Mode:
+          type: string
+          enum: [native, manual]
+          description: >-
+            `native` when the update units are installed and the server can write a request. `manual` is a Compose install,
+            or a host without the units: nothing is installed from the browser and the page shows the upgrade commands.
+        State:
+          type: string
+          enum: [idle, pending, running, succeeded, failed, rolled_back, needs_attention]
+          description: >-
+            `pending` is a request the helper has not picked up. `running` is an update in progress. The other states are
+            the result of the last update the helper finished.
+        Step:
+          type: string
+          description: The step the helper reports, for example `verify`, `stage`, `backup`, `swap` or `health`. Empty when idle.
+        From:
+          type: string
+        To:
+          type: string
+        Code:
+          type: string
+          description: An UPPER_SNAKE code of the helper, such as `HEALTH_FAILED`. Empty on success.
+        DatabaseRestored:
+          type: boolean
+          description: True when a rollback put the database back to the backup taken before the update.
+        StartedAt:
+          type: string
+          format: date-time
+        FinishedAt:
+          type: string
+          format: date-time
+        RollbackUntil:
+          type: string
+          format: date-time
+          description: Present after a successful update. The previous binary is kept until then, seven days after the update.
+        Commands:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+          description: Commands the helper asks the operator to run when `State` is `needs_attention`.
+        RollbackCommand:
+          type: string
+          description: The root command that goes back to the previous version. It is never a button.
+    UpdateStatus:
+      type: object
+      additionalProperties: false
+      required: [Enabled, Policy, EffectivePolicy, Window, Channel, Mirror, Proxy, CurrentVersion, Available, Stale, Expired, ClockSkewed, ClockSkewSeconds, Apply]
+      properties:
+        Enabled:
+          type: boolean
+          description: False when the check is off. The server makes no connection then.
+        Policy:
+          type: string
+          enum: [notify, security, all]
+          description: What the owner saved.
+        EffectivePolicy:
+          type: string
+          enum: [notify]
+          description: What the server does with it. In M10 it only notifies.
+        Window:
+          type: string
+        Channel:
+          type: string
+          enum: [stable, rc]
+        Mirror:
+          type: boolean
+          description: True when `DHOW_UPDATE_URL` points the check at another address.
+        Proxy:
+          type: boolean
+          description: True when the check goes through an `HTTPS_PROXY`.
+        CurrentVersion:
+          type: string
+        Latest:
+          $ref: "#/components/schemas/UpdateRelease"
+        Available:
+          type: boolean
+          description: True when `Latest` is newer than `CurrentVersion`.
+        CheckedAt:
+          type: string
+          format: date-time
+        VerifiedAt:
+          type: string
+          format: date-time
+        NextCheckAt:
+          type: string
+          format: date-time
+        TimestampExpiresAt:
+          type: string
+          format: date-time
+        LastErrorCode:
+          type: string
+          enum: [FEED_UNREACHABLE, FEED_SIGNATURE_INVALID, FEED_EXPIRED, FEED_ROLLBACK, FEED_TOO_LARGE, FEED_MALFORMED]
+        Stale:
+          type: boolean
+          description: True when the check is on and the feed was not verified for 3 days.
+        Expired:
+          type: boolean
+          description: True when the trusted feed has run out, so nothing about updates can be trusted until a check succeeds.
+        ClockSkewed:
+          type: boolean
+        ClockSkewSeconds:
+          type: integer
+          format: int32
+        Apply:
+          $ref: "#/components/schemas/UpdateApply"
+    UpdateStatusResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              $ref: "#/components/schemas/UpdateStatus"
     SetupRequest:
       type: object
       additionalProperties: false
@@ -7804,7 +8610,10 @@ components:
     CreateRunnerRegistrationTokenRequest:
       type: object
       additionalProperties: false
+      required: [CurrentFactor]
       properties:
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
         Description:
           type: string
           maxLength: 200
@@ -8036,6 +8845,8 @@ components:
           maxLength: 500
         Role:
           $ref: "#/components/schemas/BindableRole"
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
     UpdateTeamRequest:
       type: object
       additionalProperties: false
@@ -8056,6 +8867,14 @@ components:
         UserId:
           type: string
           format: uuid
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
+    ResendInvitationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
     CreateRoleBindingRequest:
       type: object
       additionalProperties: false
@@ -8065,6 +8884,8 @@ components:
           $ref: "#/components/schemas/BindingScope"
         Role:
           $ref: "#/components/schemas/BindableRole"
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
     UpdateRoleBindingRequest:
       type: object
       additionalProperties: false
@@ -8072,6 +8893,8 @@ components:
       properties:
         Role:
           $ref: "#/components/schemas/BindableRole"
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
     EmailStatus:
       type: string
       enum: [disabled, sent, failed]
@@ -8151,6 +8974,8 @@ components:
           maxLength: 254
         Role:
           $ref: "#/components/schemas/BindableRole"
+        CurrentFactor:
+          $ref: "#/components/schemas/CurrentFactor"
     InvitationIssued:
       type: object
       additionalProperties: false
@@ -11032,10 +11857,15 @@ components:
       enum: [https, ssh]
     RepositoryState:
       type: string
-      enum: [ready, host_key_unconfirmed]
+      enum: [ready, host_key_unconfirmed, connection_suspended, connection_revoked, gitlab_token_lost, gitlab_token_renewal_unsupported]
       description: >-
         `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded
-        and ignored until someone confirms the fingerprint.
+        and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub
+        installation of the repository is suspended or closed, so nothing can be read from it.
+        `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the
+        head check are off until the repository is unlinked and linked again. Webhooks are still accepted.
+        `gitlab_token_renewal_unsupported`: this GitLab cannot renew the project token, so it will stop working when it
+        expires. Unlink the repository and link it again before then.
     Repository:
       type: object
       additionalProperties: false
@@ -11078,6 +11908,17 @@ components:
           description: The `SHA256:` fingerprint of a fetched host key that waits for confirmation.
         State:
           $ref: "#/components/schemas/RepositoryState"
+        SetupMode:
+          type: string
+          enum: [oauth, manual]
+          description: >-
+            For GitLab: `oauth` when Dhow made the deploy key and the webhook through the API, `manual` when the user
+            added them. Absent for generic Git.
+        CommitStatuses:
+          type: boolean
+          description: >-
+            True when Dhow can send commit statuses and check the head of a ref through the API (GitLab with a project
+            token). False or absent otherwise.
         LastDeliveryAt:
           type: string
           format: date-time
@@ -11098,7 +11939,6 @@ components:
     LinkRepositoryRequest:
       type: object
       additionalProperties: false
-      required: [CloneUrl]
       properties:
         CloneUrl:
           type: string
@@ -11106,7 +11946,19 @@ components:
           maxLength: 2048
           description: >-
             `ssh://user@host[:port]/path`, `user@host:path` or `https://host[:port]/path`. A DNS name, never an IP
-            address, and no password, query, `..` or leading dash.
+            address, and no password, query, `..` or leading dash. Required unless `ConnectionId` is sent.
+        ConnectionId:
+          type: string
+          format: uuid
+          description: >-
+            A GitHub connection of the organization. With `ExternalId` it links a GitHub repository instead of a clone
+            address. Dhow asks GitHub for the repository, so a name or address sent by the caller is never trusted.
+        ExternalId:
+          type: string
+          minLength: 1
+          maxLength: 32
+          pattern: "^[0-9]+$"
+          description: The repository id from the list of the connection. Needs `ConnectionId`.
         DefaultBranch:
           type: string
           minLength: 1
@@ -11136,6 +11988,151 @@ components:
           properties:
             Data:
               $ref: "#/components/schemas/RepositoryWithSecret"
+    GitLabBaseUrl:
+      type: string
+      minLength: 9
+      maxLength: 2048
+      description: >-
+        The address of the GitLab server, such as `https://gitlab.com`. `https://` only, a DNS name, no password, query
+        or fragment. A trailing slash is dropped.
+    GitLabChoice:
+      type: object
+      additionalProperties: false
+      required: [BaseUrl, RedirectUri]
+      properties:
+        BaseUrl:
+          type: string
+        RedirectUri:
+          type: string
+    GitLabChoicesResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              type: array
+              items:
+                $ref: "#/components/schemas/GitLabChoice"
+    StartGitLabFlowRequest:
+      type: object
+      additionalProperties: false
+      required: [BaseUrl, Project]
+      properties:
+        BaseUrl:
+          $ref: "#/components/schemas/GitLabBaseUrl"
+        Project:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: The full path of the GitLab project, such as `group/subgroup/name`, or its number.
+    GitLabFlow:
+      type: object
+      additionalProperties: false
+      required: [AuthorizeUrl, ExpiresAt]
+      properties:
+        AuthorizeUrl:
+          type: string
+          description: The GitLab address to open in the browser.
+        ExpiresAt:
+          type: string
+          format: date-time
+    GitLabFlowResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              $ref: "#/components/schemas/GitLabFlow"
+    CompleteGitLabFlowRequest:
+      type: object
+      additionalProperties: false
+      required: [State, Code]
+      properties:
+        State:
+          type: string
+          minLength: 1
+          maxLength: 256
+        Code:
+          type: string
+          minLength: 1
+          maxLength: 2048
+    LinkGitLabManuallyRequest:
+      type: object
+      additionalProperties: false
+      required: [BaseUrl, Project]
+      properties:
+        BaseUrl:
+          $ref: "#/components/schemas/GitLabBaseUrl"
+        Project:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: The full path of the GitLab project, such as `group/subgroup/name`.
+        CloneUrl:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: >-
+            The SSH address, when it is not `ssh://git@<host of BaseUrl>/<Project>.git` (a custom SSH port, for
+            example). Its host must be the host of `BaseUrl`.
+        DefaultBranch:
+          type: string
+          minLength: 1
+          maxLength: 244
+          description: Defaults to `main`.
+    GitLabApplication:
+      type: object
+      additionalProperties: false
+      required: [Id, BaseUrl, ClientId, RedirectUri, CreatedAt, UpdatedAt]
+      properties:
+        Id:
+          type: string
+          format: uuid
+        BaseUrl:
+          type: string
+        ClientId:
+          type: string
+        RedirectUri:
+          type: string
+        CreatedAt:
+          type: string
+          format: date-time
+        UpdatedAt:
+          type: string
+          format: date-time
+    GitLabApplicationResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              $ref: "#/components/schemas/GitLabApplication"
+    GitLabApplicationsResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              type: array
+              items:
+                $ref: "#/components/schemas/GitLabApplication"
+    SaveGitLabApplicationRequest:
+      type: object
+      additionalProperties: false
+      required: [BaseUrl, ClientId, ClientSecret]
+      properties:
+        BaseUrl:
+          $ref: "#/components/schemas/GitLabBaseUrl"
+        ClientId:
+          type: string
+          minLength: 1
+          maxLength: 512
+        ClientSecret:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          writeOnly: true
+          description: Write-only. It is sealed in the database and never comes back.
     ConfirmHostKeyRequest:
       type: object
       additionalProperties: false
@@ -11146,6 +12143,190 @@ components:
           minLength: 50
           maxLength: 50
           pattern: "^SHA256:[A-Za-z0-9+/]{43}$"
+    GitHubApp:
+      type: object
+      additionalProperties: false
+      required: [Configured, WebhookUrl]
+      properties:
+        Configured:
+          type: boolean
+        AppId:
+          type: integer
+          format: int64
+        Slug:
+          type: string
+        InstallUrl:
+          type: string
+          description: Where an organization installs the App on GitHub.
+        WebhookUrl:
+          type: string
+          description: Where GitHub sends events. The same address for every repository.
+        CreatedAt:
+          type: string
+          format: date-time
+    GitHubAppResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              $ref: "#/components/schemas/GitHubApp"
+    StartGitHubManifestRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        Name:
+          type: string
+          minLength: 1
+          maxLength: 34
+          description: The App name on GitHub. Defaults to `Dhow`. GitHub needs a name nobody uses.
+        Organization:
+          type: string
+          minLength: 1
+          maxLength: 39
+          pattern: "^[A-Za-z0-9][A-Za-z0-9-]*$"
+          description: A GitHub organization that owns the App. Without it the App belongs to the person who registers it.
+    GitHubManifest:
+      type: object
+      additionalProperties: false
+      required: [PostUrl, Manifest, ExpiresAt]
+      properties:
+        PostUrl:
+          type: string
+          description: The GitHub address to post the manifest to, with the single use `state`.
+        Manifest:
+          type: string
+          description: The manifest as JSON text, for the form field named `manifest`.
+        ExpiresAt:
+          type: string
+          format: date-time
+    GitHubManifestResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              $ref: "#/components/schemas/GitHubManifest"
+    GitHubCodeRequest:
+      type: object
+      additionalProperties: false
+      required: [Code, State]
+      properties:
+        Code:
+          type: string
+          minLength: 1
+          maxLength: 256
+        State:
+          type: string
+          minLength: 1
+          maxLength: 256
+    GitHubInstall:
+      type: object
+      additionalProperties: false
+      required: [InstallUrl, ExpiresAt]
+      properties:
+        InstallUrl:
+          type: string
+        ExpiresAt:
+          type: string
+          format: date-time
+    GitHubInstallResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              $ref: "#/components/schemas/GitHubInstall"
+    FinishGitHubInstallRequest:
+      type: object
+      additionalProperties: false
+      required: [InstallationId, Code, State]
+      properties:
+        InstallationId:
+          type: integer
+          format: int64
+          minimum: 1
+        Code:
+          type: string
+          minLength: 1
+          maxLength: 256
+        State:
+          type: string
+          minLength: 1
+          maxLength: 256
+    GitConnectionState:
+      type: string
+      enum: [active, suspended, revoked]
+    GitConnection:
+      type: object
+      additionalProperties: false
+      required: [Id, Provider, State, CreatedAt]
+      properties:
+        Id:
+          type: string
+          format: uuid
+        Provider:
+          $ref: "#/components/schemas/GitProvider"
+        AccountLogin:
+          type: string
+          description: The GitHub account or organization the App is installed on.
+        InstallationId:
+          type: integer
+          format: int64
+        State:
+          $ref: "#/components/schemas/GitConnectionState"
+        CreatedAt:
+          type: string
+          format: date-time
+    GitConnectionResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              $ref: "#/components/schemas/GitConnection"
+    GitConnectionsResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              type: array
+              items:
+                $ref: "#/components/schemas/GitConnection"
+    GitConnectionRepository:
+      type: object
+      additionalProperties: false
+      required: [ExternalId, FullName, DefaultBranch, Private]
+      properties:
+        ExternalId:
+          type: string
+          description: The repository id on the provider. Send it to link the repository.
+        FullName:
+          type: string
+        DefaultBranch:
+          type: string
+        Private:
+          type: boolean
+    GitConnectionRepositories:
+      type: object
+      additionalProperties: false
+      required: [Repositories, Truncated]
+      properties:
+        Repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitConnectionRepository"
+        Truncated:
+          type: boolean
+          description: True when the installation has more repositories than the 500 listed here.
+    GitConnectionRepositoriesResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              $ref: "#/components/schemas/GitConnectionRepositories"
     OverviewJobs:
       type: object
       nullable: true

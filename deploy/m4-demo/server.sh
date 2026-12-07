@@ -14,7 +14,11 @@ export DHOW_KEYRING_FILE=/tmp/dhow-keyring
 export DHOW_BLOB_DIR=$blobs
 
 install -d -m 0700 "$blobs"
-go build -trimpath \
-  -ldflags "-X github.com/Khaymah/dhow/internal/buildinfo.checkoutImage=${DHOW_DEMO_CHECKOUT_IMAGE:-} -X github.com/Khaymah/dhow/internal/buildinfo.deploySSHImage=${DHOW_DEMO_DEPLOY_SSH_IMAGE:-}" \
-  -o "$bin" ./apps/server/cmd/dhow-server
+if [[ -n ${DHOW_DEMO_SERVER_BIN:-} && -x $DHOW_DEMO_SERVER_BIN ]]; then
+  bin=$DHOW_DEMO_SERVER_BIN
+else
+  go build -trimpath \
+    -ldflags "-X github.com/Khaymah/dhow/internal/buildinfo.checkoutImage=${DHOW_DEMO_CHECKOUT_IMAGE:-} -X github.com/Khaymah/dhow/internal/buildinfo.deploySSHImage=${DHOW_DEMO_DEPLOY_SSH_IMAGE:-}" \
+    -o "$bin" ./apps/server/cmd/dhow-server
+fi
 exec "$bin"

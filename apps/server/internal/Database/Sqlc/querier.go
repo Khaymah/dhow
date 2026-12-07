@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
@@ -19,6 +20,7 @@ type Querier interface {
 	AdoptRelease(ctx context.Context, arg AdoptReleaseParams) error
 	AdvanceAttemptLog(ctx context.Context, arg AdvanceAttemptLogParams) error
 	AdvanceBackfill(ctx context.Context, arg AdvanceBackfillParams) error
+	AdvanceFencingTokens(ctx context.Context, hostFloor int64) (int64, error)
 	AdvanceTotpStep(ctx context.Context, arg AdvanceTotpStepParams) (int64, error)
 	ApprovalRun(ctx context.Context, arg ApprovalRunParams) (ApprovalRunRow, error)
 	ApproveRun(ctx context.Context, arg ApproveRunParams) error
@@ -30,16 +32,20 @@ type Querier interface {
 	CancelRunApprovals(ctx context.Context, arg CancelRunApprovalsParams) error
 	CheckoutRepositoryOfJob(ctx context.Context, arg CheckoutRepositoryOfJobParams) (CheckoutRepositoryOfJobRow, error)
 	ClaimCommitStatuses(ctx context.Context, arg ClaimCommitStatusesParams) ([]ClaimCommitStatusesRow, error)
+	ClaimGitLabToken(ctx context.Context, arg ClaimGitLabTokenParams) (ClaimGitLabTokenRow, error)
 	ClaimOutbox(ctx context.Context, arg ClaimOutboxParams) (NotificationOutbox, error)
 	ClaimPendingRun(ctx context.Context, arg ClaimPendingRunParams) (PipelineRun, error)
 	ClaimQueuedJob(ctx context.Context, arg ClaimQueuedJobParams) (Job, error)
+	ClaimUpdateHelperReport(ctx context.Context, requestID string) (int64, error)
 	ClaimUpload(ctx context.Context, arg ClaimUploadParams) (uuid.UUID, error)
 	ClearDataKeyUnreadable(ctx context.Context) (int64, error)
 	ClearMfaReset(ctx context.Context, arg ClearMfaResetParams) error
+	ClearRunnerThrottle(ctx context.Context, arg ClearRunnerThrottleParams) error
 	ClearSecretProjectAccess(ctx context.Context, arg ClearSecretProjectAccessParams) error
 	CloseApproval(ctx context.Context, arg CloseApprovalParams) (int64, error)
 	CompleteInstanceSetup(ctx context.Context, completedAt time.Time) error
 	CompleteOutbox(ctx context.Context, arg CompleteOutboxParams) (int64, error)
+	ComposeProjectTaken(ctx context.Context, arg ComposeProjectTakenParams) (bool, error)
 	ConfirmDeployTargetHostKey(ctx context.Context, arg ConfirmDeployTargetHostKeyParams) (DeployTargetHost, error)
 	ConfirmTotpFactor(ctx context.Context, arg ConfirmTotpFactorParams) error
 	ConsumeRecoveryCode(ctx context.Context, arg ConsumeRecoveryCodeParams) (int64, error)
@@ -53,6 +59,10 @@ type Querier interface {
 	CountDataKeysToSupersede(ctx context.Context, cutoff time.Time) (int64, error)
 	CountDeployments(ctx context.Context, arg CountDeploymentsParams) (int64, error)
 	CountEnvironments(ctx context.Context, arg CountEnvironmentsParams) (int64, error)
+	CountGitHubAppClientSecretsUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
+	CountGitHubAppPrivateKeysUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
+	CountGitHubAppWebhookSecretsUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
+	CountGitLabApplicationSecretsUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
 	CountIdentitiesByProvider(ctx context.Context) ([]CountIdentitiesByProviderRow, error)
 	CountIngestTokens(ctx context.Context, arg CountIngestTokensParams) (int64, error)
 	CountIngestedArtifacts(ctx context.Context, arg CountIngestedArtifactsParams) (int64, error)
@@ -78,6 +88,7 @@ type Querier interface {
 	CountOverviewPendingApprovals(ctx context.Context, arg CountOverviewPendingApprovalsParams) (int64, error)
 	CountOverviewRollbackFailed(ctx context.Context, organizationID uuid.UUID) (int64, error)
 	CountOverviewRunners(ctx context.Context, arg CountOverviewRunnersParams) (CountOverviewRunnersRow, error)
+	CountOwnedOrganizations(ctx context.Context, userID uuid.UUID) (int64, error)
 	CountPendingAccountMail(ctx context.Context, arg CountPendingAccountMailParams) (int64, error)
 	CountProjects(ctx context.Context, arg CountProjectsParams) (int64, error)
 	CountQueuedJobs(ctx context.Context, arg CountQueuedJobsParams) (int64, error)
@@ -86,6 +97,7 @@ type Querier interface {
 	CountRegistrationTokens(ctx context.Context, organizationID uuid.UUID) (int64, error)
 	CountRegistryCredentialsInScope(ctx context.Context, arg CountRegistryCredentialsInScopeParams) (int64, error)
 	CountRegistryPasswordsUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
+	CountRepositoryApiTokensUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
 	CountRepositoryDeployKeysUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
 	CountRepositoryPreviousDeployKeysUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
 	CountRepositoryWebhookSecretsUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
@@ -96,6 +108,7 @@ type Querier interface {
 	CountSecretsInScope(ctx context.Context, arg CountSecretsInScopeParams) (int64, error)
 	CountStrandedIdentities(ctx context.Context, active []string) (CountStrandedIdentitiesRow, error)
 	CountTotpSecretsUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
+	CountUpdateFeedStatesUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
 	CountUsersOnlyOnProvider(ctx context.Context, arg CountUsersOnlyOnProviderParams) (int64, error)
 	CountUsersOutsideDomains(ctx context.Context, arg CountUsersOutsideDomainsParams) (int64, error)
 	CountVariablesInScope(ctx context.Context, arg CountVariablesInScopeParams) (int64, error)
@@ -115,6 +128,7 @@ type Querier interface {
 	DowngradeRelease(ctx context.Context, arg DowngradeReleaseParams) error
 	DropLogPartitions(ctx context.Context, retentionDays int32) (int32, error)
 	DropOldestPendingAlerts(ctx context.Context, arg DropOldestPendingAlertsParams) (int64, error)
+	DropUpdateHelperRequest(ctx context.Context, requestID string) error
 	DropWebhookPartitions(ctx context.Context, retentionDays int32) (int32, error)
 	EnableNotificationChannel(ctx context.Context, arg EnableNotificationChannelParams) (NotificationChannel, error)
 	EndAttemptStep(ctx context.Context, arg EndAttemptStepParams) (int64, error)
@@ -124,6 +138,7 @@ type Querier interface {
 	EnsureLogPartitions(ctx context.Context, daysAhead int32) (int32, error)
 	EnsureRunnerThrottle(ctx context.Context, arg EnsureRunnerThrottleParams) error
 	EnsureThrottle(ctx context.Context, arg EnsureThrottleParams) error
+	EnsureUpdateFeedState(ctx context.Context) error
 	EnsureWebauthnHandle(ctx context.Context, arg EnsureWebauthnHandleParams) ([]byte, error)
 	EnsureWebhookPartitions(ctx context.Context, daysAhead int32) (int32, error)
 	EnvironmentAllowsSelfApproval(ctx context.Context, arg EnvironmentAllowsSelfApprovalParams) (bool, error)
@@ -137,6 +152,7 @@ type Querier interface {
 	EventTargetScope(ctx context.Context, arg EventTargetScopeParams) (EventTargetScopeRow, error)
 	EvictCacheEntries(ctx context.Context, ids []uuid.UUID) (int64, error)
 	ExpireArtifacts(ctx context.Context, arg ExpireArtifactsParams) (int64, error)
+	ExpireGitLabFlows(ctx context.Context, arg ExpireGitLabFlowsParams) (int64, error)
 	ExpireIngestedArtifacts(ctx context.Context, batch int32) (int64, error)
 	ExpirePreviousDeployKeys(ctx context.Context, now time.Time) (int64, error)
 	ExpireUserAuthChallenges(ctx context.Context, arg ExpireUserAuthChallengesParams) error
@@ -179,6 +195,8 @@ type Querier interface {
 	GetDeployTargetByID(ctx context.Context, arg GetDeployTargetByIDParams) (DeployTarget, error)
 	GetEnvironment(ctx context.Context, arg GetEnvironmentParams) (Environment, error)
 	GetEnvironmentProject(ctx context.Context, arg GetEnvironmentProjectParams) (GetEnvironmentProjectRow, error)
+	GetGitLabApplication(ctx context.Context, baseUrl string) (GetGitLabApplicationRow, error)
+	GetGitLabRepository(ctx context.Context, arg GetGitLabRepositoryParams) (GetGitLabRepositoryRow, error)
 	GetIngestToken(ctx context.Context, arg GetIngestTokenParams) (IngestToken, error)
 	GetInstance(ctx context.Context) (Instance, error)
 	GetJob(ctx context.Context, arg GetJobParams) (Job, error)
@@ -219,6 +237,7 @@ type Querier interface {
 	GetRunner(ctx context.Context, arg GetRunnerParams) (Runner, error)
 	GetRunnerIdentity(ctx context.Context, id uuid.UUID) (GetRunnerIdentityRow, error)
 	GetRunnerNames(ctx context.Context, arg GetRunnerNamesParams) ([]GetRunnerNamesRow, error)
+	GetRunnerThrottleLock(ctx context.Context, key string) (*time.Time, error)
 	GetRunningReleaseOfTarget(ctx context.Context, arg GetRunningReleaseOfTargetParams) (DeploymentRelease, error)
 	GetSchemaFloor(ctx context.Context) (string, error)
 	GetSecretForUpdate(ctx context.Context, arg GetSecretForUpdateParams) (Secret, error)
@@ -229,6 +248,7 @@ type Querier interface {
 	GetStartEnvironment(ctx context.Context, arg GetStartEnvironmentParams) (GetStartEnvironmentRow, error)
 	GetTeam(ctx context.Context, arg GetTeamParams) (GetTeamRow, error)
 	GetTokenMembership(ctx context.Context, arg GetTokenMembershipParams) (GetTokenMembershipRow, error)
+	GetUpdateFeedState(ctx context.Context) (GetUpdateFeedStateRow, error)
 	GetUsableSetupToken(ctx context.Context, arg GetUsableSetupTokenParams) (GetUsableSetupTokenRow, error)
 	GetUserAccountFlags(ctx context.Context, id uuid.UUID) (GetUserAccountFlagsRow, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow, error)
@@ -241,6 +261,25 @@ type Querier interface {
 	GetUserPreferences(ctx context.Context, userID uuid.UUID) (GetUserPreferencesRow, error)
 	GetUserReleaseNotesSeen(ctx context.Context, userID uuid.UUID) (string, error)
 	GetVariableForUpdate(ctx context.Context, arg GetVariableForUpdateParams) (Variable, error)
+	GitHubAccessByRepository(ctx context.Context, arg GitHubAccessByRepositoryParams) (GitHubAccessByRepositoryRow, error)
+	GitHubAppActive(ctx context.Context) (GitHubApp, error)
+	GitHubAppInsert(ctx context.Context, arg GitHubAppInsertParams) (GitHubApp, error)
+	GitHubAppLockActive(ctx context.Context) (GitHubApp, error)
+	GitHubAppRemove(ctx context.Context, arg GitHubAppRemoveParams) (GitHubApp, error)
+	GitHubConnectionByInstallation(ctx context.Context, installationID pgtype.Int8) (GitConnection, error)
+	GitHubConnectionGet(ctx context.Context, arg GitHubConnectionGetParams) (GitConnection, error)
+	GitHubConnectionInsert(ctx context.Context, arg GitHubConnectionInsertParams) (GitConnection, error)
+	GitHubConnectionRevoke(ctx context.Context, arg GitHubConnectionRevokeParams) (GitConnection, error)
+	GitHubConnectionSetState(ctx context.Context, arg GitHubConnectionSetStateParams) ([]GitConnection, error)
+	GitHubConnectionsList(ctx context.Context, organizationID uuid.UUID) ([]GitConnection, error)
+	GitHubInstallationOfConnection(ctx context.Context, arg GitHubInstallationOfConnectionParams) (GitHubInstallationOfConnectionRow, error)
+	GitHubRepositoriesByExternal(ctx context.Context, arg GitHubRepositoriesByExternalParams) ([]GitHubRepositoriesByExternalRow, error)
+	GitHubRepositoryInsert(ctx context.Context, arg GitHubRepositoryInsertParams) (Repository, error)
+	GitHubRepositoryRename(ctx context.Context, arg GitHubRepositoryRenameParams) (Repository, error)
+	GitHubRevokeAllConnections(ctx context.Context, now time.Time) ([]GitHubRevokeAllConnectionsRow, error)
+	GitHubSetupFlowConsume(ctx context.Context, arg GitHubSetupFlowConsumeParams) (uuid.UUID, error)
+	GitHubSetupFlowInsert(ctx context.Context, arg GitHubSetupFlowInsertParams) error
+	GitHubSetupFlowsRetire(ctx context.Context, now time.Time) (int64, error)
 	GroupBlocked(ctx context.Context, arg GroupBlockedParams) (bool, error)
 	HasIdentityForProvider(ctx context.Context, arg HasIdentityForProviderParams) (bool, error)
 	HideNotificationInboxOfOrganization(ctx context.Context, arg HideNotificationInboxOfOrganizationParams) (int64, error)
@@ -263,6 +302,9 @@ type Querier interface {
 	InsertDeployment(ctx context.Context, arg InsertDeploymentParams) error
 	InsertEnvironment(ctx context.Context, arg InsertEnvironmentParams) (Environment, error)
 	InsertEnvironmentReviewer(ctx context.Context, arg InsertEnvironmentReviewerParams) error
+	InsertGitLabApplication(ctx context.Context, arg InsertGitLabApplicationParams) (InsertGitLabApplicationRow, error)
+	InsertGitLabFlow(ctx context.Context, arg InsertGitLabFlowParams) (uuid.UUID, error)
+	InsertGitLabRepository(ctx context.Context, arg InsertGitLabRepositoryParams) (Repository, error)
 	InsertIdentity(ctx context.Context, arg InsertIdentityParams) (InsertIdentityRow, error)
 	InsertIngestToken(ctx context.Context, arg InsertIngestTokenParams) (IngestToken, error)
 	InsertIngestedArtifact(ctx context.Context, arg InsertIngestedArtifactParams) (IngestedArtifact, error)
@@ -345,6 +387,7 @@ type Querier interface {
 	ListEnvironmentReviewers(ctx context.Context, arg ListEnvironmentReviewersParams) ([]ListEnvironmentReviewersRow, error)
 	ListEnvironments(ctx context.Context, arg ListEnvironmentsParams) ([]Environment, error)
 	ListGatedRuns(ctx context.Context, arg ListGatedRunsParams) ([]uuid.UUID, error)
+	ListGitLabApplications(ctx context.Context) ([]ListGitLabApplicationsRow, error)
 	ListIngestCreatorAccess(ctx context.Context, arg ListIngestCreatorAccessParams) ([]ListIngestCreatorAccessRow, error)
 	ListIngestTokens(ctx context.Context, arg ListIngestTokensParams) ([]IngestToken, error)
 	ListIngestedArtifacts(ctx context.Context, arg ListIngestedArtifactsParams) ([]ListIngestedArtifactsRow, error)
@@ -399,7 +442,9 @@ type Querier interface {
 	ListTeamBindings(ctx context.Context, arg ListTeamBindingsParams) ([]ListTeamBindingsRow, error)
 	ListTeamMembers(ctx context.Context, arg ListTeamMembersParams) ([]ListTeamMembersRow, error)
 	ListTeams(ctx context.Context, organizationID uuid.UUID) ([]ListTeamsRow, error)
+	ListUnenforcedComposeProjects(ctx context.Context) ([]ListUnenforcedComposeProjectsRow, error)
 	ListUnsettledRuns(ctx context.Context, arg ListUnsettledRunsParams) ([]uuid.UUID, error)
+	ListUpdateRecipients(ctx context.Context) ([]ListUpdateRecipientsRow, error)
 	ListUserIdentities(ctx context.Context, userID uuid.UUID) ([]ListUserIdentitiesRow, error)
 	ListUserMemberships(ctx context.Context, userID uuid.UUID) ([]ListUserMembershipsRow, error)
 	ListUserPasskeys(ctx context.Context, userID uuid.UUID) ([]ListUserPasskeysRow, error)
@@ -424,6 +469,7 @@ type Querier interface {
 	LockDeployTargetHost(ctx context.Context, arg LockDeployTargetHostParams) (DeployTargetHost, error)
 	LockEnvironment(ctx context.Context, arg LockEnvironmentParams) (Environment, error)
 	LockGateEnvironment(ctx context.Context, arg LockGateEnvironmentParams) (LockGateEnvironmentRow, error)
+	LockGitLabApplication(ctx context.Context, baseUrl string) (uuid.UUID, error)
 	LockIngestProject(ctx context.Context, projectID string) error
 	LockIngestTokens(ctx context.Context, projectID string) error
 	LockInstance(ctx context.Context) (*time.Time, error)
@@ -439,6 +485,7 @@ type Querier interface {
 	LockOpenInvitation(ctx context.Context, arg LockOpenInvitationParams) (LockOpenInvitationRow, error)
 	LockOrganization(ctx context.Context, id uuid.UUID) (LockOrganizationRow, error)
 	LockOrganizationArtifacts(ctx context.Context, organizationID string) error
+	LockOrganizationCreation(ctx context.Context, userID uuid.UUID) error
 	LockOrganizationQueue(ctx context.Context, organizationID string) error
 	LockPendingTotp(ctx context.Context, arg LockPendingTotpParams) (LockPendingTotpRow, error)
 	LockProject(ctx context.Context, arg LockProjectParams) (Project, error)
@@ -474,21 +521,25 @@ type Querier interface {
 	MarkCommitStatusFailed(ctx context.Context, arg MarkCommitStatusFailedParams) error
 	MarkCommitStatusSent(ctx context.Context, arg MarkCommitStatusSentParams) error
 	MarkDataKeyUnreadable(ctx context.Context, id uuid.UUID) (int64, error)
+	MarkGitLabRenewalUnsupported(ctx context.Context, arg MarkGitLabRenewalUnsupportedParams) (int64, error)
+	MarkGitLabTokenLost(ctx context.Context, arg MarkGitLabTokenLostParams) (int64, error)
 	MarkHostCheckRepaired(ctx context.Context, arg MarkHostCheckRepairedParams) error
 	MarkInstanceOwner(ctx context.Context, arg MarkInstanceOwnerParams) error
 	MarkInvitationAccepted(ctx context.Context, arg MarkInvitationAcceptedParams) (int64, error)
-	MarkJobLeased(ctx context.Context, id uuid.UUID) (int32, error)
+	MarkJobLeased(ctx context.Context, arg MarkJobLeasedParams) (int32, error)
 	MarkJobRunning(ctx context.Context, arg MarkJobRunningParams) (Job, error)
 	MarkKeyringExported(ctx context.Context, versions []int32) (int64, error)
 	MarkLateResultLogged(ctx context.Context, arg MarkLateResultLoggedParams) error
 	MarkMfaReset(ctx context.Context, arg MarkMfaResetParams) error
-	MarkMutationStarted(ctx context.Context, id uuid.UUID) error
+	MarkMutationStarted(ctx context.Context, arg MarkMutationStartedParams) error
 	MarkNotificationInboxRead(ctx context.Context, arg MarkNotificationInboxReadParams) (MarkNotificationInboxReadRow, error)
 	MarkNotificationInboxReadIfUnread(ctx context.Context, arg MarkNotificationInboxReadIfUnreadParams) (int64, error)
 	MarkReleaseDeploymentRunning(ctx context.Context, arg MarkReleaseDeploymentRunningParams) error
 	MarkReleaseHostsUnknown(ctx context.Context, arg MarkReleaseHostsUnknownParams) (int64, error)
 	MarkSetupTokenUsed(ctx context.Context, arg MarkSetupTokenUsedParams) error
 	MarkUnusedBlobs(ctx context.Context, arg MarkUnusedBlobsParams) ([][]byte, error)
+	MarkUpdateStateReset(ctx context.Context, resetAt *time.Time) error
+	MarkUpdateVersionNotified(ctx context.Context, version string) error
 	NextAuditId(ctx context.Context) (uuid.UUID, error)
 	NextFencingToken(ctx context.Context) (int64, error)
 	NextRunNumber(ctx context.Context, projectID uuid.UUID) (int64, error)
@@ -533,11 +584,12 @@ type Querier interface {
 	PurgeRateLimits(ctx context.Context, arg PurgeRateLimitsParams) (int64, error)
 	PurgeRunnerThrottles(ctx context.Context, arg PurgeRunnerThrottlesParams) (int64, error)
 	PurgeSetupTokens(ctx context.Context, arg PurgeSetupTokensParams) (int64, error)
-	QueueRun(ctx context.Context, id uuid.UUID) error
+	QueueRun(ctx context.Context, arg QueueRunParams) error
 	RecheckIngestToken(ctx context.Context, id uuid.UUID) (RecheckIngestTokenRow, error)
-	RecordNotificationFailure(ctx context.Context, id uuid.UUID) (RecordNotificationFailureRow, error)
-	RecordNotificationSuccess(ctx context.Context, id uuid.UUID) error
+	RecordNotificationFailure(ctx context.Context, arg RecordNotificationFailureParams) (RecordNotificationFailureRow, error)
+	RecordNotificationSuccess(ctx context.Context, arg RecordNotificationSuccessParams) error
 	RecordPasskeyUse(ctx context.Context, arg RecordPasskeyUseParams) (int64, error)
+	RecordUpdateHelperRequest(ctx context.Context, requestID string) error
 	RefundRunnerThrottle(ctx context.Context, arg RefundRunnerThrottleParams) error
 	RefundThrottle(ctx context.Context, arg RefundThrottleParams) error
 	RegisterServerInstance(ctx context.Context, arg RegisterServerInstanceParams) (uuid.UUID, error)
@@ -548,8 +600,9 @@ type Querier interface {
 	ReleaseExists(ctx context.Context, arg ReleaseExistsParams) (bool, error)
 	ReleaseOutboxLock(ctx context.Context, lockKey int64) (bool, error)
 	ReleaseRetentionLock(ctx context.Context, lockKey int64) (bool, error)
-	ReleaseRunClaim(ctx context.Context, id uuid.UUID) error
+	ReleaseRunClaim(ctx context.Context, arg ReleaseRunClaimParams) error
 	ReleaseStaleEnvironments(ctx context.Context) (int64, error)
+	ReleaseUpdateCheckLock(ctx context.Context, lockKey int64) (bool, error)
 	RemoveAllTeamBindings(ctx context.Context, arg RemoveAllTeamBindingsParams) error
 	RemoveAllTeamMembers(ctx context.Context, arg RemoveAllTeamMembersParams) error
 	RemoveDeployTarget(ctx context.Context, arg RemoveDeployTargetParams) (DeployTarget, error)
@@ -561,10 +614,11 @@ type Querier interface {
 	RemoveEnvironmentReviewers(ctx context.Context, arg RemoveEnvironmentReviewersParams) error
 	RemoveEnvironmentSecrets(ctx context.Context, arg RemoveEnvironmentSecretsParams) ([]uuid.UUID, error)
 	RemoveEnvironmentVariables(ctx context.Context, arg RemoveEnvironmentVariablesParams) (int64, error)
+	RemoveGitLabApplication(ctx context.Context, arg RemoveGitLabApplicationParams) (string, error)
 	RemoveMemberTeams(ctx context.Context, arg RemoveMemberTeamsParams) error
 	RemoveMembership(ctx context.Context, arg RemoveMembershipParams) (int64, error)
 	RemoveNotificationChannel(ctx context.Context, arg RemoveNotificationChannelParams) (NotificationChannel, error)
-	RemoveNotificationRulesOfChannel(ctx context.Context, channelID uuid.UUID) error
+	RemoveNotificationRulesOfChannel(ctx context.Context, arg RemoveNotificationRulesOfChannelParams) error
 	RemoveOidcProvider(ctx context.Context, arg RemoveOidcProviderParams) (int64, error)
 	RemovePasskey(ctx context.Context, arg RemovePasskeyParams) (int64, error)
 	RemoveRegistryCredential(ctx context.Context, arg RemoveRegistryCredentialParams) (RemoveRegistryCredentialRow, error)
@@ -573,27 +627,34 @@ type Querier interface {
 	RemoveUserIdentity(ctx context.Context, arg RemoveUserIdentityParams) (string, error)
 	RemoveVariable(ctx context.Context, arg RemoveVariableParams) (Variable, error)
 	RenamePasskey(ctx context.Context, arg RenamePasskeyParams) (RenamePasskeyRow, error)
-	ReopenRun(ctx context.Context, id uuid.UUID) error
+	ReopenRun(ctx context.Context, arg ReopenRunParams) error
 	RepairRelease(ctx context.Context, arg RepairReleaseParams) error
 	RepairReleaseHost(ctx context.Context, arg RepairReleaseHostParams) error
+	ReplaceGitHubAppClientSecrets(ctx context.Context, arg ReplaceGitHubAppClientSecretsParams) (int64, error)
+	ReplaceGitHubAppPrivateKeys(ctx context.Context, arg ReplaceGitHubAppPrivateKeysParams) (int64, error)
+	ReplaceGitHubAppWebhookSecrets(ctx context.Context, arg ReplaceGitHubAppWebhookSecretsParams) (int64, error)
+	ReplaceGitLabApplicationSecrets(ctx context.Context, arg ReplaceGitLabApplicationSecretsParams) (int64, error)
+	ReplaceGitLabToken(ctx context.Context, arg ReplaceGitLabTokenParams) (int64, error)
 	ReplaceInstanceSettingSecrets(ctx context.Context, arg ReplaceInstanceSettingSecretsParams) (int64, error)
 	ReplaceKeyEncryptionKeyCheck(ctx context.Context, arg ReplaceKeyEncryptionKeyCheckParams) (int64, error)
 	ReplaceNotificationChannelConfig(ctx context.Context, arg ReplaceNotificationChannelConfigParams) (NotificationChannel, error)
 	ReplaceNotificationConfigs(ctx context.Context, arg ReplaceNotificationConfigsParams) (int64, error)
 	ReplaceOidcProviderSecrets(ctx context.Context, arg ReplaceOidcProviderSecretsParams) (int64, error)
 	ReplaceRegistryPassword(ctx context.Context, arg ReplaceRegistryPasswordParams) (int64, error)
+	ReplaceRepositoryApiTokens(ctx context.Context, arg ReplaceRepositoryApiTokensParams) (int64, error)
 	ReplaceRepositoryDeployKeys(ctx context.Context, arg ReplaceRepositoryDeployKeysParams) (int64, error)
 	ReplaceRepositoryPreviousDeployKeys(ctx context.Context, arg ReplaceRepositoryPreviousDeployKeysParams) (int64, error)
 	ReplaceRepositoryWebhookSecrets(ctx context.Context, arg ReplaceRepositoryWebhookSecretsParams) (int64, error)
 	ReplaceSecretValue(ctx context.Context, arg ReplaceSecretValueParams) (int64, error)
 	ReplaceTotpSecrets(ctx context.Context, arg ReplaceTotpSecretsParams) (int64, error)
+	ReplaceUpdateFeedStates(ctx context.Context, arg ReplaceUpdateFeedStatesParams) (int64, error)
 	RequestJobCancel(ctx context.Context, arg RequestJobCancelParams) (Job, error)
 	RequestRunCancel(ctx context.Context, arg RequestRunCancelParams) error
 	RequeueJob(ctx context.Context, arg RequeueJobParams) (Job, error)
 	RequeueOutbox(ctx context.Context, arg RequeueOutboxParams) (int64, error)
 	RescheduleOutbox(ctx context.Context, arg RescheduleOutboxParams) (int64, error)
 	ResetReleaseHosts(ctx context.Context, arg ResetReleaseHostsParams) error
-	ResetRunJob(ctx context.Context, id uuid.UUID) error
+	ResetRunJob(ctx context.Context, arg ResetRunJobParams) error
 	ResetThrottle(ctx context.Context, arg ResetThrottleParams) error
 	ResolveApiToken(ctx context.Context, arg ResolveApiTokenParams) (ResolveApiTokenRow, error)
 	ResolveRegistryCredential(ctx context.Context, arg ResolveRegistryCredentialParams) (ResolveRegistryCredentialRow, error)
@@ -637,15 +698,24 @@ type Querier interface {
 	RunCreatorIsMember(ctx context.Context, arg RunCreatorIsMemberParams) (bool, error)
 	RunVisible(ctx context.Context, arg RunVisibleParams) (bool, error)
 	RunnerSlots(ctx context.Context, runnerID uuid.UUID) (RunnerSlotsRow, error)
+	SaveFailedUpdateFeedCheck(ctx context.Context, arg SaveFailedUpdateFeedCheckParams) error
+	SaveUnchangedUpdateFeedState(ctx context.Context, arg SaveUnchangedUpdateFeedStateParams) error
+	SaveVerifiedUpdateFeedState(ctx context.Context, arg SaveVerifiedUpdateFeedStateParams) (int64, error)
+	ScanGitHubAppClientSecrets(ctx context.Context, arg ScanGitHubAppClientSecretsParams) ([]ScanGitHubAppClientSecretsRow, error)
+	ScanGitHubAppPrivateKeys(ctx context.Context, arg ScanGitHubAppPrivateKeysParams) ([]ScanGitHubAppPrivateKeysRow, error)
+	ScanGitHubAppWebhookSecrets(ctx context.Context, arg ScanGitHubAppWebhookSecretsParams) ([]ScanGitHubAppWebhookSecretsRow, error)
+	ScanGitLabApplicationSecrets(ctx context.Context, arg ScanGitLabApplicationSecretsParams) ([]ScanGitLabApplicationSecretsRow, error)
 	ScanInstanceSettingSecrets(ctx context.Context, arg ScanInstanceSettingSecretsParams) ([]ScanInstanceSettingSecretsRow, error)
 	ScanNotificationConfigs(ctx context.Context, arg ScanNotificationConfigsParams) ([]ScanNotificationConfigsRow, error)
 	ScanOidcProviderSecrets(ctx context.Context, arg ScanOidcProviderSecretsParams) ([]ScanOidcProviderSecretsRow, error)
 	ScanRegistryPasswords(ctx context.Context, arg ScanRegistryPasswordsParams) ([]ScanRegistryPasswordsRow, error)
+	ScanRepositoryApiTokens(ctx context.Context, arg ScanRepositoryApiTokensParams) ([]ScanRepositoryApiTokensRow, error)
 	ScanRepositoryDeployKeys(ctx context.Context, arg ScanRepositoryDeployKeysParams) ([]ScanRepositoryDeployKeysRow, error)
 	ScanRepositoryPreviousDeployKeys(ctx context.Context, arg ScanRepositoryPreviousDeployKeysParams) ([]ScanRepositoryPreviousDeployKeysRow, error)
 	ScanRepositoryWebhookSecrets(ctx context.Context, arg ScanRepositoryWebhookSecretsParams) ([]ScanRepositoryWebhookSecretsRow, error)
 	ScanSecretValues(ctx context.Context, arg ScanSecretValuesParams) ([]ScanSecretValuesRow, error)
 	ScanTotpSecrets(ctx context.Context, arg ScanTotpSecretsParams) ([]ScanTotpSecretsRow, error)
+	ScanUpdateFeedStates(ctx context.Context, arg ScanUpdateFeedStatesParams) ([]ScanUpdateFeedStatesRow, error)
 	ScrubOrganizationLogs(ctx context.Context, arg ScrubOrganizationLogsParams) (int64, error)
 	SecretScopeOfJob(ctx context.Context, arg SecretScopeOfJobParams) (SecretScopeOfJobRow, error)
 	SetDeployTargetHostPendingKey(ctx context.Context, arg SetDeployTargetHostPendingKeyParams) (DeployTargetHost, error)
@@ -671,14 +741,16 @@ type Querier interface {
 	SettleDeployments(ctx context.Context, arg SettleDeploymentsParams) ([]SettleDeploymentsRow, error)
 	ShiftDeployTargetHostPositions(ctx context.Context, arg ShiftDeployTargetHostPositionsParams) error
 	SignInProviderActive(ctx context.Context, arg SignInProviderActiveParams) (bool, error)
-	StartAttempt(ctx context.Context, id uuid.UUID) (JobAttempt, error)
-	StartRun(ctx context.Context, id uuid.UUID) error
+	StartAttempt(ctx context.Context, arg StartAttemptParams) (JobAttempt, error)
+	StartRun(ctx context.Context, arg StartRunParams) error
 	SupersedeDataKey(ctx context.Context, id uuid.UUID) (int64, error)
 	SupersedeDecidedApproval(ctx context.Context, arg SupersedeDecidedApprovalParams) (int64, error)
 	SupersedeOlderHostChecks(ctx context.Context, arg SupersedeOlderHostChecksParams) error
 	SupersedeOlderPending(ctx context.Context, arg SupersedeOlderPendingParams) ([]SupersedeOlderPendingRow, error)
 	SupersedeSecretVersions(ctx context.Context, arg SupersedeSecretVersionsParams) error
 	SyncDeployTargetHostPaths(ctx context.Context, arg SyncDeployTargetHostPathsParams) error
+	SyncDeployTargetHostProjects(ctx context.Context, arg SyncDeployTargetHostProjectsParams) error
+	TakeGitLabFlow(ctx context.Context, arg TakeGitLabFlowParams) (TakeGitLabFlowRow, error)
 	TakeOidcFlow(ctx context.Context, arg TakeOidcFlowParams) (TakeOidcFlowRow, error)
 	TakeRateLimit(ctx context.Context, arg TakeRateLimitParams) (TakeRateLimitRow, error)
 	TakeWebauthnChallenge(ctx context.Context, arg TakeWebauthnChallengeParams) ([]byte, error)
@@ -691,7 +763,7 @@ type Querier interface {
 	TouchMembership(ctx context.Context, arg TouchMembershipParams) error
 	TouchNotificationDevice(ctx context.Context, arg TouchNotificationDeviceParams) (bool, error)
 	TouchRepositoryDelivery(ctx context.Context, arg TouchRepositoryDeliveryParams) error
-	TouchRun(ctx context.Context, id uuid.UUID) error
+	TouchRun(ctx context.Context, arg TouchRunParams) error
 	TouchRunner(ctx context.Context, arg TouchRunnerParams) error
 	TouchSecretsUsed(ctx context.Context, arg TouchSecretsUsedParams) error
 	TouchServerInstance(ctx context.Context, id uuid.UUID) (int64, error)
@@ -706,12 +778,14 @@ type Querier interface {
 	TryLockWebhookPartitions(ctx context.Context) (bool, error)
 	TryOutboxLock(ctx context.Context, lockKey int64) (bool, error)
 	TryRetentionLock(ctx context.Context, lockKey int64) (bool, error)
+	TryUpdateCheckLock(ctx context.Context, lockKey int64) (bool, error)
 	UnlinkRepository(ctx context.Context, arg UnlinkRepositoryParams) (Repository, error)
 	UnlockKeyRekey(ctx context.Context) (bool, error)
 	UnreadableLogPartitions(ctx context.Context) ([]string, error)
 	UpdateDeployTarget(ctx context.Context, arg UpdateDeployTargetParams) (DeployTarget, error)
 	UpdateDeployTargetHostAddress(ctx context.Context, arg UpdateDeployTargetHostAddressParams) (DeployTargetHost, error)
 	UpdateEnvironmentRules(ctx context.Context, arg UpdateEnvironmentRulesParams) (Environment, error)
+	UpdateGitLabApplication(ctx context.Context, arg UpdateGitLabApplicationParams) (UpdateGitLabApplicationRow, error)
 	UpdateInstanceSetting(ctx context.Context, arg UpdateInstanceSettingParams) (int64, error)
 	UpdateNotificationChannel(ctx context.Context, arg UpdateNotificationChannelParams) (NotificationChannel, error)
 	UpdateNotificationRule(ctx context.Context, arg UpdateNotificationRuleParams) (NotificationRule, error)
@@ -730,6 +804,7 @@ type Querier interface {
 	UpsertBlob(ctx context.Context, arg UpsertBlobParams) (Blob, error)
 	UpsertBlobOwner(ctx context.Context, arg UpsertBlobOwnerParams) error
 	UpsertCommitStatus(ctx context.Context, arg UpsertCommitStatusParams) (CommitStatusReport, error)
+	UpsertGitLabConnection(ctx context.Context, arg UpsertGitLabConnectionParams) (uuid.UUID, error)
 	UpsertHostCheck(ctx context.Context, arg UpsertHostCheckParams) (uuid.UUID, error)
 	UpsertNotificationMute(ctx context.Context, arg UpsertNotificationMuteParams) error
 	UpsertUserPreferences(ctx context.Context, arg UpsertUserPreferencesParams) (time.Time, error)

@@ -135,8 +135,8 @@ describe('the page around them', () => {
     expect(text).not.toContain('dhow_ing_');
     const links = within(panel).getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      'https://github.com/Khaymah/dhow/blob/main/docs/guides/ingest.md',
-      'https://github.com/Khaymah/dhow/blob/main/docs/guides/ingest-action.md',
+      'https://khaymah.github.io/dhow/ar/guides/ingest.html',
+      'https://khaymah.github.io/dhow/ar/guides/ingest-action.html',
     ]);
   });
 

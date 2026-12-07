@@ -42,7 +42,7 @@ func leakyController() *system.Controller {
 	host.Free = warnFree
 	host.Put(engine.MPTCPEnabledPath, "1\n", 0o644)
 	host.Put(engine.KernelReleasePath, leakyKernel+"\n", 0o444)
-	return system.NewController(health, system.NewMetaService(support.FakeQueries{}, doctorBuild)).
+	return system.NewController(health, system.NewMetaService(support.FakeQueries{})).
 		WithDoctor(system.NewDoctorService(health, doctorBuild, system.DoctorOptions{
 			Host: host, StateDir: privateStateDir, Clock: fixedClock{err: errors.New(leakyHost)}, Now: func() time.Time { return doctorNow },
 		}))
@@ -92,7 +92,7 @@ func TestDoctorRunsTheChecksOnceForQuickCalls(t *testing.T) {
 	pings := &atomic.Int32{}
 	now := doctorNow
 	health := system.NewHealthService(countingDB{pings}, support.FakeMigrations{}, support.DiscardLogger())
-	c := system.NewController(health, system.NewMetaService(support.FakeQueries{}, doctorBuild)).
+	c := system.NewController(health, system.NewMetaService(support.FakeQueries{})).
 		WithDoctor(system.NewDoctorService(health, doctorBuild, system.DoctorOptions{
 			Host: fakesys.New(), StateDir: privateStateDir, Now: func() time.Time { return now },
 		}))

@@ -76,7 +76,7 @@ func (s *Service) liveChannel(ctx context.Context, item outbox.Item) (sqlc.Notif
 
 func (s *Service) disableChannel(ctx context.Context, ch sqlc.NotificationChannel, reason string, failures int) error {
 	return dbtx.Run(ctx, s.db, func(q *sqlc.Queries) error {
-		row, err := q.DisableNotificationChannel(ctx, sqlc.DisableNotificationChannelParams{ID: ch.Id, Reason: reason})
+		row, err := q.DisableNotificationChannel(ctx, sqlc.DisableNotificationChannelParams{OrganizationID: ch.OrganizationId, ID: ch.Id, Reason: reason})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -102,9 +102,13 @@ func (s *Service) Settled(ctx context.Context, item outbox.Item, res outbox.Resu
 	if item.ChannelID == nil || item.EventName == EventTest && res.OK() {
 		return
 	}
+	if item.OrganizationID == nil {
+		s.log.WarnContext(ctx, "notification channel health was not saved because the item has no organization", "item_id", item.ID.String())
+		return
+	}
 	q := s.queries()
 	if res.OK() {
-		if err := q.RecordNotificationSuccess(ctx, *item.ChannelID); err != nil {
+		if err := q.RecordNotificationSuccess(ctx, sqlc.RecordNotificationSuccessParams{OrganizationID: *item.OrganizationID, ID: *item.ChannelID}); err != nil {
 			s.log.WarnContext(ctx, "notification channel health could not be saved", "channel_id", item.ChannelID.String(), "error", err)
 		}
 		return
@@ -113,7 +117,7 @@ func (s *Service) Settled(ctx context.Context, item outbox.Item, res outbox.Resu
 		res.Code == CodeNoRecipient {
 		return
 	}
-	row, err := q.RecordNotificationFailure(ctx, *item.ChannelID)
+	row, err := q.RecordNotificationFailure(ctx, sqlc.RecordNotificationFailureParams{OrganizationID: *item.OrganizationID, ID: *item.ChannelID})
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			s.log.WarnContext(ctx, "notification channel health could not be saved", "channel_id", item.ChannelID.String(), "error", err)

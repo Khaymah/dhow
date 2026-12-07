@@ -14,9 +14,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	config "github.com/Khaymah/dhow/apps/runner/internal/Config"
 	sandbox "github.com/Khaymah/dhow/apps/runner/internal/Sandbox"
+	"github.com/Khaymah/dhow/internal/netguard"
 	runnerv1 "github.com/Khaymah/dhow/packages/proto/gen/go/dhow/runner/v1"
 )
 
@@ -29,10 +31,11 @@ const (
 )
 
 var (
-	ErrShortImageName = errors.New("the image must start with its registry host, because short names are off")
-	ErrImageID        = errors.New("podman did not return the image ID")
-	ErrDynamicAgent   = errors.New("the runner binary asks for a dynamic loader, which would come from the job's image; build it with CGO_ENABLED=0")
-	imageIDPattern    = regexp.MustCompile(`^[a-f0-9]{64}$`)
+	ErrShortImageName       = errors.New("the image must start with its registry host, because short names are off")
+	ErrImageID              = errors.New("podman did not return the image ID")
+	ErrIsolationUnsupported = errors.New("this runner cannot give the job the isolation level it asks for")
+	ErrDynamicAgent         = errors.New("the runner binary asks for a dynamic loader, which would come from the job's image; build it with CGO_ENABLED=0")
+	imageIDPattern          = regexp.MustCompile(`^[a-f0-9]{64}$`)
 )
 
 type Driver struct {
@@ -42,6 +45,11 @@ type Driver struct {
 	paths       paths
 	levels      []runnerv1.Isolation
 	skipPull    bool
+	guard       netguard.Dialer
+	maxBytes    int64
+	maxAge      time.Duration
+	store       sync.RWMutex
+	pinned      map[string]int
 	log         *slog.Logger
 	mu          sync.Mutex
 	live        map[string][]idRange
@@ -94,7 +102,14 @@ func New(ctx context.Context, o Options) (*Driver, error) {
 	if len(levels) == 0 {
 		levels = []runnerv1.Isolation{runnerv1.Isolation_ISOLATION_CONTAINER}
 	}
-	return &Driver{binary: binary, attemptsDir: o.Config.AttemptsDir(), agentPath: agentPath, paths: p, levels: levels, skipPull: o.SkipPull, log: o.Log, live: map[string][]idRange{}}, nil
+	maxBytes, maxAge := o.Config.ImageStoreMax, o.Config.ImageMaxAge
+	if maxBytes <= 0 {
+		maxBytes = config.DefaultImageStoreMax
+	}
+	if maxAge <= 0 {
+		maxAge = config.DefaultImageMaxAge
+	}
+	return &Driver{binary: binary, attemptsDir: o.Config.AttemptsDir(), agentPath: agentPath, paths: p, levels: levels, skipPull: o.SkipPull, guard: netguard.Dialer{Policy: netguard.Policy{Allowed: o.Config.EgressAllowPrivate}}, maxBytes: maxBytes, maxAge: maxAge, pinned: map[string]int{}, log: o.Log, live: map[string][]idRange{}}, nil
 }
 
 func (d *Driver) Name() string { return "podman" }
@@ -119,6 +134,9 @@ func (d *Driver) Cleanup(ctx context.Context, runnerID string) error {
 		}
 	}
 	d.unmountLeftovers(ctx)
+	if err := d.pruneImages(ctx); err != nil {
+		d.log.Warn("could not prune the image store at startup", "error", err.Error())
+	}
 	return d.removeOwned(ctx, d.attemptsDir)
 }
 
@@ -141,6 +159,9 @@ func sandboxName(spec sandbox.PrepareSpec) (string, string) {
 }
 
 func (d *Driver) Prepare(ctx context.Context, spec sandbox.PrepareSpec) (sandbox.Sandbox, error) {
+	if spec.Isolation == runnerv1.Isolation_ISOLATION_GVISOR {
+		return nil, fmt.Errorf("%w: gVisor is not built yet", ErrIsolationUnsupported)
+	}
 	r := d.runner()
 	ws, ok := d.slotOf(spec.Workspace)
 	if !ok {
@@ -162,10 +183,11 @@ func (d *Driver) Prepare(ctx context.Context, spec sandbox.PrepareSpec) (sandbox
 		return nil, fmt.Errorf("%w: %w", sandbox.ErrSandbox, err)
 	}
 	l.inputsDir = inputs
-	imageID, labels, err := d.pull(ctx, spec.Image, spec.AuthFile)
+	imageID, labels, err := d.acquireImage(ctx, spec.Image, spec.AuthFile)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", sandbox.ErrImagePull, err)
 	}
+	defer d.unpin(imageID)
 	if _, err := r.run(ctx, createArgs(spec, l, d.paths.seccompFile, imageID)...); err != nil {
 		return nil, fmt.Errorf("%w: %w", sandbox.ErrSandbox, err)
 	}
@@ -199,6 +221,9 @@ func (d *Driver) pull(ctx context.Context, image, authFile string) (string, map[
 	if d.skipPull {
 		out, err = r.run(ctx, "image", "inspect", "--format", "{{.Id}}", "--", image)
 	} else {
+		if err := d.checkRegistry(ctx, image); err != nil {
+			return "", nil, err
+		}
 		args := []string{"pull", "--quiet"}
 		if authFile != "" {
 			args = append(args, "--authfile", authFile)

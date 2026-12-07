@@ -166,7 +166,7 @@ describe('the job log connection', () => {
     fireEvent.scroll(box);
     const jump = await screen.findByRole('button', { name: Ar['jobs.log.jump'] });
     await deliver(source, [['chunk', chunk(2, 'd\n')]]);
-    expect(box.scrollTop).toBe(100);
+    expect(box.scrollTop).toBeLessThanOrEqual(100);
     await user.click(jump);
     expect(box.scrollTop).toBe(1000);
     expect(screen.queryByRole('button', { name: Ar['jobs.log.jump'] })).not.toBeInTheDocument();

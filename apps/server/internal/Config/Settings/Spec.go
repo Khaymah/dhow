@@ -16,6 +16,10 @@ const (
 	EnvRateLimitInvitesOrg   = "DHOW_RATE_LIMIT_INVITES_ORG"
 	EnvLogRetentionDays      = "DHOW_LOG_RETENTION_DAYS"
 	EnvJobLogMaxBytes        = "DHOW_JOB_LOG_MAX_BYTES"
+	EnvUpdateCheck           = "DHOW_UPDATE_CHECK"
+	EnvUpdatePolicy          = "DHOW_UPDATE_POLICY"
+	EnvUpdateWindow          = "DHOW_UPDATE_WINDOW"
+	EnvUpdateChannel         = "DHOW_UPDATE_CHANNEL"
 )
 
 type Group string
@@ -26,10 +30,11 @@ const (
 	GroupPasswords     Group = "passwords"
 	GroupRateLimits    Group = "rate-limits"
 	GroupLogs          Group = "logs"
+	GroupUpdates       Group = "updates"
 )
 
 func Groups() []Group {
-	return []Group{GroupMail, GroupOrganizations, GroupPasswords, GroupRateLimits, GroupLogs}
+	return []Group{GroupMail, GroupOrganizations, GroupPasswords, GroupRateLimits, GroupLogs, GroupUpdates}
 }
 
 func ParseGroup(v string) (Group, bool) {
@@ -72,6 +77,10 @@ var keys = []Key{
 	{GroupRateLimits, "InvitesPerOrganization", EnvRateLimitInvitesOrg, KindInt, false, "200"},
 	{GroupLogs, "RetentionDays", EnvLogRetentionDays, KindInt, false, "30"},
 	{GroupLogs, "JobLogMaxBytes", EnvJobLogMaxBytes, KindInt, false, "67108864"},
+	{GroupUpdates, "Check", EnvUpdateCheck, KindString, false, UpdateCheckOn},
+	{GroupUpdates, "Policy", EnvUpdatePolicy, KindString, false, UpdatePolicyNotify},
+	{GroupUpdates, "Window", EnvUpdateWindow, KindString, false, ""},
+	{GroupUpdates, "Channel", EnvUpdateChannel, KindString, false, UpdateChannelStable},
 }
 
 func Keys() []Key { return append([]Key(nil), keys...) }

@@ -15,6 +15,7 @@ import (
 	keys "github.com/Khaymah/dhow/apps/server/internal/Core/Keys"
 	migrations "github.com/Khaymah/dhow/apps/server/internal/Database/Migrations"
 	"github.com/Khaymah/dhow/internal/buildinfo"
+	"github.com/Khaymah/dhow/internal/updater"
 )
 
 const (
@@ -25,6 +26,7 @@ const (
 func main() {
 	if err := run(context.Background(), os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "dhow-server:", err)
+		printFix(os.Stderr, err, config.LocaleFromEnv())
 		os.Exit(exitCode(err))
 	}
 }
@@ -41,6 +43,10 @@ func exitCode(err error) int {
 	var keyring *keys.Error
 	if errors.As(err, &keyring) {
 		return keyring.ExitCode()
+	}
+	var gate updater.GateError
+	if errors.As(err, &gate) {
+		return gate.ExitCode()
 	}
 	return 1
 }
@@ -59,17 +65,26 @@ func run(ctx context.Context, args []string) error {
 		return runKeys(ctx, args[1:])
 	case args[0] == commandBackup:
 		return runBackupSignals(ctx, args[1:])
+	case args[0] == app.CommandUpdate:
+		return runUpdate(ctx, args[1:])
 	case installer.IsCommand(args[0]):
 		return runInstaller(ctx, args)
 	default:
-		return fmt.Errorf("unknown command %q; run without arguments to start the server, or use %q, %q, %q, %q, %q, %q, %q or %q",
-			args[0], commandHealthcheck, commandVersion, app.CommandMigrate, app.CommandKeys, commandBackup, installer.CommandInstall, installer.CommandDoctor, installer.CommandUninstall)
+		return fmt.Errorf("unknown command %q; run without arguments to start the server, or use %q, %q, %q, %q, %q, %q, %q, %q or %q",
+			args[0], commandHealthcheck, commandVersion, app.CommandMigrate, app.CommandKeys, commandBackup, app.CommandUpdate, installer.CommandInstall, installer.CommandDoctor, installer.CommandUninstall)
 	}
 }
 
 func runMigrate(ctx context.Context, args []string) error {
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(ctx, stopSignals()...)
 	defer stop()
+	opts, handled, err := parseAgainstBackup(args)
+	if handled {
+		if err != nil {
+			return err
+		}
+		return runMigrateAgainstBackup(ctx, opts)
+	}
 	return app.RunMigrate(ctx, args, os.Stdout)
 }
 
@@ -80,7 +95,7 @@ func runKeys(ctx context.Context, args []string) error {
 }
 
 func runBackupSignals(ctx context.Context, args []string) error {
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(ctx, stopSignals()...)
 	defer stop()
 	return runBackup(ctx, args)
 }
@@ -89,13 +104,14 @@ func runInstaller(ctx context.Context, args []string) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return installer.Main(ctx, args, installer.App{
-		Sys:     installer.NewHost(),
-		DB:      installer.PostgresChecker{},
-		In:      os.Stdin,
-		InFD:    installer.StdinFD(os.Stdin),
-		Out:     os.Stdout,
-		Locale:  config.LocaleFromEnv(),
-		Version: buildinfo.Get().Version,
+		Sys:         installer.NewHost(),
+		DB:          installer.PostgresChecker{},
+		In:          os.Stdin,
+		InFD:        installer.StdinFD(os.Stdin),
+		Out:         os.Stdout,
+		Locale:      config.LocaleFromEnv(),
+		UpdateCheck: config.UpdateCheckFromEnv(),
+		Version:     buildinfo.Get().Version,
 	}, os.Stderr)
 }
 

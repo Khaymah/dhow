@@ -18,7 +18,7 @@ func (s *Service) Unlinked(ctx context.Context, q *sqlc.Queries, org, project uu
 		return err
 	}
 	for _, id := range ids {
-		if err := s.cancelLocked(ctx, q, id, nil, models.ReasonRepositoryUnlinked); err != nil {
+		if err := s.cancelLocked(ctx, q, org, id, nil, models.ReasonRepositoryUnlinked); err != nil {
 			return err
 		}
 	}

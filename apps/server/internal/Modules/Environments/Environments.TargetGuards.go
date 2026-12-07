@@ -34,3 +34,30 @@ func (s *Service) checkKeyNameFree(ctx context.Context, q *sqlc.Queries, env mod
 	}
 	return nil
 }
+
+func (s *Service) validateHostInputs(hosts []models.HostInput) ([]string, []int, error) {
+	if len(hosts) < 1 || len(hosts) > models.MaxTargetHosts {
+		return nil, nil, apperrors.ValidationFailed(invalid(fieldHosts))
+	}
+	names, ports := make([]string, 0, len(hosts)), make([]int, 0, len(hosts))
+	for i, h := range hosts {
+		host, ae := normalizeHost(h.Host, hostField(i, fieldHost))
+		if ae != nil {
+			return nil, nil, ae
+		}
+		port := models.DefaultSSHPort
+		if h.Port != nil {
+			port = *h.Port
+		}
+		if !validPort(port) {
+			return nil, nil, apperrors.ValidationFailed(invalid(hostField(i, fieldPort)))
+		}
+		for j := range names {
+			if names[j] == host && ports[j] == port {
+				return nil, nil, apperrors.TargetDuplicate()
+			}
+		}
+		names, ports = append(names, host), append(ports, port)
+	}
+	return names, ports, nil
+}

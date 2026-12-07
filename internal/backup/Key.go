@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"regexp"
 	"syscall"
 )
 
@@ -17,8 +18,14 @@ const (
 	minDistinctKeyBytes = 20
 )
 
+var inheritedPath = regexp.MustCompile(`^/dev/fd/[0-9]+$`)
+
 func ReadKeyFile(path string) ([]byte, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0) //nolint:gosec // The operator names the key file.
+	flags := os.O_RDONLY | syscall.O_NONBLOCK | syscall.O_CLOEXEC
+	if !inheritedPath.MatchString(path) {
+		flags |= syscall.O_NOFOLLOW
+	}
+	f, err := os.OpenFile(path, flags, 0) //nolint:gosec // The operator names the key file.
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s: %w", ErrKeyFile, path, err)
 	}
@@ -41,10 +48,10 @@ func ReadKeyFile(path string) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %s: %w", ErrKeyFile, path, err)
 	}
 	defer clear(data)
-	return parseKey(data, path)
+	return ParseKey(data, path)
 }
 
-func parseKey(data []byte, path string) ([]byte, error) {
+func ParseKey(data []byte, path string) ([]byte, error) {
 	if len(data) > keyFileMaxBytes {
 		return nil, fmt.Errorf("%w: %s is larger than %d bytes", ErrKeyFile, path, keyFileMaxBytes)
 	}

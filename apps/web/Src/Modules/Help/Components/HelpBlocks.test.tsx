@@ -35,7 +35,7 @@ describe('HelpBlocks', () => {
         ],
       },
     ]);
-    expect(screen.getByRole('link', { name: /jobs/ })).toHaveAttribute('href', 'https://github.com/Khaymah/dhow/blob/main/docs/guides/jobs.md');
+    expect(screen.getByRole('link', { name: /jobs/ })).toHaveAttribute('href', 'https://khaymah.github.io/dhow/ar/guides/jobs.html');
     expect(screen.getByRole('link', { name: /repo/ })).toHaveAttribute('href', 'https://github.com/Khaymah/dhow/issues');
   });
 
@@ -44,6 +44,8 @@ describe('HelpBlocks', () => {
     ['a data link', { Type: 'link', Kind: 'external', Text: 'x', Href: 'data:text/html,hi' }],
     ['another host', { Type: 'link', Kind: 'external', Text: 'x', Href: 'https://evil.example/Khaymah/dhow' }],
     ['a host that starts like ours', { Type: 'link', Kind: 'external', Text: 'x', Href: 'https://github.com/Khaymah/dhow.evil.example' }],
+    ['a docs host that starts like ours', { Type: 'link', Kind: 'external', Text: 'x', Href: 'https://khaymah.github.io/dhow.evil.example' }],
+    ['a docs lookalike host', { Type: 'link', Kind: 'external', Text: 'x', Href: 'https://khaymah.github.io.evil.example/dhow' }],
     ['a bad docs path', { Type: 'link', Kind: 'doc', Text: 'x', Doc: '../../etc/passwd.md' }],
   ] as const)('shows %s as plain text, not as a link', (_name, node) => {
     show([{ Type: 'paragraph', Inline: [node] }]);

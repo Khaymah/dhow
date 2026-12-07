@@ -113,7 +113,7 @@ journalctl -u dhow | grep setup_url
 | Setting | Effect |
 |---|---|
 | `User=dhow`, `NoNewPrivileges=yes`, `CapabilityBoundingSet=` (empty), `AmbientCapabilities=` | The process runs unprivileged and can never gain a capability, not even through a setuid binary. Port 8080 needs none. |
-| `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `StateDirectory=dhow dhow/blobs` | The whole file system is read-only for Dhow, `/home`, `/root` and `/run/user` are hidden, `/tmp` is private, and only `/var/lib/dhow` is writable. systemd creates `/var/lib/dhow/blobs` (`0700`) for artifacts and the cache. |
+| `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `ReadOnlyPaths=/usr/local/bin /etc/systemd`, `StateDirectory=dhow dhow/blobs dhow/update` | The whole file system is read-only for Dhow, `/home`, `/root` and `/run/user` are hidden, `/tmp` is private, and only `/var/lib/dhow` is writable. systemd creates `/var/lib/dhow/blobs` (`0700`) for artifacts and the cache, and `/var/lib/dhow/update` for the update request and its status. Dhow cannot write to `/usr/local/bin` or `/etc/systemd`. |
 | `PrivateDevices=yes`, `DevicePolicy=closed`, `PrivateUsers=yes`, `PrivateIPC=yes` | No physical devices, a user namespace with only `dhow` and root mapped, and private System V IPC. |
 | `ProtectKernelTunables=yes`, `ProtectKernelModules=yes`, `ProtectKernelLogs=yes`, `ProtectControlGroups=yes`, `ProtectClock=yes`, `ProtectHostname=yes`, `ProtectProc=invisible`, `ProcSubset=pid` | The kernel, cgroups, the clock and the host name cannot be changed, and other processes are invisible. |
 | `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX` | Only IP and Unix sockets, no netlink or raw packets. |
@@ -138,17 +138,17 @@ The unit orders itself after `postgresql.service` and `postgresql-18.service` wh
    dhow-server healthcheck
    ```
 
+If you copied the update units from `deploy/systemd/` and enabled them, the **Update now** button appears in the **Updates** page, and `sudo dhow-server update rollback` is enough to go back afterwards. The steps are in [Upgrading with the update button](upgrades.md#upgrading-with-the-update-button) and [Rolling back after an update with a root command](upgrades.md#rolling-back-after-an-update-with-a-root-command). Without these units the upgrade stays the steps above.
+
 Migrations run when Dhow starts, under a lock, so only one process migrates at a time. If a migration fails Dhow does not start and the old schema stays. To try the migrations before you upgrade, and to go back to the previous release, see [Upgrades and rolling back](upgrades.md). Going back with the binary alone is enough in most cases; you need the backup when a migration raised the database floor.
 
 ## Back up and restore
 
 ```sh
-runuser -u postgres -- pg_dump -d dhow --format=custom > /root/dhow-$(date +%F).dump
-tar -C /etc -czf /root/dhow-etc-$(date +%F).tar.gz dhow
-chmod 600 /root/dhow-*
+sudo CREDENTIALS_DIRECTORY=/etc/dhow/credentials dhow-server backup create
 ```
 
-Copy both files somewhere other than this host. The copy of `/etc/dhow` holds the keyring. To restore, stop Dhow, restore the database with `pg_restore --clean --if-exists --no-owner -d dhow` as a superuser, put `/etc/dhow` back with the same secret key and the same keyring, and start Dhow again. At start, Dhow compares the check values in the database with the keyring and stops when they do not match.
+The backup is encrypted and holds the database and `/etc/dhow` with the keyring. The installer creates the backup key at `/etc/dhow/credentials/dhow-backup-key` and never changes it when it exists. Copy the key and the backup somewhere other than this host, and do not store them together. To restore, stop Dhow, run `dhow-server backup restore FILE --key-file /etc/dhow/credentials/dhow-backup-key --in-place --force --confirm replace-dhow`, then start Dhow. At start, Dhow compares the check values in the database with the keyring and stops when they do not match. The options, the limit, the number of kept backups, the daily backup and the exit codes are in [Backup and restore](backup.md).
 
 ## Uninstall
 

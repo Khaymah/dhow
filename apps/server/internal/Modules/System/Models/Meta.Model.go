@@ -9,9 +9,6 @@ type Build struct {
 }
 
 type Meta struct {
-	Version       string
-	Commit        string
-	Build         Build
 	SetupRequired bool
 }
 
@@ -29,6 +26,8 @@ type DoctorCheck struct {
 	Status DoctorStatus
 	Title  string
 	Fix    string
+
+	DocsPath string
 }
 
 type DoctorReport struct {

@@ -13,6 +13,7 @@ import (
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
 	keys "github.com/Khaymah/dhow/apps/server/internal/Core/Keys"
 	migrations "github.com/Khaymah/dhow/apps/server/internal/Database/Migrations"
+	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 	"github.com/Khaymah/dhow/internal/buildinfo"
 )
 
@@ -24,18 +25,16 @@ func Run(ctx context.Context) error {
 	log := config.NewLogger(cfg)
 	build := buildinfo.Get()
 	log.Info("starting dhow-server", "version", build.Version, "commit", build.Commit, "go", build.GoVersion)
+	warnDeprecations(cfg, log)
 	if cfg.Dev {
 		log.Warn("DHOW_DEV=true: plain HTTP and unencrypted database connections are allowed. Never use this in production.")
 	}
-
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
 	provider, err := OpenKeyring(cfg.Keyring)
 	if err != nil {
 		return holdKeyring(ctx, err, cfg, log)
 	}
-
 	pool, err := config.OpenDatabase(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
@@ -68,6 +67,7 @@ func Run(ctx context.Context) error {
 		return err
 	}
 	defer wired.Close()
+	ReportComposeProjectDuplicates(ctx, sqlc.New(pool), log)
 	stopSettings := StartSettings(ctx, wired.Settings)
 	defer stopSettings()
 	setupURL, created, err := wired.Identity.EnsureSetupToken(ctx)
@@ -98,6 +98,8 @@ func Run(ctx context.Context) error {
 	defer stopMaintenance()
 	stopNotifications := StartNotifications(ctx, wired.Notifications)
 	defer stopNotifications()
+	stopUpdates := StartUpdates(ctx, wired.Updates)
+	defer stopUpdates()
 	stopEvents := StartEvents(ctx, wired.Options.Events)
 	defer stopEvents()
 	servers := []served{{srv: NewHTTPServer(cfg, wired.Handler, log), attrs: []any{"public_url", cfg.PublicURL.String()}}}
@@ -114,6 +116,12 @@ func Run(ctx context.Context) error {
 		s.srv.RegisterOnShutdown(wired.Options.Events.Drain)
 	}
 	return serveAll(ctx, servers, log)
+}
+
+func warnDeprecations(cfg config.Config, log *slog.Logger) {
+	for _, n := range cfg.Deprecations {
+		log.Warn("an environment variable was renamed and the old name will stop working", "old", n.Old, "new", n.New, "since", n.Since, "removed_in", n.RemovedIn)
+	}
 }
 
 type served struct {

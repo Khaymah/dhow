@@ -23,6 +23,8 @@ const (
 
 const HealthcheckTimeout = 3 * time.Second
 
+const OrganizationsPerUserMax = 20
+
 const (
 	DatabaseMaxConns    = 20
 	DatabaseMaxIdleTime = 5 * time.Minute

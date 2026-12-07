@@ -208,7 +208,7 @@ func policyFailure(res apptest.Response) bool {
 
 func requestFor(rule policy.Rule, fx fixture, c *apptest.Client) apptest.Request {
 	path := strings.NewReplacer(
-		"{id}", fx.orgA, "{runnerId}", fx.runnerID, "{tokenId}", fx.tokenID, "{jobId}", fx.jobID, "{providerId}", "corp",
+		"{id}", fx.orgA, "{runnerId}", fx.runnerID, "{tokenId}", fx.tokenID, "{jobId}", fx.jobID, "{providerId}", "corp", "{applicationId}", "00000000-0000-7000-8000-000000000009",
 	).Replace(rule.Path)
 	if strings.HasPrefix(rule.Path, "/organizations/{id}/") && !strings.Contains(rule.Path, "{runnerId}") && !strings.Contains(rule.Path, "{tokenId}") &&
 		!strings.Contains(rule.Path, "{jobId}") {
@@ -250,7 +250,7 @@ func requestFor(rule policy.Rule, fx fixture, c *apptest.Client) apptest.Request
 	case rule.Method == http.MethodPut && rule.Path == "/me/release-notes-seen":
 		req.Body = map[string]string{"Version": "1.0.0"}
 	case rule.Method == http.MethodPost && rule.Path == "/organizations/{id}/runner-registration-tokens":
-		req.Body = map[string]any{}
+		req.Body = map[string]any{"CurrentFactor": map[string]string{"Method": "password", "Password": "not the password"}}
 	case rule.Method == http.MethodPost && rule.Path == "/organizations/{id}/jobs":
 		req.Body = map[string]any{"Name": "Route table job", "Spec": apptest.SimpleSpec()}
 	case rule.Method == http.MethodPatch:

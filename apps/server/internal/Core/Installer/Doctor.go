@@ -30,13 +30,14 @@ type DoctorOptions struct {
 }
 
 type Doctor struct {
-	Sys      System
-	Det      Detection
-	A        Answers
-	M        Messages
-	Probe    ProbeIDs
-	Settings SettingsReader
-	b        *Builder
+	Sys         System
+	Det         Detection
+	A           Answers
+	M           Messages
+	Probe       ProbeIDs
+	Settings    SettingsReader
+	UpdateCheck string
+	b           *Builder
 }
 
 type ProbeIDs func() (string, error)
@@ -64,7 +65,7 @@ func (app App) Doctor(ctx context.Context, opts DoctorOptions) error {
 		return ErrUnhealthy
 	}
 	det := Detect(ctx, app.Sys)
-	d := Doctor{Sys: app.Sys, Det: det, A: a, M: m, Probe: func() (string, error) { return RandomHex(8) }}
+	d := Doctor{Sys: app.Sys, Det: det, A: a, M: m, UpdateCheck: app.UpdateCheck, Probe: func() (string, error) { return RandomHex(8) }}
 	if reader, ok := app.DB.(SettingsReader); ok {
 		d.Settings = reader
 	}
@@ -107,6 +108,7 @@ func (d Doctor) Run(ctx context.Context) []Finding {
 	out = append(out, d.resources()...)
 	out = append(out, d.disk()...)
 	out = append(out, d.settingSources(ctx)...)
+	out = append(out, d.feedFindings(ctx)...)
 	return append(out, engine.KernelMPTCP(d.Sys, d.M))
 }
 
@@ -119,7 +121,9 @@ func (d Doctor) nativeChecks(ctx context.Context) []Finding {
 	}
 	out = append(out, d.unitDrift(), d.permissions(), d.secrets())
 	out = append(out, d.keyring(ctx)...)
+	out = append(out, d.backupKey(), d.pgDump(ctx), d.updaterTLS(ctx))
 	out = append(out, d.service(ctx))
+	out = append(out, d.hostFindings(ctx)...)
 	return append(out, d.health(ctx)...)
 }
 
@@ -132,6 +136,7 @@ func (d Doctor) composeChecks(ctx context.Context) []Finding {
 		{ConfigDir, modeRootDir.Perm}, {ComposeDir, modeRootDir.Perm}, {ComposeEnvPath, modeRootPrivate.Perm},
 	}))
 	out = append(out, d.keyring(ctx)...)
+	out = append(out, d.backupKey())
 	res, err := d.Sys.Run(ctx, composeCmd("ps", "--status", "running", "--services"))
 	running := err == nil && bytes.Contains(res.Stdout, []byte("dhow")) && bytes.Contains(res.Stdout, []byte("postgres"))
 	if running {

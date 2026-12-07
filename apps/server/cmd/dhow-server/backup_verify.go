@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"text/tabwriter"
 
@@ -40,14 +41,18 @@ type backupContent struct {
 	keyring  []byte
 }
 
-func readBackupFile(path string, key []byte, stage string) (content backupContent, retErr error) {
+func readBackupFile(path string, key []byte, stage string, staged ...string) (content backupContent, retErr error) {
 	f, _, err := openBackupFile(path)
 	if err != nil {
 		return backupContent{}, err
 	}
 	defer func() { retErr = errors.Join(retErr, f.Close()) }()
 	sink := func(m backup.Manifest, p backup.Part, r io.Reader) error {
-		data, err := consumePart(stage, m, p, r)
+		target := stage
+		if len(staged) > 0 && !slices.Contains(staged, p.Name) {
+			target = ""
+		}
+		data, err := consumePart(target, m, p, r)
 		if p.Name == backup.PartConfig {
 			content.keyring = data
 		}
@@ -121,22 +126,29 @@ func checkBackupKeyring(ctx context.Context, content backupContent) (*keys.Keyri
 	return ring, nil
 }
 
+func verifyBackupFile(ctx context.Context, path string, key []byte) (backup.Manifest, error) {
+	content, err := readBackupFile(path, key, "")
+	if err != nil {
+		return backup.Manifest{}, err
+	}
+	ring, err := checkBackupKeyring(ctx, content)
+	if err != nil {
+		return backup.Manifest{}, err
+	}
+	ring.Destroy()
+	return content.manifest, nil
+}
+
 func backupVerifyCommand(ctx context.Context, host backupHost, opts backupOptions) error {
 	key, err := loadBackupKey(host, opts.KeyFile)
 	if err != nil {
 		return err
 	}
 	defer clear(key)
-	content, err := readBackupFile(opts.File, key, "")
+	m, err := verifyBackupFile(ctx, opts.File, key)
 	if err != nil {
 		return err
 	}
-	ring, err := checkBackupKeyring(ctx, content)
-	if err != nil {
-		return err
-	}
-	ring.Destroy()
-	m := content.manifest
 	l := &lines{w: host.Out}
 	l.printf("Backup is intact: %s", opts.File)
 	l.printf("Version %s, schema %d, floor %s, taken %s", m.DhowVersion, m.SchemaVersion, m.SchemaFloor, m.CreatedAt.Format(timestampLayout))

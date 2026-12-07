@@ -12,6 +12,7 @@ import (
 )
 
 const (
+	ownerID   = "0190a1b2-0000-7000-8000-000000000001"
 	webDigest = "ghcr.io/acme/web@sha256:0000000000000000000000000000000000000000000000000000000000000001"
 	dbDigest  = "registry.example.com:5000/db@sha256:0000000000000000000000000000000000000000000000000000000000000002"
 	deployDir = "/srv/app"
@@ -230,16 +231,20 @@ func TestImagesInputParsing(t *testing.T) {
 }
 
 func TestTheOverrideFileHoldsExactlyTheImages(t *testing.T) {
-	raw, err := policy.Override(map[string]string{"web": webDigest, "db": dbDigest})
+	raw, err := policy.Override(map[string]string{"web": webDigest, "db": dbDigest}, ownerID)
 	require.NoError(t, err)
-	assert.Equal(t, "services:\n    db:\n        image: "+dbDigest+"\n    web:\n        image: "+webDigest+"\n", string(raw))
+	label := "        labels:\n            io.dhow.target: " + ownerID + "\n"
+	assert.Equal(t, "services:\n    db:\n        image: "+dbDigest+"\n"+label+"    web:\n        image: "+webDigest+"\n"+label, string(raw))
 
-	_, err = policy.Override(map[string]string{"web": "ghcr.io/acme/web:1"})
+	_, err = policy.Override(map[string]string{"web": "ghcr.io/acme/web:1"}, ownerID)
 	require.ErrorIs(t, err, policy.ErrImages)
-	_, err = policy.Override(map[string]string{"we: b": webDigest})
+	_, err = policy.Override(map[string]string{"we: b": webDigest}, ownerID)
+	require.ErrorIs(t, err, policy.ErrImages)
+	_, err = policy.Override(map[string]string{"web": webDigest}, "web")
 	require.ErrorIs(t, err, policy.ErrImages)
 
-	res, code := check(t, raw, policy.Options{})
-	require.Empty(t, code)
-	assert.Len(t, res.Images, 2)
+	images, owner, err := policy.ParseOverride(raw)
+	require.NoError(t, err)
+	assert.Len(t, images, 2)
+	assert.Equal(t, ownerID, owner)
 }

@@ -194,6 +194,11 @@ func (h *composeHost) runningImages(project string) []string {
 	return out
 }
 
+func (h *composeHost) serviceContainers(project, service string) []string {
+	return strings.Fields(h.tryExec("docker", "ps", "--all", "--quiet",
+		"--filter", "label=com.docker.compose.project="+project, "--filter", "label=com.docker.compose.service="+service))
+}
+
 func (h *composeHost) prepare(t *testing.T, path, project string) {
 	t.Helper()
 	docker(t, "exec", "-u", "deploy", h.name, "mkdir", "-p", path)

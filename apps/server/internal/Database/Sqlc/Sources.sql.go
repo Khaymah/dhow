@@ -160,7 +160,7 @@ func (q *Queries) GetProjectState(ctx context.Context, arg GetProjectStateParams
 }
 
 const getRepositoryByHook = `-- name: GetRepositoryByHook :one
-SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."ProjectId", r."Provider", r."ConnectionId", r."ExternalId", r."FullName", r."CloneUrl", r."Transport", r."DefaultBranch", r."HostKey", r."HostKeyConfirmedAt", r."HostKeyConfirmedByUserId", r."PendingHostKey", r."PendingHostKeyFetchedAt", r."DeployKeyPublic", r."DeployKeySealed", r."PreviousDeployKeyPublic", r."PreviousDeployKeySealed", r."PreviousDeployKeyExpiresAt", r."WebhookSecretSealed", r."HookId", r."LastDeliveryAt", r."CreatedByUserId", p."State" AS "ProjectState"
+SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."ProjectId", r."Provider", r."ConnectionId", r."ExternalId", r."FullName", r."CloneUrl", r."Transport", r."DefaultBranch", r."HostKey", r."HostKeyConfirmedAt", r."HostKeyConfirmedByUserId", r."PendingHostKey", r."PendingHostKeyFetchedAt", r."DeployKeyPublic", r."DeployKeySealed", r."PreviousDeployKeyPublic", r."PreviousDeployKeySealed", r."PreviousDeployKeyExpiresAt", r."WebhookSecretSealed", r."HookId", r."LastDeliveryAt", r."CreatedByUserId", r."SetupMode", r."ApiTokenSealed", r."ApiTokenExpiresAt", r."ApiTokenRenewingUntil", r."ApiTokenLostAt", r."ApiTokenRenewalUnsupportedAt", p."State" AS "ProjectState"
 FROM "Repositories" r
 JOIN "Projects" p ON p."Id" = r."ProjectId" AND p."OrganizationId" = r."OrganizationId"
 WHERE r."HookId" = $1 AND r."Provider" = $2 AND NOT r."IsDeleted" AND NOT p."IsDeleted"
@@ -207,13 +207,19 @@ func (q *Queries) GetRepositoryByHook(ctx context.Context, arg GetRepositoryByHo
 		&i.Repository.HookId,
 		&i.Repository.LastDeliveryAt,
 		&i.Repository.CreatedByUserId,
+		&i.Repository.SetupMode,
+		&i.Repository.ApiTokenSealed,
+		&i.Repository.ApiTokenExpiresAt,
+		&i.Repository.ApiTokenRenewingUntil,
+		&i.Repository.ApiTokenLostAt,
+		&i.Repository.ApiTokenRenewalUnsupportedAt,
 		&i.ProjectState,
 	)
 	return i, err
 }
 
 const getRepositoryByProject = `-- name: GetRepositoryByProject :one
-SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId"
+SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt", "ApiTokenRenewalUnsupportedAt"
 FROM "Repositories"
 WHERE "ProjectId" = $1 AND "OrganizationId" = $2 AND NOT "IsDeleted"
 `
@@ -254,6 +260,12 @@ func (q *Queries) GetRepositoryByProject(ctx context.Context, arg GetRepositoryB
 		&i.HookId,
 		&i.LastDeliveryAt,
 		&i.CreatedByUserId,
+		&i.SetupMode,
+		&i.ApiTokenSealed,
+		&i.ApiTokenExpiresAt,
+		&i.ApiTokenRenewingUntil,
+		&i.ApiTokenLostAt,
+		&i.ApiTokenRenewalUnsupportedAt,
 	)
 	return i, err
 }
@@ -269,7 +281,7 @@ VALUES (
     $9, $10, $11, $12,
     $13, $14, $15, $16, $16
 )
-RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId"
+RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt", "ApiTokenRenewalUnsupportedAt"
 `
 
 type InsertRepositoryParams struct {
@@ -339,6 +351,12 @@ func (q *Queries) InsertRepository(ctx context.Context, arg InsertRepositoryPara
 		&i.HookId,
 		&i.LastDeliveryAt,
 		&i.CreatedByUserId,
+		&i.SetupMode,
+		&i.ApiTokenSealed,
+		&i.ApiTokenExpiresAt,
+		&i.ApiTokenRenewingUntil,
+		&i.ApiTokenLostAt,
+		&i.ApiTokenRenewalUnsupportedAt,
 	)
 	return i, err
 }
@@ -346,11 +364,11 @@ func (q *Queries) InsertRepository(ctx context.Context, arg InsertRepositoryPara
 const insertWebhookDelivery = `-- name: InsertWebhookDelivery :one
 INSERT INTO "WebhookDeliveries" (
     "Provider", "HookId", "DeliveryId", "PayloadDigest", "OrganizationId", "RepositoryId", "Event", "Ref", "Sha", "Outcome",
-    "Reason", "CreatedAt", "UpdatedAt"
+    "Reason", "Note", "CreatedAt", "UpdatedAt"
 )
 VALUES (
     $1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10, $11, $12, $12
+    $8, $9, $10, $11, $12, $13, $13
 )
 RETURNING "Id", "CreatedAt"
 `
@@ -367,6 +385,7 @@ type InsertWebhookDeliveryParams struct {
 	Sha            pgtype.Text
 	Outcome        string
 	Reason         pgtype.Text
+	Note           pgtype.Text
 	Now            time.Time
 }
 
@@ -388,6 +407,7 @@ func (q *Queries) InsertWebhookDelivery(ctx context.Context, arg InsertWebhookDe
 		arg.Sha,
 		arg.Outcome,
 		arg.Reason,
+		arg.Note,
 		arg.Now,
 	)
 	var i InsertWebhookDeliveryRow
@@ -396,7 +416,7 @@ func (q *Queries) InsertWebhookDelivery(ctx context.Context, arg InsertWebhookDe
 }
 
 const lockRepositoryByProject = `-- name: LockRepositoryByProject :one
-SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId"
+SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt", "ApiTokenRenewalUnsupportedAt"
 FROM "Repositories"
 WHERE "ProjectId" = $1 AND "OrganizationId" = $2 AND NOT "IsDeleted"
 FOR UPDATE
@@ -438,6 +458,12 @@ func (q *Queries) LockRepositoryByProject(ctx context.Context, arg LockRepositor
 		&i.HookId,
 		&i.LastDeliveryAt,
 		&i.CreatedByUserId,
+		&i.SetupMode,
+		&i.ApiTokenSealed,
+		&i.ApiTokenExpiresAt,
+		&i.ApiTokenRenewingUntil,
+		&i.ApiTokenLostAt,
+		&i.ApiTokenRenewalUnsupportedAt,
 	)
 	return i, err
 }
@@ -529,9 +555,10 @@ func (q *Queries) TryLockWebhookPartitions(ctx context.Context) (bool, error) {
 const unlinkRepository = `-- name: UnlinkRepository :one
 UPDATE "Repositories"
 SET "IsDeleted" = true, "DeployKeySealed" = NULL, "PreviousDeployKeySealed" = NULL, "WebhookSecretSealed" = NULL,
+    "ApiTokenSealed" = NULL, "ApiTokenExpiresAt" = NULL, "ApiTokenLostAt" = NULL, "ApiTokenRenewingUntil" = NULL, "ApiTokenRenewalUnsupportedAt" = NULL,
     "PendingHostKey" = NULL, "PendingHostKeyFetchedAt" = NULL, "UpdatedAt" = $1
 WHERE "Id" = $2 AND "OrganizationId" = $3 AND NOT "IsDeleted"
-RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId"
+RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt", "ApiTokenRenewalUnsupportedAt"
 `
 
 type UnlinkRepositoryParams struct {
@@ -571,6 +598,12 @@ func (q *Queries) UnlinkRepository(ctx context.Context, arg UnlinkRepositoryPara
 		&i.HookId,
 		&i.LastDeliveryAt,
 		&i.CreatedByUserId,
+		&i.SetupMode,
+		&i.ApiTokenSealed,
+		&i.ApiTokenExpiresAt,
+		&i.ApiTokenRenewingUntil,
+		&i.ApiTokenLostAt,
+		&i.ApiTokenRenewalUnsupportedAt,
 	)
 	return i, err
 }
@@ -594,7 +627,7 @@ SET "FullName"                   = $1,
     "WebhookSecretSealed"        = $15,
     "UpdatedAt"                  = $16
 WHERE "Id" = $17 AND "OrganizationId" = $18 AND NOT "IsDeleted"
-RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId"
+RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt", "ApiTokenRenewalUnsupportedAt"
 `
 
 type UpdateRepositoryParams struct {
@@ -668,6 +701,12 @@ func (q *Queries) UpdateRepository(ctx context.Context, arg UpdateRepositoryPara
 		&i.HookId,
 		&i.LastDeliveryAt,
 		&i.CreatedByUserId,
+		&i.SetupMode,
+		&i.ApiTokenSealed,
+		&i.ApiTokenExpiresAt,
+		&i.ApiTokenRenewingUntil,
+		&i.ApiTokenLostAt,
+		&i.ApiTokenRenewalUnsupportedAt,
 	)
 	return i, err
 }

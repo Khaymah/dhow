@@ -20,6 +20,7 @@ import { SecretsEn } from '@/I18n/Locales/Workspace/SecretsEn';
 import { TargetsEn } from '@/I18n/Locales/Workspace/TargetsEn';
 import { TargetsManageEn } from '@/I18n/Locales/Workspace/TargetsManageEn';
 import { SettingsEn } from '@/I18n/Locales/Workspace/SettingsEn';
+import { UpdatesEn } from '@/I18n/Locales/Workspace/UpdatesEn';
 import { ShellEn } from '@/I18n/Locales/Workspace/ShellEn';
 import type { TWorkspaceMessages } from '@/I18n/Messages';
 
@@ -50,7 +51,7 @@ export const WorkspaceEn: TWorkspaceMessages = {
   'status.retry': 'Try again',
   'status.refresh': 'Refresh server status',
   'status.refreshing': 'Refreshing the status',
-  'status.build.title': 'Version',
+  'status.build.title': 'Setup status',
   'status.build.version': 'Version number',
   'status.build.commit': 'Commit',
   'status.build.setup': 'First-time setup',
@@ -416,6 +417,7 @@ export const WorkspaceEn: TWorkspaceMessages = {
   ...HomeEn,
   ...OrgPagesEn,
   ...SettingsEn,
+  ...UpdatesEn,
   ...OidcSettingsEn,
   ...SecretsEn,
   ...EnvironmentsEn,

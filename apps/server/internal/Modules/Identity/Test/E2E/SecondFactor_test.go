@@ -181,7 +181,7 @@ func TestAMemberWhoJoinsLaterGetsTheirOwnGracePeriod(t *testing.T) {
 	env.Clock.Advance(30 * 24 * time.Hour)
 	owner = env.SeedSession(uuid.MustParse(owner.UserID))
 
-	issued := owner.MustInvite(org, "late@example.com", "admin")
+	issued := owner.MustInviteWith(org, "late@example.com", "admin", fresh())
 	require.Equal(t, http.StatusOK, env.AcceptNew(issued.Token, "Late Joiner", "a long password for the late joiner").Status)
 	late, res := env.Login("late@example.com", "a long password for the late joiner")
 	require.Equal(t, http.StatusOK, res.Status, string(res.Raw))

@@ -63,10 +63,10 @@ func (s *Service) reserve(ctx context.Context, now time.Time, keys ...throttleKe
 
 func (s *Service) settleSuccess(ctx context.Context, now time.Time, account, ip throttleKey) error {
 	return dbtx.Run(ctx, s.db, func(q *sqlc.Queries) error {
-		if err := q.ResetThrottle(ctx, sqlc.ResetThrottleParams{Key: account.key, Now: now}); err != nil {
+		if err := q.RefundThrottle(ctx, sqlc.RefundThrottleParams{Key: ip.key, Free: int32(ip.free), Now: now}); err != nil { //nolint:gosec // ip.free is a small constant.
 			return err
 		}
-		return q.RefundThrottle(ctx, sqlc.RefundThrottleParams{Key: ip.key, Free: int32(ip.free), Now: now}) //nolint:gosec // ip.free is a small constant.
+		return q.ResetThrottle(ctx, sqlc.ResetThrottleParams{Key: account.key, Now: now})
 	})
 }
 

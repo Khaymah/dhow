@@ -5,10 +5,6 @@ import (
 	runnerv1 "github.com/Khaymah/dhow/packages/proto/gen/go/dhow/runner/v1"
 )
 
-func driverIsolation(cfg config.Config) []runnerv1.Isolation {
-	levels := []runnerv1.Isolation{runnerv1.Isolation_ISOLATION_CONTAINER}
-	if cfg.Driver == config.DriverPodman && cfg.RunscPath != "" {
-		levels = append(levels, runnerv1.Isolation_ISOLATION_GVISOR)
-	}
-	return levels
+func driverIsolation(_ config.Config) []runnerv1.Isolation {
+	return []runnerv1.Isolation{runnerv1.Isolation_ISOLATION_CONTAINER}
 }

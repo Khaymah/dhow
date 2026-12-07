@@ -189,3 +189,13 @@ SET "Failures" = GREATEST("Failures" - 1, 0),
     "LockedUntil" = CASE WHEN "Failures" - 1 < @free::integer THEN NULL ELSE "LockedUntil" END,
     "UpdatedAt" = @now
 WHERE "Key" = @key;
+
+-- name: GetRunnerThrottleLock :one
+SELECT "LockedUntil"
+FROM "RunnerThrottles"
+WHERE "Key" = @key;
+
+-- name: ClearRunnerThrottle :exec
+UPDATE "RunnerThrottles"
+SET "Failures" = 0, "LockedUntil" = NULL, "UpdatedAt" = @now
+WHERE "Key" = @key AND "Failures" > 0;

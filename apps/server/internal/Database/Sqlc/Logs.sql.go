@@ -18,14 +18,15 @@ UPDATE "JobAttempts"
 SET "LastSeq" = $1, "LogBytes" = $2,
     "LogTruncatedAt" = CASE WHEN $3::boolean THEN COALESCE("LogTruncatedAt", now()) ELSE "LogTruncatedAt" END,
     "UpdatedAt" = now()
-WHERE "Id" = $4
+WHERE "OrganizationId" = $4 AND "Id" = $5
 `
 
 type AdvanceAttemptLogParams struct {
-	LastSeq   int64
-	LogBytes  int64
-	Truncated bool
-	ID        uuid.UUID
+	LastSeq        int64
+	LogBytes       int64
+	Truncated      bool
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
 }
 
 func (q *Queries) AdvanceAttemptLog(ctx context.Context, arg AdvanceAttemptLogParams) error {
@@ -33,6 +34,7 @@ func (q *Queries) AdvanceAttemptLog(ctx context.Context, arg AdvanceAttemptLogPa
 		arg.LastSeq,
 		arg.LogBytes,
 		arg.Truncated,
+		arg.OrganizationID,
 		arg.ID,
 	)
 	return err
@@ -311,17 +313,23 @@ func (q *Queries) LogPartitionReady(ctx context.Context) (bool, error) {
 const markLateResultLogged = `-- name: MarkLateResultLogged :exec
 UPDATE "JobAttempts"
 SET "LateResultLoggedAt" = now(), "LastSeq" = $1, "LogBytes" = $2, "UpdatedAt" = now()
-WHERE "Id" = $3 AND "LateResultLoggedAt" IS NULL
+WHERE "OrganizationId" = $3 AND "Id" = $4 AND "LateResultLoggedAt" IS NULL
 `
 
 type MarkLateResultLoggedParams struct {
-	LastSeq  int64
-	LogBytes int64
-	ID       uuid.UUID
+	LastSeq        int64
+	LogBytes       int64
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
 }
 
 func (q *Queries) MarkLateResultLogged(ctx context.Context, arg MarkLateResultLoggedParams) error {
-	_, err := q.db.Exec(ctx, markLateResultLogged, arg.LastSeq, arg.LogBytes, arg.ID)
+	_, err := q.db.Exec(ctx, markLateResultLogged,
+		arg.LastSeq,
+		arg.LogBytes,
+		arg.OrganizationID,
+		arg.ID,
+	)
 	return err
 }
 

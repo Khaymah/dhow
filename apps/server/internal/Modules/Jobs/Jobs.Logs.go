@@ -194,7 +194,7 @@ func (s *Service) Append(ctx context.Context, ref *runnerv1.LeaseRef, chunks []*
 		}
 		if plan.lastSeq != a.LastSeq || plan.bytes != a.LogBytes || plan.truncates {
 			if err := q.AdvanceAttemptLog(ctx, sqlc.AdvanceAttemptLogParams{
-				LastSeq: plan.lastSeq, LogBytes: plan.bytes, Truncated: plan.truncates, ID: a.Id,
+				OrganizationID: a.OrganizationId, LastSeq: plan.lastSeq, LogBytes: plan.bytes, Truncated: plan.truncates, ID: a.Id,
 			}); err != nil {
 				return err
 			}
@@ -233,7 +233,7 @@ func (s *Service) recordLateResult(ctx context.Context, attemptID uuid.UUID, o m
 			return err
 		}
 		return q.MarkLateResultLogged(ctx, sqlc.MarkLateResultLoggedParams{
-			LastSeq: row.seq, LogBytes: a.LogBytes + int64(len(line)), ID: a.Id,
+			OrganizationID: a.OrganizationId, LastSeq: row.seq, LogBytes: a.LogBytes + int64(len(line)), ID: a.Id,
 		})
 	})
 	if err != nil {

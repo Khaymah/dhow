@@ -65,7 +65,7 @@ describe('server status and its checks as pages', () => {
 
   it('opens a check from its row as a page, and the back button returns to the list', async () => {
     const { router, user, history } = await renderApp('/system');
-    await screen.findByText('v0.1.0');
+    await screen.findByText(Ar['status.build.setupDone']);
     await user.click(rowOf(Ar['status.check.migrations']));
     await page(Ar['status.check.migrations']);
     expect(router.state.location.href).toBe('/system/checks/migrations');

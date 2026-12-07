@@ -219,7 +219,7 @@ func (s *Service) grant(ctx context.Context, q *sqlc.Queries, p runnerauth.Princ
 	}); err != nil {
 		return nil, err
 	}
-	if _, err := q.MarkJobLeased(ctx, job.Id); err != nil {
+	if _, err := q.MarkJobLeased(ctx, sqlc.MarkJobLeasedParams{OrganizationID: job.OrganizationId, ID: job.Id}); err != nil {
 		return nil, err
 	}
 	return &runnerv1.SignedLeaseGrant{

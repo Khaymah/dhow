@@ -126,6 +126,17 @@ func (c *Controller) UpdateLogSettings(ctx context.Context, req gen.UpdateLogSet
 	return gen.UpdateLogSettings200JSONResponse{Success: true, Message: ptr(messageSaved), Data: data}, nil
 }
 
+func (c *Controller) SetUpdateSettings(ctx context.Context, req gen.SetUpdateSettingsRequestObject) (gen.SetUpdateSettingsResponseObject, error) {
+	if req.Body == nil {
+		return nil, apperrors.BadRequest()
+	}
+	data, err := c.save(ctx, settingspec.GroupUpdates, req.Body.Version, updateChanges(req.Body), req.Body.CurrentFactor)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SetUpdateSettings200JSONResponse{Success: true, Message: ptr(messageSaved), Data: data}, nil
+}
+
 func (c *Controller) SendTestMail(ctx context.Context, _ gen.SendTestMailRequestObject) (gen.SendTestMailResponseObject, error) {
 	to, err := c.service.SendTest(ctx)
 	if err != nil {

@@ -34,7 +34,7 @@ const (
 var (
 	ErrInvalidAnswers = engine.ErrInvalidAnswers
 	hostnameRe        = regexp.MustCompile(`^(?i)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
-	emailRe           = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
+	emailRe           = regexp.MustCompile(`^[A-Za-z0-9._%+-]+@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$`)
 )
 
 type DatabaseAnswers struct {
@@ -60,17 +60,20 @@ type Answers struct {
 	Proxy                 ProxyAnswers    `yaml:"proxy"`
 	Firewall              bool            `yaml:"firewall"`
 	InstallPackages       bool            `yaml:"install_packages"`
+	DailyBackup           bool            `yaml:"daily_backup,omitempty"`
 	BreachedPasswordCheck *bool           `yaml:"breached_password_check,omitempty"`
+	UpdateCheck           *bool           `yaml:"update_check,omitempty"`
 }
 
 func DefaultAnswers() Answers {
-	on := true
+	breached, update := true, true
 	return Answers{
 		Mode:                  ModeNative,
 		ListenAddr:            DefaultListen,
 		Database:              DatabaseAnswers{Mode: DatabaseInstall},
 		Proxy:                 ProxyAnswers{Kind: ProxyCaddy},
-		BreachedPasswordCheck: &on,
+		BreachedPasswordCheck: &breached,
+		UpdateCheck:           &update,
 	}
 }
 
@@ -110,6 +113,10 @@ func (a *Answers) normalize() {
 		on := true
 		a.BreachedPasswordCheck = &on
 	}
+	if a.UpdateCheck == nil {
+		on := true
+		a.UpdateCheck = &on
+	}
 }
 
 func (a Answers) Validate() error {
@@ -132,6 +139,9 @@ func (a Answers) Validate() error {
 	}
 	errs = append(errs, a.validateDatabase()...)
 	errs = append(errs, a.validateProxy()...)
+	if a.DailyBackup && a.Mode != ModeNative {
+		add("daily_backup", "the daily backup timer only applies to mode native; for compose, schedule dhow-server backup create with cron")
+	}
 	if len(errs) > 0 {
 		return fmt.Errorf("%w:\n%w", ErrInvalidAnswers, errors.Join(errs...))
 	}
@@ -215,6 +225,10 @@ func (a Answers) TrustedProxies() string {
 
 func (a Answers) BreachedCheck() bool {
 	return a.BreachedPasswordCheck == nil || *a.BreachedPasswordCheck
+}
+
+func (a Answers) UpdateCheckEnabled() bool {
+	return a.UpdateCheck == nil || *a.UpdateCheck
 }
 
 func (a Answers) Marshal() ([]byte, error) {

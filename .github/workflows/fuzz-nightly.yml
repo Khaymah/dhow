@@ -40,6 +40,7 @@ jobs:
     timeout-minutes: ${{ inputs.fuzztime == '60m' && 80 || 50 }}
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
         target: ${{ fromJSON(needs.targets.outputs.targets) }}
     steps:

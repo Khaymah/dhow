@@ -13,13 +13,13 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 );
 
 describe('useMeta', () => {
-  it('loads the version, the commit and whether setup is pending', async () => {
+  it('loads whether setup is pending and nothing about the build', async () => {
     stubFetch(() => envelope(META_BODY));
     const { result } = renderHook(() => useMeta(), { wrapper });
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
     });
-    expect(result.current.data).toEqual({ Version: 'v0.1.0', Commit: '2e39188', SetupRequired: false });
+    expect(result.current.data).toEqual({ SetupRequired: false });
   });
 
   it('exposes a typed ApiError when the server is down', async () => {

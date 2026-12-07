@@ -18,12 +18,12 @@ UPDATE "JobAttempts"
 SET "LastSeq" = @last_seq, "LogBytes" = @log_bytes,
     "LogTruncatedAt" = CASE WHEN @truncated::boolean THEN COALESCE("LogTruncatedAt", now()) ELSE "LogTruncatedAt" END,
     "UpdatedAt" = now()
-WHERE "Id" = @id;
+WHERE "OrganizationId" = @organization_id AND "Id" = @id;
 
 -- name: MarkLateResultLogged :exec
 UPDATE "JobAttempts"
 SET "LateResultLoggedAt" = now(), "LastSeq" = @last_seq, "LogBytes" = @log_bytes, "UpdatedAt" = now()
-WHERE "Id" = @id AND "LateResultLoggedAt" IS NULL;
+WHERE "OrganizationId" = @organization_id AND "Id" = @id AND "LateResultLoggedAt" IS NULL;
 
 -- name: NotifyLogAppended :exec
 SELECT pg_notify('dhow_log_appended', @payload::text);

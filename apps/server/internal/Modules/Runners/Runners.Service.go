@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	auth "github.com/Khaymah/dhow/apps/server/internal/Core/Auth"
 	eventbus "github.com/Khaymah/dhow/apps/server/internal/Core/EventBus"
 	runnerauth "github.com/Khaymah/dhow/apps/server/internal/Core/RunnerAuth"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
@@ -29,6 +30,7 @@ type Options struct {
 	DB        DB
 	Keys      *runnerauth.Keys
 	Bus       Publisher
+	Factors   auth.FactorConfirmer
 	Origin    string
 	PublicURL string
 	Dev       bool
@@ -40,6 +42,7 @@ type Service struct {
 	db        DB
 	keys      *runnerauth.Keys
 	bus       Publisher
+	factors   auth.FactorConfirmer
 	origin    string
 	publicURL string
 	dev       bool
@@ -54,7 +57,7 @@ func NewService(o Options) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{db: o.DB, keys: o.Keys, bus: o.Bus, origin: o.Origin, publicURL: o.PublicURL, dev: o.Dev, log: o.Log, now: now}
+	return &Service{db: o.DB, keys: o.Keys, bus: o.Bus, factors: o.Factors, origin: o.Origin, publicURL: o.PublicURL, dev: o.Dev, log: o.Log, now: now}
 }
 
 func (s *Service) queries() *sqlc.Queries { return sqlc.New(s.db) }

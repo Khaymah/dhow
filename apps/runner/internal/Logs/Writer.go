@@ -30,7 +30,11 @@ func (w *Writer) Write(b []byte) (int, error) {
 	if w.closed {
 		return len(b), nil
 	}
-	w.buf = append(w.buf, w.ms.Write(b)...)
+	masked, err := w.ms.Write(b)
+	if err != nil {
+		return 0, err
+	}
+	w.buf = append(w.buf, masked...)
 	if err := w.cut(false, false); err != nil {
 		return 0, err
 	}
@@ -77,6 +81,6 @@ func (w *Writer) Close() error {
 		return nil
 	}
 	w.closed = true
-	w.buf = append(w.buf, w.ms.Flush()...)
+	w.buf = append(w.buf, w.ms.Close()...)
 	return w.cut(true, true)
 }

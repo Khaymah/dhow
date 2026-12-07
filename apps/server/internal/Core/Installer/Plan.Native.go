@@ -20,6 +20,7 @@ func (b *Builder) nativeSteps() []Step {
 		DirStep(b.Sys, b.M.T(KeyStepCredentialsDir), CredentialsDir, modeRootDir),
 		b.track(SecretFileStep(b.Sys, b.M.T(KeyStepSecretKey), SecretKeyPath, generateSecretKey)),
 		b.track(SecretFileStep(b.Sys, b.M.T(KeyStepKeyring), KeyringPath, generateKeyring)),
+		SecretFileStep(b.Sys, b.M.T(KeyStepBackupKey), BackupKeyPath, generateSecretKey),
 	)
 	if b.A.Database.Mode == DatabaseInstall {
 		steps = append(steps, b.track(b.databaseStep()))
@@ -35,7 +36,8 @@ func (b *Builder) nativeSteps() []Step {
 		b.answersStep(),
 		b.startStep(),
 	)
-	return steps
+	steps = append(steps, b.backupSteps()...)
+	return append(steps, b.updateSteps()...)
 }
 
 func generateSecretKey() ([]byte, error) {

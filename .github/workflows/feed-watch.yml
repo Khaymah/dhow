@@ -1,0 +1,191 @@
+name: Feed watch
+
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: feed-watch
+  cancel-in-progress: false
+
+jobs:
+  freshness:
+    name: Check how long the feed has left
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      resign: ${{ steps.expiry.outputs.resign }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Fetch the signed update metadata
+        id: branch
+        env:
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: deploy/release/fetch-metadata.sh "$REPOSITORY" "$RUNNER_TEMP/tuf-metadata" | tee -a "$GITHUB_OUTPUT"
+      - name: Work out the time left of each role
+        if: steps.branch.outputs.exists == 'true'
+        id: expiry
+        shell: bash
+        env:
+          LIVE_URL: https://khaymah.github.io/dhow/updates/
+        run: |
+          go run ./deploy/release/feed check-expiry \
+            -meta "$RUNNER_TEMP/tuf-metadata" \
+            -issue-file "$RUNNER_TEMP/issue.md" \
+            -live-url "$LIVE_URL" \
+            -live-issue-file "$RUNNER_TEMP/live.md" | tee -a "$GITHUB_OUTPUT"
+      - name: Open an issue when a role is low
+        if: steps.expiry.outputs.low == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh label create feed-expiry --description "The signed update feed is expiring" --color B60205 2> /dev/null || true
+          open=$(gh issue list --label feed-expiry --state open --json number --jq 'length')
+          if [[ "$open" != "0" ]]; then
+            echo "an issue is already open"
+            exit 0
+          fi
+          gh issue create --label feed-expiry --title "The update feed is close to its expiry" --body-file "$RUNNER_TEMP/issue.md"
+      - name: Open an issue when the live site differs from the branch
+        if: steps.expiry.outputs.live_mismatch == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh label create feed-live --description "The live update feed differs from the branch" --color B60205 2> /dev/null || true
+          open=$(gh issue list --label feed-live --state open --json number --jq 'length')
+          if [[ "$open" != "0" ]]; then
+            echo "an issue is already open"
+            exit 0
+          fi
+          gh issue create --label feed-live --title "The live update feed does not match the branch" --body-file "$RUNNER_TEMP/live.md"
+
+  resign:
+    name: Sign again now
+    needs: freshness
+    if: needs.freshness.outputs.resign == 'true'
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+      issues: write
+    uses: ./.github/workflows/feed.yml
+
+  monitor:
+    name: Compare the targets with the signed checksums
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    env:
+      IDENTITY_BASE: https://github.com/${{ github.repository }}/.github/workflows/release.yml@refs/tags/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Fetch the signed update metadata
+        id: branch
+        env:
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: deploy/release/fetch-metadata.sh "$REPOSITORY" "$RUNNER_TEMP/tuf-metadata" | tee -a "$GITHUB_OUTPUT"
+      - name: Download and verify the signed checksums of every release
+        if: steps.branch.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tags=$(go run ./deploy/release/feed monitor -meta "$RUNNER_TEMP/tuf-metadata" -list)
+          for tag in $tags; do
+            if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::the signed targets name a release that is not a tag: $tag"
+              exit 1
+            fi
+            dir="$RUNNER_TEMP/sums/$tag"
+            mkdir -p "$dir"
+            gh release download "$tag" --dir "$dir" --pattern SHA256SUMS --pattern SHA256SUMS.sigstore.json --pattern dhow-release.json
+            cosign verify-blob \
+              --bundle "$dir/SHA256SUMS.sigstore.json" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity "${IDENTITY_BASE}${tag}" \
+              "$dir/SHA256SUMS"
+          done
+      - name: Compare every archive and release file of the targets with the signed checksums
+        if: steps.branch.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          status=0
+          go run ./deploy/release/feed monitor -meta "$RUNNER_TEMP/tuf-metadata" -sums-dir "$RUNNER_TEMP/sums" -issue-file "$RUNNER_TEMP/mismatch.md" || status=$?
+          if [[ "$status" == "0" ]]; then
+            exit 0
+          fi
+          if [[ -f "$RUNNER_TEMP/mismatch.md" ]]; then
+            gh label create feed-mismatch --description "The signed update feed disagrees with the signed checksums" --color B60205 2> /dev/null || true
+            open=$(gh issue list --label feed-mismatch --state open --json number --jq 'length')
+            if [[ "$open" == "0" ]]; then
+              gh issue create --label feed-mismatch --title "The update feed does not match the signed checksums" --body-file "$RUNNER_TEMP/mismatch.md"
+            fi
+          fi
+          exit "$status"
+      - name: Verify the cosign signature of every image digest in the signed release files
+        if: steps.branch.outputs.exists == 'true'
+        run: |
+          go run ./deploy/release/feed monitor -meta "$RUNNER_TEMP/tuf-metadata" -sums-dir "$RUNNER_TEMP/sums" -images > "$RUNNER_TEMP/images.txt"
+          while read -r tag image; do
+            [[ -z "$tag" ]] && continue
+            cosign verify \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity "${IDENTITY_BASE}${tag}" \
+              -- "$image" > /dev/null
+            echo "verified $tag $image"
+          done < "$RUNNER_TEMP/images.txt"
+
+  report:
+    name: Open an issue when a check failed
+    needs: [freshness, monitor]
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create feed-watch --description "A check of the signed update feed failed" --color B60205 2> /dev/null || true
+          open=$(gh issue list --label feed-watch --state open --json number --jq 'length')
+          if [[ "$open" != "0" ]]; then
+            echo "an issue is already open"
+            exit 0
+          fi
+          gh issue create --label feed-watch \
+            --title "A check of the update feed failed" \
+            --body "A step of the daily feed check failed: $RUN_URL
+
+          This can be a missing or expired file, a feed that does not match the signed checksums, an image whose signature does not verify, or a live site that differs from the branch. Read the run, then see docs/security/release-keys.md."

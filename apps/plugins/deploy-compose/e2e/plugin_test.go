@@ -88,6 +88,7 @@ type spec struct {
 	unsafe   bool
 	images   string
 	health   bool
+	target   string
 	knownBad map[int]string
 }
 
@@ -118,6 +119,8 @@ func pack(t *testing.T, files map[string]string) (string, string) {
 	return out, hex.EncodeToString(sum[:])
 }
 
+const ownerID = "0190a1b2-0000-7000-8000-0000000000e1"
+
 func hostID(i int) string { return fmt.Sprintf("0190a1b2-0000-7000-8000-00000000000%d", i+1) }
 
 func (d *deployment) env(s spec, key, archivePath, sum, report string) []string {
@@ -129,8 +132,12 @@ func (d *deployment) env(s spec, key, archivePath, sum, report string) []string 
 		}
 		targets = append(targets, &runnerv1.TargetHost{HostId: hostID(i), Host: h.ip, Port: sshPort, KnownHostsLine: known})
 	}
+	target := s.target
+	if target == "" {
+		target = ownerID
+	}
 	step := &runnerv1.StepTarget{
-		Name: "prod", Kind: "compose", User: "deploy", DeployPath: d.path, ReleaseId: s.release, KeepReleases: 5, Hosts: targets,
+		TargetId: target, Name: "prod", Kind: "compose", User: "deploy", DeployPath: d.path, ReleaseId: s.release, KeepReleases: 5, Hosts: targets,
 		Settings: &runnerv1.TargetSettings{BatchSize: int32(max(s.batch, 1)), ComposeProject: d.project, ComposeFile: "compose.yaml", AllowUnsafeCompose: s.unsafe},
 	}
 	vars, err := jobspec.TargetEnv(step, 0, filepath.Dir(key))

@@ -22,4 +22,13 @@ const (
 	KeySeverityError  Key = "severity.error"
 	KeySeverityWarn   Key = "severity.warning"
 	KeyAt             Key = "at"
+
+	KeyMigrateCurrent     Key = "migrate.current"
+	KeyMigrateNeeded      Key = "migrate.needed"
+	KeyMigrateUnsupported Key = "migrate.unsupported"
+	KeyMigrateInvalid     Key = "migrate.invalid"
+	KeyMigrateNoWrite     Key = "migrate.no.write"
+	KeyMigrateUnknownOpt  Key = "migrate.unknown.option"
+	KeyMigrateOptionValue Key = "migrate.option.value"
+	KeyMigrateTooMany     Key = "migrate.too.many.paths"
 )

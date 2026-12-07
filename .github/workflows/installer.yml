@@ -22,8 +22,8 @@ jobs:
           persist-credentials: false
       - name: Check the shell scripts
         run: |
-          bash -n deploy/install/get.sh deploy/install/e2e/*.sh deploy/release/dist.sh deploy/systemd/*.sh deploy/test-vm/*.sh deploy/dev/setup.sh deploy/dev/lib/*.sh deploy/dev/stack/*.sh deploy/dev/runner/*.sh
-          shellcheck deploy/install/get.sh deploy/install/e2e/*.sh deploy/release/dist.sh deploy/systemd/*.sh deploy/test-vm/*.sh
+          bash -n deploy/install/get.sh deploy/install/e2e/*.sh deploy/release/dist.sh deploy/systemd/*.sh deploy/test-vm/*.sh deploy/server-vm/*.sh deploy/dev/setup.sh deploy/dev/lib/*.sh deploy/dev/stack/*.sh deploy/dev/runner/*.sh
+          shellcheck deploy/install/get.sh deploy/install/e2e/*.sh deploy/release/dist.sh deploy/systemd/*.sh deploy/test-vm/*.sh deploy/server-vm/*.sh
           shellcheck -x deploy/dev/setup.sh
           shellcheck deploy/dev/test/fresh.sh
           shellcheck -x deploy/dev/test/settings.sh
@@ -42,6 +42,11 @@ jobs:
         run: |
           systemd-analyze security --offline=yes --no-pager deploy/systemd/dhow.service | tail -1 | tee rating.txt
           grep -Eq 'exposure level for dhow.service: [0-9.]+ (OK|SAFE|PERFECT)' rating.txt
+      - name: Rate the backup systemd unit and verify the timer
+        run: |
+          systemd-analyze security --offline=yes --no-pager deploy/systemd/dhow-backup.service | tail -1 | tee rating-backup.txt
+          grep -Eq 'exposure level for dhow-backup.service: [0-9.]+ (OK|SAFE|PERFECT)' rating-backup.txt
+          systemd-analyze verify deploy/systemd/dhow-backup.timer
       - name: Rate the runner systemd unit (MEDIUM or better, at most 6.9)
         run: |
           systemd-analyze security --offline=yes --no-pager deploy/systemd/dhow-runner.service | tail -1 | tee rating-runner.txt

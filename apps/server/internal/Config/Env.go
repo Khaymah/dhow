@@ -50,6 +50,8 @@ type Config struct {
 
 	Notify Notify
 
+	Updates Updates
+
 	Settings settingspec.Raw
 
 	OIDCProviders []OIDCProvider
@@ -58,6 +60,8 @@ type Config struct {
 	InstanceID     string
 
 	Keyring Keyring
+
+	Deprecations []DeprecationNotice
 }
 
 func LoadFromEnv() (Config, error) { return Load(os.Getenv) }
@@ -65,6 +69,12 @@ func LoadFromEnv() (Config, error) { return Load(os.Getenv) }
 func Load(getenv func(string) string) (Config, error) {
 	var cfg Config
 	var errs []error
+
+	getenv, notices, deprecationErr := applyBuildDeprecations(getenv)
+	if deprecationErr != nil {
+		errs = append(errs, deprecationErr)
+	}
+	cfg.Deprecations = notices
 
 	dev, err := parseBool(getenv(EnvDev))
 	if err != nil {
@@ -109,6 +119,10 @@ func Load(getenv func(string) string) (Config, error) {
 	var notifyErrs []error
 	if cfg.Notify, notifyErrs = loadNotify(getenv); len(notifyErrs) > 0 {
 		errs = append(errs, notifyErrs...)
+	}
+	var updateErrs []error
+	if cfg.Updates, updateErrs = loadUpdates(getenv, dev); len(updateErrs) > 0 {
+		errs = append(errs, updateErrs...)
 	}
 	if cfg.TrustedProxies, err = parseTrustedProxies(getenv(EnvTrustedProxies)); err != nil {
 		errs = append(errs, fmt.Errorf("%s: %w", EnvTrustedProxies, err))

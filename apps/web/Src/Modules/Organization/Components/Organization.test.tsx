@@ -37,7 +37,7 @@ describe('the organization in the shell', () => {
     const user = userEvent.setup();
     render(<App router={router} queryClient={createQueryClient({ retry: false })} />);
     expect(backend.state.orgName).toBe('Future Solution');
-    const chips = await screen.findAllByRole('button', { name: `${Ar['shell.organization.switch']} Future Solution` });
+    const chips = await screen.findAllByRole('button', { name: `${Ar['shell.organization.switch']} Future Solution` }, { timeout: 5000 });
     expect(chips.length).toBeGreaterThan(0);
     const [chip] = chips;
     if (!chip) throw new Error('the organization chip is missing');

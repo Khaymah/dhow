@@ -19,6 +19,22 @@ jobs:
     runs-on: ubuntu-26.04
     environment: providers
     timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: dhow
+          POSTGRES_PASSWORD: dhow-ci-only
+          POSTGRES_DB: dhow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dhow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DHOW_TEST_DATABASE_URL: postgres://dhow:dhow-ci-only@localhost:5432/dhow_test?sslmode=disable # allow-secret
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,14 +42,61 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - name: Provider tests
+      - name: GitLab.com provider test
+        env:
+          DHOW_GITLAB_URL: https://gitlab.com
+          DHOW_GITLAB_TOKEN: ${{ secrets.DHOW_GITLAB_TOKEN }}
+          DHOW_GITLAB_TEST_PROJECT: ${{ vars.DHOW_GITLAB_TEST_PROJECT }}
+        run: |
+          if [ -z "$DHOW_GITLAB_TOKEN" ] || [ -z "$DHOW_GITLAB_TEST_PROJECT" ]; then
+            echo "::error::DHOW_GITLAB_TOKEN (environment secret) and DHOW_GITLAB_TEST_PROJECT (repository variable) must be set"
+            exit 1
+          fi
+          go test -count=1 -p 1 -run 'TestARealGitLab' ./apps/server/internal/Modules/Sources/Test/E2E/
+      - name: Start GitLab CE
+        env:
+          GITLAB_CE_IMAGE: gitlab/gitlab-ce:17.11.0-ce.0
+        run: |
+          GITLAB_ROOT_PASSWORD="$(openssl rand -hex 24)" # allow-secret
+          export GITLAB_ROOT_PASSWORD
+          ce_token="glpat-$(openssl rand -hex 16)"
+          echo "::add-mask::$GITLAB_ROOT_PASSWORD"
+          echo "::add-mask::$ce_token"
+          echo "CE_TOKEN=$ce_token" >> "$GITHUB_ENV"
+          docker run -d --name gitlab-ce --hostname localhost -p 8929:8929 \
+            -e GITLAB_ROOT_PASSWORD \
+            -e GITLAB_OMNIBUS_CONFIG="external_url 'http://localhost:8929'; prometheus_monitoring['enable'] = false" \
+            "$GITLAB_CE_IMAGE" > /dev/null
+          for _ in $(seq 1 120); do
+            if curl --silent --fail --output /dev/null http://localhost:8929/-/readiness; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::GitLab CE did not become ready in 20 minutes"
+          docker logs gitlab-ce 2>&1 | tail -n 40
+          exit 1
+      - name: Prepare the GitLab CE test project
+        run: |
+          docker exec -e CE_TOKEN gitlab-ce gitlab-rails runner \
+            "u = User.find_by_username('root'); t = u.personal_access_tokens.create!(scopes: ['api'], name: 'dhow-ci', expires_at: 1.day.from_now); t.set_token(ENV['CE_TOKEN']); t.save!"
+          curl --silent --fail --output /dev/null --request POST \
+            --header "Authorization: Bearer $CE_TOKEN" \
+            --data "name=dhow-provider-test&initialize_with_readme=true&visibility=private" \
+            http://localhost:8929/api/v4/projects
+      - name: GitLab CE provider test
+        env:
+          DHOW_GITLAB_URL: http://localhost:8929
+          DHOW_GITLAB_TEST_PROJECT: root/dhow-provider-test
+        run: |
+          DHOW_GITLAB_TOKEN="$CE_TOKEN" go test -count=1 -p 1 -run 'TestARealGitLab' ./apps/server/internal/Modules/Sources/Test/E2E/
+      - name: Stop GitLab CE
+        if: always()
+        run: docker rm --force gitlab-ce > /dev/null 2>&1 || true
+      - name: GitHub provider tests
         env:
           DHOW_GITHUB_APP_ID: ${{ secrets.DHOW_GITHUB_APP_ID }}
           DHOW_GITHUB_APP_PRIVATE_KEY: ${{ secrets.DHOW_GITHUB_APP_PRIVATE_KEY }}
           DHOW_GITHUB_TEST_REPOSITORY: ${{ vars.DHOW_GITHUB_TEST_REPOSITORY }}
           DHOW_GITHUB_FORK_TOKEN: ${{ secrets.DHOW_GITHUB_FORK_TOKEN }}
-          DHOW_GITLAB_TOKEN: ${{ secrets.DHOW_GITLAB_TOKEN }}
-          DHOW_GITLAB_TEST_PROJECT: ${{ vars.DHOW_GITLAB_TEST_PROJECT }}
-        run: |
-          echo "::error::The provider tests come with M4.5 (GitHub) and M4.6 (GitLab); unset DHOW_PROVIDERS_ENABLED until they exist"
-          exit 1
+        run: go test -tags providers -race -count=1 -timeout 15m ./apps/server/internal/Modules/Sources/Test/Providers/...

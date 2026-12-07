@@ -212,11 +212,11 @@ func (s *Service) commitStart(
 		if err := s.launchDiscovery(ctx, q, run); err != nil {
 			return run, false, err
 		}
-		return run, false, q.ReleaseRunClaim(ctx, run.Id)
+		return run, false, q.ReleaseRunClaim(ctx, sqlc.ReleaseRunClaimParams{OrganizationID: run.OrganizationId, ID: run.Id})
 	}
 	digest := sha256.Sum256(p.source)
 	err = q.SetRunDefinition(ctx, sqlc.SetRunDefinitionParams{
-		ID: run.Id, DefinitionSource: text(string(p.source)), DefinitionDigest: digest[:], ImagePins: encodePins(p.pins),
+		OrganizationID: run.OrganizationId, ID: run.Id, DefinitionSource: text(string(p.source)), DefinitionDigest: digest[:], ImagePins: encodePins(p.pins),
 		Issues: encodeIssues(p.issues), Inputs: encodeInputs(p.inputs), ConcurrencyGroup: text(p.group),
 		CancelInProgress: p.compiled.plan.Concurrency != nil && p.compiled.plan.Concurrency.CancelInProgress,
 	})
@@ -225,7 +225,7 @@ func (s *Service) commitStart(
 	}
 	if p.sha != "" && !run.Sha.Valid {
 		if err := q.SetRunSource(ctx, sqlc.SetRunSourceParams{
-			ID: run.Id, DefinitionSource: text(string(p.source)), DefinitionDigest: digest[:], Sha: text(p.sha),
+			OrganizationID: run.OrganizationId, ID: run.Id, DefinitionSource: text(string(p.source)), DefinitionDigest: digest[:], Sha: text(p.sha),
 		}); err != nil {
 			return run, false, err
 		}
@@ -239,11 +239,11 @@ func (s *Service) commitStart(
 
 func (s *Service) failStart(ctx context.Context, q *sqlc.Queries, run sqlc.PipelineRun, p *prepared) error {
 	if len(p.issues) > 0 {
-		if err := q.SetRunIssues(ctx, sqlc.SetRunIssuesParams{ID: run.Id, Issues: encodeIssues(p.issues)}); err != nil {
+		if err := q.SetRunIssues(ctx, sqlc.SetRunIssuesParams{OrganizationID: run.OrganizationId, ID: run.Id, Issues: encodeIssues(p.issues)}); err != nil {
 			return err
 		}
 	}
-	if err := q.FinishRun(ctx, sqlc.FinishRunParams{ID: run.Id, State: p.state, FailureReason: p.reason}); err != nil {
+	if err := q.FinishRun(ctx, sqlc.FinishRunParams{OrganizationID: run.OrganizationId, ID: run.Id, State: p.state, FailureReason: p.reason}); err != nil {
 		return err
 	}
 	if err := s.runFinished(ctx, q, run, p.state, p.reason); err != nil {
@@ -269,7 +269,7 @@ func (s *Service) admit(ctx context.Context, q *sqlc.Queries, run sqlc.PipelineR
 				return false, err
 			}
 			for _, id := range older {
-				if err := s.cancelLocked(ctx, q, id, nil, models.ReasonCanceled); err != nil {
+				if err := s.cancelLocked(ctx, q, run.OrganizationId, id, nil, models.ReasonCanceled); err != nil {
 					return false, err
 				}
 			}
@@ -280,12 +280,12 @@ func (s *Service) admit(ctx context.Context, q *sqlc.Queries, run sqlc.PipelineR
 		}
 		if blocked {
 			if run.State == models.RunPending {
-				return false, q.QueueRun(ctx, run.Id)
+				return false, q.QueueRun(ctx, sqlc.QueueRunParams{OrganizationID: run.OrganizationId, ID: run.Id})
 			}
 			return false, nil
 		}
 	}
-	if err := q.StartRun(ctx, run.Id); err != nil {
+	if err := q.StartRun(ctx, sqlc.StartRunParams{OrganizationID: run.OrganizationId, ID: run.Id}); err != nil {
 		return false, err
 	}
 	if err := s.expand(ctx, q, run, c); err != nil {

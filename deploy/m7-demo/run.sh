@@ -12,7 +12,7 @@ usage() {
   printf 'release that works sends nothing, that the organization event stream carried the deploys, that a log of 50,000 lines\n' >&2
   printf 'downloads whole, that a server killed in the middle of a send delivers the message after it starts again, and that a dead\n' >&2
   printf 'delivery is sent after a retry. It ends with the leak sweep, widened to the Slack address, the Telegram token and the\n' >&2
-  printf 'webhook secret, with the API answers, the event stream and the inbox swept as well. Needs Docker with Compose v2 and cgroup v2.\n' >&2
+  printf 'webhook secret, with the API answers (the secrets, keys and tokens routes too), the event stream and the inbox swept as well. Needs Docker with Compose v2 and cgroup v2.\n' >&2
   printf 'Settings: DHOW_M7_PORT (8710), DHOW_M7_DB_PORT (55710), DHOW_M7_REGISTRY_PORT (55711), DHOW_M7_SUBNET (10.231.130.0/24),\n' >&2
   printf 'DHOW_DEMO_KEEP=1 keeps the stack.\n' >&2
   exit 2
@@ -50,25 +50,6 @@ export DHOW_DEMO_COMPOSE_EXTRA="$m7_dir/../m6-demo/compose.yaml:$m7_dir/compose.
 . "$m7_dir/notify.sh"
 # shellcheck source=deploy/m7-demo/scenario.sh
 . "$m7_dir/scenario.sh"
-
-plugin_images() {
-  plugin_image dhow-deploy-ssh apps/plugins/deploy-ssh/Dockerfile ssh_plugin || return 1
-  export DHOW_DEMO_DEPLOY_SSH_IMAGE=$ssh_plugin
-}
-
-hosts_up() {
-  for _ in $(seq 240); do
-    docker compose exec -T sshd test -s /etc/ssh/ssh_host_ed25519_key.pub </dev/null 2>/dev/null &&
-      docker compose exec -T sshd nc -z 127.0.0.1 22 </dev/null 2>/dev/null && return 0
-    sleep 1
-  done
-  why "sshd never became ready"
-  return 1
-}
-
-leak_sweep() {
-  DHOW_DEMO_EXPECT_TARGETS=1 DHOW_DEMO_EXPECT_NOTIFY=1 DHOW_DEMO_SWEEP_EXTRA="$captures" bash "$demo_dir/leak-sweep.sh"
-}
 
 finish() {
   local code=$?

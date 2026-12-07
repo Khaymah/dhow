@@ -294,6 +294,8 @@ type service struct {
 }
 
 func liveHost(base *fakeSys) *fakeSys {
+	base.bins["pg_dump"] = true
+	base.stdout["pg_dump --version"] = "pg_dump (PostgreSQL) 18.1 (Debian 18.1-1.pgdg13+1)\n"
 	svc := &service{}
 	pgUp := false
 	base.onRun = func(f *fakeSys, c Command) {
@@ -307,6 +309,24 @@ func liveHost(base *fakeSys) *fakeSys {
 			svc.active = true
 			f.ok["systemctl is-active --quiet dhow"] = true
 			f.ok["systemctl is-enabled --quiet dhow"] = true
+		case s == "systemctl enable --now dhow-backup.timer":
+			f.ok["systemctl is-active --quiet dhow-backup.timer"] = true
+			f.ok["systemctl is-enabled --quiet dhow-backup.timer"] = true
+		case s == "systemctl disable --now dhow-backup.timer":
+			delete(f.ok, "systemctl is-active --quiet dhow-backup.timer")
+			delete(f.ok, "systemctl is-enabled --quiet dhow-backup.timer")
+		case s == "systemctl enable dhow-update.path dhow-update.timer dhow-update-recover.service":
+			for _, name := range []string{"dhow-update.path", "dhow-update.timer", "dhow-update-recover.service"} {
+				f.ok["systemctl is-enabled --quiet "+name] = true
+			}
+		case s == "systemctl start dhow-update.path dhow-update.timer dhow-update-recover.service":
+			f.ok["systemctl is-active --quiet dhow-update.path"] = true
+			f.ok["systemctl is-active --quiet dhow-update.timer"] = true
+		case s == "systemctl disable --now dhow-update.path dhow-update.timer dhow-update-recover.service":
+			for _, name := range []string{"dhow-update.path", "dhow-update.timer", "dhow-update-recover.service"} {
+				delete(f.ok, "systemctl is-enabled --quiet "+name)
+				delete(f.ok, "systemctl is-active --quiet "+name)
+			}
 		case strings.HasPrefix(s, "systemctl enable --now postgresql"):
 			pgUp = true
 			f.ok["systemctl is-active --quiet postgresql"] = true
@@ -340,6 +360,7 @@ type fakeDB struct {
 	providers int64
 	stranded  Stranded
 	active    *[]string
+	feed      StoredFeed
 }
 
 func (d fakeDB) ServerMajor(context.Context, string) (int, error) { return d.major, d.err }
@@ -356,6 +377,8 @@ func (d fakeDB) StrandedIdentities(_ context.Context, _ string, active []string)
 	}
 	return d.stranded, d.err
 }
+
+func (d fakeDB) StoredFeed(context.Context, string) (StoredFeed, error) { return d.feed, d.err }
 
 func fsMode(p uint32) fs.FileMode { return fs.FileMode(p) }
 

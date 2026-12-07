@@ -3,10 +3,12 @@ package podman
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -137,7 +139,7 @@ func TestTheDriverNeverRunsTheMountBinaries(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(attempts, "a1"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	d := &Driver{binary: fake, attemptsDir: attempts, agentPath: "/usr/local/bin/dhow-runner", live: map[string][]idRange{}}
+	d := &Driver{binary: fake, attemptsDir: attempts, agentPath: "/usr/local/bin/dhow-runner", live: map[string][]idRange{}, log: slog.New(slog.DiscardHandler), maxBytes: 20 << 30, maxAge: time.Hour}
 	ctx := context.Background()
 	ws, err := d.Workspace(ctx, sandbox.WorkspaceSpec{AttemptID: "a1", Dir: filepath.Join(attempts, "a1"), DiskMode: config.DiskModeTmpfs, DiskBytes: 64 << 20})
 	if err != nil {

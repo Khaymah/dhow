@@ -375,6 +375,14 @@ make notify-live
 
 It reads `SLACK_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_MY_ID` from the environment, and needs `DHOW_TEST_DATABASE_URL`. A service whose variables are empty is skipped. The test prints the state and the HTTP code of each channel only, and no value of the variables. Do not write these values in a file, a command or a PR description.
 
+### The documentation site
+
+```sh
+make docs-site
+```
+
+It builds static HTML pages from `docs/` and `docs/en/` into `dist/docs-site`; open `dist/docs-site/index.html` in a browser. The build fails if a link or an anchor is broken, if a page is missing from the navigation (`deploy/docs-site/nav.go`), or if a page has no twin in the other language. No page asks any external origin for anything. A workflow named `pages.yml` publishes the site to GitHub Pages on every merge to `main` that changes the docs.
+
 ## The runner
 
 What you can do depends on your system:

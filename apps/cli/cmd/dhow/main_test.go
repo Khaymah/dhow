@@ -312,6 +312,24 @@ func TestLintInANetworkNamespaceMakesNoNetworkCall(t *testing.T) {
 	}
 }
 
+func TestMigrateCheckInANetworkNamespaceMakesNoNetworkCall(t *testing.T) {
+	prefix := isolation(t)
+	bin := binary(t)
+	path := filepath.Join(t.TempDir(), "current.yml")
+	require.NoError(t, os.WriteFile(path, []byte(pipelinespectest.RunJob("")), 0o600))
+	trace := path + ".trace"
+	strace := tracer(t, trace)
+	out, code := runIsolated(t, append(append(prefix, strace...), bin), nil, "migrate", "--check", "--lang", "en", path)
+	assert.Zero(t, code)
+	assert.Contains(t, out, "No migration is needed")
+	if strace != nil {
+		got, err := os.ReadFile(trace)
+		require.NoError(t, err)
+		assert.Empty(t, networkCalls.FindAllString(string(got), -1), "dhow migrate made network system calls")
+		assert.Len(t, execCalls.FindAllString(string(got), -1), 1, "dhow migrate started another program: %s", got)
+	}
+}
+
 func TestAPushDryRunInANetworkNamespaceMakesNoNetworkCall(t *testing.T) {
 	prefix := isolation(t)
 	bin := binary(t)

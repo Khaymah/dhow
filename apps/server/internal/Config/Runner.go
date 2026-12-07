@@ -46,6 +46,7 @@ const (
 	RunnerTouchInterval           = 30 * time.Second
 	RunnerRegisterFreeAttempts    = 20
 	RunnerAuthFreeAttempts        = 20
+	RunnerAuthAddressFreeAttempts = 600
 	RunnerMaxCapacity             = 16
 	RunnerMaxLabels               = 32
 	RunnerLabelMaxLength          = 128

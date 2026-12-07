@@ -16,14 +16,15 @@ const (
 )
 
 var (
-	ErrImagePull    = errors.New("the job image could not be pulled")
-	ErrSandbox      = errors.New("the sandbox could not be created")
-	ErrShellMissing = errors.New("the job image has no /bin/sh")
-	ErrOutputs      = errors.New("the step wrote an output file that is too large or not a regular file")
-	ErrDestroyed    = errors.New("the sandbox is gone")
-	ErrSurvivors    = errors.New("processes of the sandbox survived the kill")
-	ErrNoIDRange    = errors.New("every user id range of the runner is in use")
-	ErrWorkspace    = errors.New("the workspace is no longer the nosuid,nodev tmpfs of the job's disk size")
+	ErrImagePull      = errors.New("the job image could not be pulled")
+	ErrImageStoreFull = errors.New("the image store of this runner is full, even after removing unused images")
+	ErrSandbox        = errors.New("the sandbox could not be created")
+	ErrShellMissing   = errors.New("the job image has no /bin/sh")
+	ErrOutputs        = errors.New("the step wrote an output file that is too large or not a regular file")
+	ErrDestroyed      = errors.New("the sandbox is gone")
+	ErrSurvivors      = errors.New("processes of the sandbox survived the kill")
+	ErrNoIDRange      = errors.New("every user id range of the runner is in use")
+	ErrWorkspace      = errors.New("the workspace is no longer the nosuid,nodev tmpfs of the job's disk size")
 )
 
 type Kind int

@@ -20,6 +20,7 @@ import { SecretsAr } from '@/I18n/Locales/Workspace/SecretsAr';
 import { TargetsAr } from '@/I18n/Locales/Workspace/TargetsAr';
 import { TargetsManageAr } from '@/I18n/Locales/Workspace/TargetsManageAr';
 import { SettingsAr } from '@/I18n/Locales/Workspace/SettingsAr';
+import { UpdatesAr } from '@/I18n/Locales/Workspace/UpdatesAr';
 import { ShellAr } from '@/I18n/Locales/Workspace/ShellAr';
 
 export const WorkspaceAr = {
@@ -49,7 +50,7 @@ export const WorkspaceAr = {
   'status.retry': 'حاول مرة أخرى',
   'status.refresh': 'حدّث حالة السيرفر',
   'status.refreshing': 'جارٍ تحديث الحالة',
-  'status.build.title': 'النسخة',
+  'status.build.title': 'حالة الإعداد',
   'status.build.version': 'رقم النسخة',
   'status.build.commit': 'رقم التعديل (commit)',
   'status.build.setup': 'الإعداد الأول',
@@ -415,6 +416,7 @@ export const WorkspaceAr = {
   ...HomeAr,
   ...OrgPagesAr,
   ...SettingsAr,
+  ...UpdatesAr,
   ...OidcSettingsAr,
   ...SecretsAr,
   ...EnvironmentsAr,
