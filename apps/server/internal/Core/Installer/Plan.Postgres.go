@@ -68,6 +68,9 @@ func (b *Builder) postgresSteps() []Step {
 	check := Cmd("systemctl", "is-active", "--quiet", svc)
 	steps = append(steps, CommandStep(b.Sys, b.M.T(KeyStepPostgresService, svc), &check,
 		[]Command{Cmd("systemctl", "enable", "--now", svc)}, nil))
+	if d.Family == FamilyDnf {
+		steps = append(steps, b.postgresTLSStep())
+	}
 	return steps
 }
 

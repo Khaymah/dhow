@@ -214,6 +214,7 @@ const (
 	KeyStepPGDGRepo            Key = "step.p.g.d.g.repo"
 	KeyStepPackages            Key = "step.packages"
 	KeyStepPostgresService     Key = "step.postgres.service"
+	KeyStepPostgresTLS         Key = "step.postgres.tls"
 	KeyStepRemoveBinary        Key = "step.remove.binary"
 	KeyStepRemoveConfig        Key = "step.remove.config"
 	KeyStepRemoveData          Key = "step.remove.data"

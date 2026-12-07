@@ -214,6 +214,7 @@ var enMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyStepPGDGRepo:            "Add the PostgreSQL (PGDG) package repository",
 	KeyStepPackages:            "Install the packages",
 	KeyStepPostgresService:     "Enable and start %s",
+	KeyStepPostgresTLS:         "Turn on encryption in the local PostgreSQL with a local certificate",
 	KeyStepRemoveBinary:        "Remove the binary",
 	KeyStepRemoveConfig:        "Remove the configuration",
 	KeyStepRemoveData:          "Delete the data, the secrets and the configuration",
