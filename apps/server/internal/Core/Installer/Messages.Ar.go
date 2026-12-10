@@ -214,6 +214,7 @@ var arMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyStepPGDGRepo:            "أضف مستودع PostgreSQL (PGDG)",
 	KeyStepPackages:            "ثبّت الـ packages",
 	KeyStepPostgresService:     "فعّل %s وشغّله",
+	KeyStepPostgresTLS:         "فعّل التشفير في PostgreSQL على هذا الجهاز بشهادة محلية",
 	KeyStepRemoveBinary:        "احذف الـ binary",
 	KeyStepRemoveConfig:        "احذف الإعدادات",
 	KeyStepRemoveData:          "احذف البيانات والأسرار والإعدادات",
