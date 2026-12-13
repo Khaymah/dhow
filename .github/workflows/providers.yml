@@ -67,7 +67,7 @@ jobs:
           echo "CE_TOKEN=$ce_token" >> "$GITHUB_ENV"
           docker run -d --name gitlab-ce --hostname localhost -p 8929:8929 \
             -e GITLAB_ROOT_PASSWORD \
-            -e GITLAB_OMNIBUS_CONFIG="external_url 'http://localhost:8929'; prometheus_monitoring['enable'] = false" \
+            -e GITLAB_OMNIBUS_CONFIG="external_url 'http://localhost:8929'; prometheus_monitoring['enable'] = false; gitlab_rails['monitoring_whitelist'] = ['127.0.0.0/8', '172.16.0.0/12']" \
             "$GITLAB_CE_IMAGE" > /dev/null
           for _ in $(seq 1 120); do
             if curl --silent --fail --output /dev/null http://localhost:8929/-/readiness; then
