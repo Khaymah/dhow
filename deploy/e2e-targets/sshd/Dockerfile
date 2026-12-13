@@ -3,10 +3,10 @@ FROM ${BASE}
 
 RUN --mount=type=secret,id=ca,target=/etc/ssl/certs/ca-certificates.crt,required=false \
     apk add --no-cache \
-        openssh-server=10.0_p1-r11 \
-        openssh-server-common=10.0_p1-r11 \
-        openssh-keygen=10.0_p1-r11 \
-        openssh-sftp-server=10.0_p1-r11 \
+        openssh-server=10.0_p1-r12 \
+        openssh-server-common=10.0_p1-r12 \
+        openssh-keygen=10.0_p1-r12 \
+        openssh-sftp-server=10.0_p1-r12 \
         busybox-extras=1.37.0-r21 \
     && adduser -D -u 1000 deploy \
     && sed -i 's/^deploy:!:/deploy:*:/' /etc/shadow \
