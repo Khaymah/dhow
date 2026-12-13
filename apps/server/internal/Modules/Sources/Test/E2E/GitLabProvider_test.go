@@ -157,6 +157,22 @@ func (r *realGitLab) cleanup() {
 
 func itoa(v int) string { return strconv.Itoa(v) }
 
+func (r *realGitLab) statusDiagnosis(t *testing.T, g gitlabWorld, head string) string {
+	t.Helper()
+	var lastError, token string
+	require.NoError(t, g.env.Pool.QueryRow(context.Background(), `SELECT coalesce(c."LastError", ''),
+		CASE WHEN r."ApiTokenLostAt" IS NOT NULL THEN 'lost' WHEN r."ApiTokenSealed" IS NOT NULL THEN 'present' ELSE 'none' END
+		FROM "CommitStatusReports" c JOIN "Repositories" r ON r."Id" = c."RepositoryId"`).Scan(&lastError, &token))
+	var answer json.RawMessage
+	code := r.api(http.MethodPost, "/projects/"+r.ref()+"/statuses/"+head,
+		map[string]string{"state": "success", "name": "dhow-diagnosis", "target_url": apptest.PublicOrigin + "/runs/1"}, &answer)
+	if code < http.StatusMultipleChoices {
+		answer = nil
+	}
+	return "project token " + token + ", last error " + strconv.Quote(lastError) +
+		", the same status with the setup token answered " + itoa(code) + " " + string(answer)
+}
+
 func TestARealGitLabAcceptsTheSetupTheHeadCheckAndTheStatuses(t *testing.T) {
 	upstream, token, project := os.Getenv(envGitLabURL), os.Getenv(envGitLabAccess), os.Getenv(envGitLabProject)
 	if upstream == "" || token == "" || project == "" {
@@ -227,7 +243,9 @@ func TestARealGitLabAcceptsTheSetupTheHeadCheckAndTheStatuses(t *testing.T) {
 	}))
 	pass, err := g.env.Wired.Sources.SendStatuses(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, 1, pass.Sent)
+	if !assert.Equal(t, 1, pass.Sent, "%+v", pass) {
+		t.Log(remote.statusDiagnosis(t, g, head))
+	}
 	var statuses []struct{ Name, Status string }
 	remote.api(http.MethodGet, "/projects/"+remote.ref()+"/repository/commits/"+head+"/statuses", nil, &statuses)
 	seen := false
