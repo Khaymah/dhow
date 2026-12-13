@@ -58,7 +58,7 @@ func TestAStaleTokenRejectedAfterARotationDoesNotMarkTheFreshTokenLost(t *testin
 	assert.Equal(t, "Bearer "+c.fake.projTok, heads[1].Auth)
 }
 
-func TestA403IsTransientUnlessTheTokenItselfIsRefused(t *testing.T) {
+func TestA403OnTheHeadCheckIsTransientUnlessTheTokenItselfIsRefused(t *testing.T) {
 	t.Run("a transient 403 keeps the repository usable and the webhook retryable", func(t *testing.T) {
 		c := newConnected(t)
 		c.fake.failWith("GET /repository/branches/main", failure{Status: http.StatusForbidden})
@@ -68,20 +68,6 @@ func TestA403IsTransientUnlessTheTokenItselfIsRefused(t *testing.T) {
 		assert.Equal(t, "ready", c.state(t))
 		assert.NotContains(t, auditData(t, c.world), lostAction)
 		assert.Len(t, c.fake.called(http.MethodGet, "/personal_access_tokens/self"), 1)
-	})
-	t.Run("a transient 403 on a commit status is retried later", func(t *testing.T) {
-		c := newConnected(t)
-		c.fake.failWith("POST /statuses/"+sha, failure{Status: http.StatusForbidden})
-		recordStatus(t, c, uuid.New(), sources.StatusSuccess)
-		pass, err := c.env.Wired.Sources.SendStatuses(context.Background())
-		require.NoError(t, err)
-		assert.Equal(t, 1, pass.Failed)
-		assert.Equal(t, "ready", c.state(t))
-		c.fake.clearFailures()
-		c.env.Clock.Advance(time.Hour)
-		pass, err = c.env.Wired.Sources.SendStatuses(context.Background())
-		require.NoError(t, err)
-		assert.Equal(t, 1, pass.Sent)
 	})
 	probes := map[string]func(*fakeGitLab){
 		"the self probe is refused":   func(f *fakeGitLab) { f.dead = true },

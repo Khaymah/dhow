@@ -980,6 +980,7 @@ type Repository struct {
 	ApiTokenRenewingUntil        *time.Time
 	ApiTokenLostAt               *time.Time
 	ApiTokenRenewalUnsupportedAt *time.Time
+	StatusRefusedAt              *time.Time
 }
 
 type RoleBinding struct {

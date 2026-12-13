@@ -18,6 +18,7 @@ const (
 	StateHostKeyUnconfirmed       = "host_key_unconfirmed"
 	StateGitLabAccessLost         = "gitlab_token_lost"
 	StateGitLabRenewalUnsupported = "gitlab_token_renewal_unsupported"
+	StateGitLabStatusRefused      = "gitlab_status_refused"
 
 	DefaultBranch = "main"
 )

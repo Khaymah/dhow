@@ -98,6 +98,7 @@ func (e RepositorySetupMode) Valid() bool {
 const (
 	ConnectionRevoked             RepositoryState = "connection_revoked"
 	ConnectionSuspended           RepositoryState = "connection_suspended"
+	GitlabStatusRefused           RepositoryState = "gitlab_status_refused"
 	GitlabTokenLost               RepositoryState = "gitlab_token_lost"
 	GitlabTokenRenewalUnsupported RepositoryState = "gitlab_token_renewal_unsupported"
 	HostKeyUnconfirmed            RepositoryState = "host_key_unconfirmed"
@@ -110,6 +111,8 @@ func (e RepositoryState) Valid() bool {
 	case ConnectionRevoked:
 		return true
 	case ConnectionSuspended:
+		return true
+	case GitlabStatusRefused:
 		return true
 	case GitlabTokenLost:
 		return true
@@ -510,7 +513,7 @@ type Repository struct {
 	// SetupMode For GitLab: `oauth` when Dhow made the deploy key and the webhook through the API, `manual` when the user added them. Absent for generic Git.
 	SetupMode *RepositorySetupMode `json:"SetupMode,omitempty"`
 
-	// State `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it. `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the head check are off until the repository is unlinked and linked again. Webhooks are still accepted. `gitlab_token_renewal_unsupported`: this GitLab cannot renew the project token, so it will stop working when it expires. Unlink the repository and link it again before then.
+	// State `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it. `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the head check are off until the repository is unlinked and linked again. Webhooks are still accepted. `gitlab_token_renewal_unsupported`: this GitLab cannot renew the project token, so it will stop working when it expires. Unlink the repository and link it again before then. `gitlab_status_refused`: GitLab refused a commit status because the project token has the Developer role and the branch is protected, so Developers cannot merge to it. Webhooks, the head check and statuses on other branches still work. Allow Developers to merge to that branch, or accept no status there. The state clears on the next status GitLab accepts.
 	State     RepositoryState `json:"State"`
 	Transport GitTransport    `json:"Transport"`
 	UpdatedAt time.Time       `json:"UpdatedAt"`
@@ -535,7 +538,7 @@ type RepositoryResponse struct {
 	Success bool      `json:"Success"`
 }
 
-// RepositoryState `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it. `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the head check are off until the repository is unlinked and linked again. Webhooks are still accepted. `gitlab_token_renewal_unsupported`: this GitLab cannot renew the project token, so it will stop working when it expires. Unlink the repository and link it again before then.
+// RepositoryState `host_key_unconfirmed`: an SSH repository whose host key nobody has confirmed yet. Webhooks for it are recorded and ignored until someone confirms the fingerprint. `connection_suspended` and `connection_revoked`: the GitHub installation of the repository is suspended or closed, so nothing can be read from it. `gitlab_token_lost`: GitLab refused the project token (it was revoked, expired or lost). Commit statuses and the head check are off until the repository is unlinked and linked again. Webhooks are still accepted. `gitlab_token_renewal_unsupported`: this GitLab cannot renew the project token, so it will stop working when it expires. Unlink the repository and link it again before then. `gitlab_status_refused`: GitLab refused a commit status because the project token has the Developer role and the branch is protected, so Developers cannot merge to it. Webhooks, the head check and statuses on other branches still work. Allow Developers to merge to that branch, or accept no status there. The state clears on the next status GitLab accepts.
 type RepositoryState string
 
 // RepositoryWithSecret defines model for RepositoryWithSecret.

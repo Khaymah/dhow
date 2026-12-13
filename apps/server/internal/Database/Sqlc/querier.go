@@ -40,6 +40,7 @@ type Querier interface {
 	ClaimUpload(ctx context.Context, arg ClaimUploadParams) (uuid.UUID, error)
 	ClearDataKeyUnreadable(ctx context.Context) (int64, error)
 	ClearMfaReset(ctx context.Context, arg ClearMfaResetParams) error
+	ClearRepositoryStatusRefused(ctx context.Context, arg ClearRepositoryStatusRefusedParams) (int64, error)
 	ClearRunnerThrottle(ctx context.Context, arg ClearRunnerThrottleParams) error
 	ClearSecretProjectAccess(ctx context.Context, arg ClearSecretProjectAccessParams) error
 	CloseApproval(ctx context.Context, arg CloseApprovalParams) (int64, error)
@@ -536,6 +537,7 @@ type Querier interface {
 	MarkNotificationInboxReadIfUnread(ctx context.Context, arg MarkNotificationInboxReadIfUnreadParams) (int64, error)
 	MarkReleaseDeploymentRunning(ctx context.Context, arg MarkReleaseDeploymentRunningParams) error
 	MarkReleaseHostsUnknown(ctx context.Context, arg MarkReleaseHostsUnknownParams) (int64, error)
+	MarkRepositoryStatusRefused(ctx context.Context, arg MarkRepositoryStatusRefusedParams) (int64, error)
 	MarkSetupTokenUsed(ctx context.Context, arg MarkSetupTokenUsedParams) error
 	MarkUnusedBlobs(ctx context.Context, arg MarkUnusedBlobsParams) ([][]byte, error)
 	MarkUpdateStateReset(ctx context.Context, resetAt *time.Time) error

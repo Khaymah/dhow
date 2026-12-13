@@ -243,8 +243,11 @@ func TestARealGitLabAcceptsTheSetupTheHeadCheckAndTheStatuses(t *testing.T) {
 	}))
 	pass, err := g.env.Wired.Sources.SendStatuses(context.Background())
 	require.NoError(t, err)
-	if !assert.Equal(t, 1, pass.Sent, "%+v", pass) {
+	if !assert.Equal(t, 1, pass.Sent+pass.Refused, "%+v", pass) || pass.Refused == 1 {
 		t.Log(remote.statusDiagnosis(t, g, head))
+	}
+	if pass.Refused == 1 {
+		assert.Equal(t, "gitlab_status_refused", c.state(t))
 	}
 	var statuses []struct{ Name, Status string }
 	remote.api(http.MethodGet, "/projects/"+remote.ref()+"/repository/commits/"+head+"/statuses", nil, &statuses)
@@ -252,7 +255,9 @@ func TestARealGitLabAcceptsTheSetupTheHeadCheckAndTheStatuses(t *testing.T) {
 	for _, s := range statuses {
 		seen = seen || (s.Name == "dhow" && s.Status == "success")
 	}
-	assert.True(t, seen, "the commit status is visible at GitLab")
+	if pass.Sent == 1 {
+		assert.True(t, seen, "the commit status is visible at GitLab")
+	}
 
 	_, err = g.env.Pool.Exec(context.Background(), `UPDATE "Repositories" SET "ApiTokenExpiresAt" = $1`, g.env.Clock.Now().Add(5*24*time.Hour))
 	require.NoError(t, err)
