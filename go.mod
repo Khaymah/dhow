@@ -2,7 +2,7 @@ module github.com/Khaymah/dhow
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 godebug multipathtcp=0
 
