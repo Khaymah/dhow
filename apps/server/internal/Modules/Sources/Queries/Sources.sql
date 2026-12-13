@@ -52,7 +52,7 @@ RETURNING *;
 -- name: UnlinkRepository :one
 UPDATE "Repositories"
 SET "IsDeleted" = true, "DeployKeySealed" = NULL, "PreviousDeployKeySealed" = NULL, "WebhookSecretSealed" = NULL,
-    "ApiTokenSealed" = NULL, "ApiTokenExpiresAt" = NULL, "ApiTokenLostAt" = NULL, "ApiTokenRenewingUntil" = NULL, "ApiTokenRenewalUnsupportedAt" = NULL,
+    "ApiTokenSealed" = NULL, "ApiTokenExpiresAt" = NULL, "ApiTokenLostAt" = NULL, "ApiTokenRenewingUntil" = NULL, "ApiTokenRenewalUnsupportedAt" = NULL, "StatusRefusedAt" = NULL,
     "PendingHostKey" = NULL, "PendingHostKeyFetchedAt" = NULL, "UpdatedAt" = @now
 WHERE "Id" = @id AND "OrganizationId" = @organization_id AND NOT "IsDeleted"
 RETURNING *;
@@ -147,7 +147,7 @@ WHERE c."Id" IN (
 )
   AND r."Id" = c."RepositoryId" AND r."OrganizationId" = c."OrganizationId" AND NOT r."IsDeleted"
 RETURNING c."Id", c."OrganizationId", c."RepositoryId", c."Sha", c."RunId", c."TargetUrl", c."DesiredState", c."DesiredAt",
-    c."Attempts", r."Provider", r."CloneUrl";
+    c."Attempts", r."Provider", r."CloneUrl", r."ProjectId";
 
 -- name: AbandonCommitStatuses :execrows
 UPDATE "CommitStatusReports"

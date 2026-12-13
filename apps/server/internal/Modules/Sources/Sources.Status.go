@@ -38,6 +38,7 @@ type StatusPass struct {
 	Sent      int
 	Unneeded  int
 	Failed    int
+	Refused   int
 	Abandoned int
 }
 
@@ -106,13 +107,25 @@ func (s *Service) sendStatus(ctx context.Context, q *sqlc.Queries, row sqlc.Clai
 	}
 	now := s.now()
 	switch {
-	case err == nil || errors.Is(err, ErrUnsupported) || errors.Is(err, ErrTokenUnusable):
-		if err == nil {
-			pass.Sent++
-		} else {
-			pass.Unneeded++
+	case err == nil:
+		pass.Sent++
+		if _, clearErr := q.ClearRepositoryStatusRefused(ctx, sqlc.ClearRepositoryStatusRefusedParams{
+			ID: row.RepositoryId, OrganizationID: row.OrganizationId, Now: now,
+		}); clearErr != nil {
+			return clearErr
 		}
 		return q.MarkCommitStatusSent(ctx, sqlc.MarkCommitStatusSentParams{ID: row.Id, SentState: text(row.DesiredState), Now: now})
+	case errors.Is(err, ErrUnsupported) || errors.Is(err, ErrTokenUnusable):
+		pass.Unneeded++
+		return q.MarkCommitStatusSent(ctx, sqlc.MarkCommitStatusSentParams{ID: row.Id, SentState: text(row.DesiredState), Now: now})
+	case errors.Is(err, ErrStatusRefused):
+		pass.Refused++
+		if markErr := s.markStatusRefused(ctx, row); markErr != nil {
+			return markErr
+		}
+		return q.MarkCommitStatusFailed(ctx, sqlc.MarkCommitStatusFailedParams{
+			ID: row.Id, LastError: text(shortError(err)), NextAttemptAt: now, AbandonedAt: &now, Now: now,
+		})
 	default:
 		pass.Failed++
 		params := sqlc.MarkCommitStatusFailedParams{

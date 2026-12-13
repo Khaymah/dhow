@@ -49,6 +49,26 @@ func (q *Queries) ClaimGitLabToken(ctx context.Context, arg ClaimGitLabTokenPara
 	return i, err
 }
 
+const clearRepositoryStatusRefused = `-- name: ClearRepositoryStatusRefused :execrows
+UPDATE "Repositories"
+SET "StatusRefusedAt" = NULL, "UpdatedAt" = $1::timestamptz
+WHERE "Id" = $2 AND "OrganizationId" = $3 AND "StatusRefusedAt" IS NOT NULL AND NOT "IsDeleted"
+`
+
+type ClearRepositoryStatusRefusedParams struct {
+	Now            time.Time
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+func (q *Queries) ClearRepositoryStatusRefused(ctx context.Context, arg ClearRepositoryStatusRefusedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearRepositoryStatusRefused, arg.Now, arg.ID, arg.OrganizationID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const expireGitLabFlows = `-- name: ExpireGitLabFlows :execrows
 UPDATE "GitSetupFlows"
 SET "IsDeleted" = true, "UpdatedAt" = $1::timestamptz
@@ -98,7 +118,7 @@ func (q *Queries) GetGitLabApplication(ctx context.Context, baseUrl string) (Get
 }
 
 const getGitLabRepository = `-- name: GetGitLabRepository :one
-SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."ProjectId", r."Provider", r."ConnectionId", r."ExternalId", r."FullName", r."CloneUrl", r."Transport", r."DefaultBranch", r."HostKey", r."HostKeyConfirmedAt", r."HostKeyConfirmedByUserId", r."PendingHostKey", r."PendingHostKeyFetchedAt", r."DeployKeyPublic", r."DeployKeySealed", r."PreviousDeployKeyPublic", r."PreviousDeployKeySealed", r."PreviousDeployKeyExpiresAt", r."WebhookSecretSealed", r."HookId", r."LastDeliveryAt", r."CreatedByUserId", r."SetupMode", r."ApiTokenSealed", r."ApiTokenExpiresAt", r."ApiTokenRenewingUntil", r."ApiTokenLostAt", r."ApiTokenRenewalUnsupportedAt", c."BaseUrl" AS "BaseUrl"
+SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."ProjectId", r."Provider", r."ConnectionId", r."ExternalId", r."FullName", r."CloneUrl", r."Transport", r."DefaultBranch", r."HostKey", r."HostKeyConfirmedAt", r."HostKeyConfirmedByUserId", r."PendingHostKey", r."PendingHostKeyFetchedAt", r."DeployKeyPublic", r."DeployKeySealed", r."PreviousDeployKeyPublic", r."PreviousDeployKeySealed", r."PreviousDeployKeyExpiresAt", r."WebhookSecretSealed", r."HookId", r."LastDeliveryAt", r."CreatedByUserId", r."SetupMode", r."ApiTokenSealed", r."ApiTokenExpiresAt", r."ApiTokenRenewingUntil", r."ApiTokenLostAt", r."ApiTokenRenewalUnsupportedAt", r."StatusRefusedAt", c."BaseUrl" AS "BaseUrl"
 FROM "Repositories" r
 JOIN "GitConnections" c ON c."Id" = r."ConnectionId" AND c."OrganizationId" = r."OrganizationId"
 WHERE r."Id" = $1 AND r."OrganizationId" = $2 AND r."Provider" = 'gitlab' AND NOT r."IsDeleted" AND NOT c."IsDeleted"
@@ -151,6 +171,7 @@ func (q *Queries) GetGitLabRepository(ctx context.Context, arg GetGitLabReposito
 		&i.Repository.ApiTokenRenewingUntil,
 		&i.Repository.ApiTokenLostAt,
 		&i.Repository.ApiTokenRenewalUnsupportedAt,
+		&i.Repository.StatusRefusedAt,
 		&i.BaseUrl,
 	)
 	return i, err
@@ -245,7 +266,7 @@ VALUES (
     $9, $10::timestamptz, $11, $12, $13, $14, $15,
     $16, $17, $18, $10::timestamptz, $10::timestamptz
 )
-RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt", "ApiTokenRenewalUnsupportedAt"
+RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "ProjectId", "Provider", "ConnectionId", "ExternalId", "FullName", "CloneUrl", "Transport", "DefaultBranch", "HostKey", "HostKeyConfirmedAt", "HostKeyConfirmedByUserId", "PendingHostKey", "PendingHostKeyFetchedAt", "DeployKeyPublic", "DeployKeySealed", "PreviousDeployKeyPublic", "PreviousDeployKeySealed", "PreviousDeployKeyExpiresAt", "WebhookSecretSealed", "HookId", "LastDeliveryAt", "CreatedByUserId", "SetupMode", "ApiTokenSealed", "ApiTokenExpiresAt", "ApiTokenRenewingUntil", "ApiTokenLostAt", "ApiTokenRenewalUnsupportedAt", "StatusRefusedAt"
 `
 
 type InsertGitLabRepositoryParams struct {
@@ -325,6 +346,7 @@ func (q *Queries) InsertGitLabRepository(ctx context.Context, arg InsertGitLabRe
 		&i.ApiTokenRenewingUntil,
 		&i.ApiTokenLostAt,
 		&i.ApiTokenRenewalUnsupportedAt,
+		&i.StatusRefusedAt,
 	)
 	return i, err
 }
@@ -431,6 +453,26 @@ func (q *Queries) MarkGitLabTokenLost(ctx context.Context, arg MarkGitLabTokenLo
 		arg.OrganizationID,
 		arg.Seen,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const markRepositoryStatusRefused = `-- name: MarkRepositoryStatusRefused :execrows
+UPDATE "Repositories"
+SET "StatusRefusedAt" = $1::timestamptz, "UpdatedAt" = $1::timestamptz
+WHERE "Id" = $2 AND "OrganizationId" = $3 AND "StatusRefusedAt" IS NULL AND NOT "IsDeleted"
+`
+
+type MarkRepositoryStatusRefusedParams struct {
+	Now            time.Time
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+func (q *Queries) MarkRepositoryStatusRefused(ctx context.Context, arg MarkRepositoryStatusRefusedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markRepositoryStatusRefused, arg.Now, arg.ID, arg.OrganizationID)
 	if err != nil {
 		return 0, err
 	}

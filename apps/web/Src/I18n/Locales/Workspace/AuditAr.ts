@@ -81,6 +81,7 @@ export const AuditAr = {
   'audit.action.project.git_connection_closed': 'إغلاق ربط GitHub',
   'audit.action.project.repository_token_lost': 'توكن GitLab للمستودع لم يعد يعمل',
   'audit.action.project.repository_token_renewal_unsupported': 'GitLab لا يجدد توكن المستودع',
+  'audit.action.project.repository_status_refused': 'GitLab رفض حالة تعديل لأن الفرع محمي',
   'audit.action.project.run_created': 'طلب تنفيذ لخطوات النشر',
   'audit.action.project.run_started': 'بدء تنفيذ لخطوات النشر',
   'audit.action.project.run_cancel_requested': 'طلب إلغاء تنفيذ',

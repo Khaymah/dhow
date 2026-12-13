@@ -89,17 +89,18 @@ const (
 	ProjectUpdated  = "project.updated"
 	ProjectArchived = "project.archived"
 
-	ProjectRepositoryLinked     = "project.repository_linked"
-	ProjectRepositoryUpdated    = "project.repository_updated"
-	ProjectHostKeyConfirmed     = "project.host_key_confirmed"
-	ProjectDeployKeyRotated     = "project.deploy_key_rotated"
-	ProjectDeployKeyConfirmed   = "project.deploy_key_confirmed"
-	ProjectWebhookSecretRotated = "project.webhook_secret_rotated"
-	ProjectRepositoryUnlinked   = "project.repository_unlinked"
-	ProjectGitConnectionCreated = "project.git_connection_created"
-	ProjectGitConnectionClosed  = "project.git_connection_closed"
-	ProjectRepositoryAccessLost = "project.repository_token_lost"
-	ProjectRepositoryNoRenewal  = "project.repository_token_renewal_unsupported"
+	ProjectRepositoryLinked        = "project.repository_linked"
+	ProjectRepositoryUpdated       = "project.repository_updated"
+	ProjectHostKeyConfirmed        = "project.host_key_confirmed"
+	ProjectDeployKeyRotated        = "project.deploy_key_rotated"
+	ProjectDeployKeyConfirmed      = "project.deploy_key_confirmed"
+	ProjectWebhookSecretRotated    = "project.webhook_secret_rotated"
+	ProjectRepositoryUnlinked      = "project.repository_unlinked"
+	ProjectGitConnectionCreated    = "project.git_connection_created"
+	ProjectGitConnectionClosed     = "project.git_connection_closed"
+	ProjectRepositoryAccessLost    = "project.repository_token_lost"
+	ProjectRepositoryNoRenewal     = "project.repository_token_renewal_unsupported"
+	ProjectRepositoryStatusRefused = "project.repository_status_refused"
 
 	RunCreated         = "project.run_created"
 	RunStarted         = "project.run_started"
@@ -256,6 +257,7 @@ func AuditedEvents() []string {
 		ProjectGitConnectionClosed,
 		ProjectRepositoryAccessLost,
 		ProjectRepositoryNoRenewal,
+		ProjectRepositoryStatusRefused,
 		RunCreated,
 		RunStarted,
 		RunCancelRequested,

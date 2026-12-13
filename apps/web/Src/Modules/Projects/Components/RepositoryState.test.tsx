@@ -20,4 +20,10 @@ describe('the repository state badge', () => {
     renderWithProviders(<RepositoryState repository={stateOf('connection_revoked')} />);
     expect(screen.getByText(Ar['repository.state.connection_revoked'])).toBeInTheDocument();
   });
+
+  it('tells the user GitLab refused the status on a protected branch', () => {
+    renderWithProviders(<RepositoryState repository={stateOf('gitlab_status_refused')} />);
+    expect(screen.getByText(Ar['repository.state.gitlab_status_refused'])).toBeInTheDocument();
+    expect(screen.queryByText(Ar['repository.state.ready'])).toBeNull();
+  });
 });

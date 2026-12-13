@@ -85,6 +85,22 @@ func (s *Service) markRenewalUnsupported(ctx context.Context, r sqlc.Repository)
 	return ErrRenewalUnsupported
 }
 
+func (s *Service) markStatusRefused(ctx context.Context, row sqlc.ClaimCommitStatusesRow) error {
+	ctx = context.WithoutCancel(ctx)
+	n, err := s.queries().MarkRepositoryStatusRefused(ctx, sqlc.MarkRepositoryStatusRefusedParams{
+		ID: row.RepositoryId, OrganizationID: row.OrganizationId, Now: s.now(),
+	})
+	if err != nil {
+		return err
+	}
+	if n == 1 {
+		s.log.WarnContext(ctx, "GitLab refused the commit status: the project token has the Developer role and cannot set a status on a protected branch; allow Developers to merge to it, or statuses stay off there",
+			"repository_id", row.RepositoryId)
+		s.publishTokenEvent(ctx, eventbus.ProjectRepositoryStatusRefused, row.OrganizationId, row.RepositoryId, row.ProjectId)
+	}
+	return nil
+}
+
 func (s *Service) publishTokenEvent(ctx context.Context, name string, org, repo, project uuid.UUID) {
 	err := s.bus.Publish(ctx, eventbus.Event{Name: name, Payload: eventbus.Audited{
 		OrganizationIDs: []uuid.UUID{org}, TargetType: targetProject, TargetID: project.String(), Data: map[string]string{"Provider": models.ProviderGitLab},
@@ -112,6 +128,11 @@ func (s *Service) tokenDead(ctx context.Context, base, token string, err error) 
 	default:
 		return false
 	}
+}
+
+func (s *Service) tokenAlive(ctx context.Context, base, token string) bool {
+	self, err := s.gitlab.selfToken(ctx, base, token)
+	return err == nil && !self.gone()
 }
 
 func (s *Service) renewGitLabToken(ctx context.Context, org, id uuid.UUID) error {

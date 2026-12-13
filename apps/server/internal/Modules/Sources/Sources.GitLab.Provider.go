@@ -37,6 +37,8 @@ var ErrRefGone = errors.New("the ref no longer exists")
 
 var ErrTokenUnusable = errors.New("the gitlab project token is lost")
 
+var ErrStatusRefused = errors.New("gitlab refused the commit status on a protected branch")
+
 var gitlabStates = map[string]string{
 	StatusPending: "pending", StatusRunning: "running", StatusSuccess: "success", StatusFailed: "failed", StatusCanceled: "canceled",
 }
@@ -213,7 +215,11 @@ func (g gitlabProvider) ReportStatus(ctx context.Context, repo models.Repository
 		if !known {
 			return ErrPayload
 		}
-		return g.svc.gitlab.setStatus(ctx, a.base, a.token, a.remote, report.Sha, body)
+		callErr := g.svc.gitlab.setStatus(ctx, a.base, a.token, a.remote, report.Sha, body)
+		if statusOf(callErr) == http.StatusForbidden && g.svc.tokenAlive(ctx, a.base, a.token) {
+			return ErrStatusRefused
+		}
+		return callErr
 	})
 	if transitionRefused(err) {
 		return nil

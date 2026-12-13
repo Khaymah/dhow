@@ -108,3 +108,13 @@ WHERE "Id" = @id AND "OrganizationId" = @organization_id AND "ApiTokenSealed" = 
 UPDATE "Repositories"
 SET "ApiTokenSealed" = @sealed, "ApiTokenExpiresAt" = @expires_at, "ApiTokenRenewingUntil" = NULL, "ApiTokenRenewalUnsupportedAt" = NULL, "UpdatedAt" = @now
 WHERE "Id" = @id AND "OrganizationId" = @organization_id AND "ApiTokenSealed" = @old AND NOT "IsDeleted";
+
+-- name: MarkRepositoryStatusRefused :execrows
+UPDATE "Repositories"
+SET "StatusRefusedAt" = @now::timestamptz, "UpdatedAt" = @now::timestamptz
+WHERE "Id" = @id AND "OrganizationId" = @organization_id AND "StatusRefusedAt" IS NULL AND NOT "IsDeleted";
+
+-- name: ClearRepositoryStatusRefused :execrows
+UPDATE "Repositories"
+SET "StatusRefusedAt" = NULL, "UpdatedAt" = @now::timestamptz
+WHERE "Id" = @id AND "OrganizationId" = @organization_id AND "StatusRefusedAt" IS NOT NULL AND NOT "IsDeleted";

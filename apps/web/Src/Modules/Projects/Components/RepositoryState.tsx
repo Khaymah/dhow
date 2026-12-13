@@ -39,6 +39,13 @@ export const RepositoryState = ({ repository }: { repository: TRepository }) => 
       </Badge>
     );
   }
+  if (repository.State === 'gitlab_status_refused') {
+    return (
+      <Badge tone="warn" icon="alert">
+        {t('repository.state.gitlab_status_refused')}
+      </Badge>
+    );
+  }
   if (repository.LastDeliveryAt === undefined) {
     return (
       <Badge tone="queue" icon="queue">
