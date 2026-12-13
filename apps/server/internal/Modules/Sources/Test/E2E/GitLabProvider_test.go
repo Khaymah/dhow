@@ -75,6 +75,7 @@ func (r *realGitLab) handler(sshPort string) http.Handler {
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(r.upstream)
 			pr.Out.Host = r.upstream.Host
+			pr.Out.Header.Del("Accept-Encoding")
 		},
 		ModifyResponse: func(resp *http.Response) error {
 			if resp.Request.Method != http.MethodGet || !strings.HasSuffix(resp.Request.URL.EscapedPath(), "/projects/"+r.ref()) {
