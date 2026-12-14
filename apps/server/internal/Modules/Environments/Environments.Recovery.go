@@ -13,6 +13,7 @@ import (
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
 	deployments "github.com/Khaymah/dhow/apps/server/internal/Core/Deployments"
 	eventbus "github.com/Khaymah/dhow/apps/server/internal/Core/EventBus"
+	policy "github.com/Khaymah/dhow/apps/server/internal/Core/Policy"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 )
 
@@ -118,6 +119,9 @@ func (s *Service) retryRollback(ctx context.Context, row sqlc.ClaimRollbackRetri
 	if err != nil {
 		return err
 	}
+	if err := s.rollbackStillAllowed(ctx, row); err != nil {
+		return err
+	}
 	health, err := healthInputsOf(row.HealthInputs)
 	if err != nil {
 		return err
@@ -133,6 +137,39 @@ func (s *Service) retryRollback(ctx context.Context, row sqlc.ClaimRollbackRetri
 		"ProjectId": row.ProjectId.String(), "Environment": row.EnvironmentName, "Name": row.TargetName, "ReleaseId": rel.ReleaseId,
 		"From": row.ReleaseId, "Number": strconv.Itoa(retryAttempt), eventbus.SeverityKey: eventbus.SeverityHigh,
 	})
+	return nil
+}
+
+var errRollbackActorLost = errors.New("the user who asked for the rollback can no longer roll back")
+
+func (s *Service) rollbackStillAllowed(ctx context.Context, row sqlc.ClaimRollbackRetriesRow) error {
+	if row.TriggeredByUserId == nil {
+		return errRollbackActorLost
+	}
+	actor, err := s.queries().GetRollbackActor(ctx, sqlc.GetRollbackActorParams{
+		UserID: *row.TriggeredByUserId, OrganizationID: row.OrganizationId, ProjectID: &row.ProjectId,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errRollbackActorLost
+	}
+	if err != nil {
+		return err
+	}
+	role, ok := policy.ParseRole(actor.Role)
+	if !ok {
+		return errRollbackActorLost
+	}
+	bindings := make([]policy.Role, 0, len(actor.Bindings))
+	for _, raw := range actor.Bindings {
+		if r, ok := policy.ParseRole(raw); ok {
+			bindings = append(bindings, r)
+		}
+	}
+	subject := policy.Subject{UserID: *row.TriggeredByUserId, Memberships: []policy.Membership{{OrganizationID: row.OrganizationId, Role: role}}}
+	resource := policy.Resource{OrganizationID: row.OrganizationId, ProjectID: row.ProjectId, ProjectBindings: bindings}
+	if !policy.Can(subject, policy.DeploymentRollback, resource) {
+		return errRollbackActorLost
+	}
 	return nil
 }
 

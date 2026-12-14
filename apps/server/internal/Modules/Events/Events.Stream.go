@@ -116,7 +116,7 @@ func (st *Stream) Serve(w http.ResponseWriter) error {
 		}
 	}
 	for {
-		if err := st.drain(out); err != nil {
+		if err := st.drain(out, revoked); err != nil {
 			st.closed(err)
 			return nil
 		}
@@ -170,9 +170,23 @@ func (st *Stream) sendReset(out *streams.Writer) error {
 	return out.Flush()
 }
 
-func (st *Stream) drain(out *streams.Writer) error {
+func (st *Stream) checkRevoked(revoked *streams.Watch) error {
+	select {
+	case <-revoked.Changed():
+		if _, err := st.freshAccess(); err != nil {
+			return errEnded
+		}
+	default:
+	}
+	return nil
+}
+
+func (st *Stream) drain(out *streams.Writer, revoked *streams.Watch) error {
 	s := st.service
 	for {
+		if err := st.checkRevoked(revoked); err != nil {
+			return err
+		}
 		if !s.hub.Healthy() {
 			return errEnded
 		}
@@ -184,6 +198,9 @@ func (st *Stream) drain(out *streams.Writer) error {
 			continue
 		}
 		if len(b.Entries) > 0 {
+			if err := st.checkRevoked(revoked); err != nil {
+				return err
+			}
 			if err := st.send(out, b.Entries); err != nil {
 				return err
 			}

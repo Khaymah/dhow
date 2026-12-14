@@ -71,6 +71,7 @@ func buildJobs(
 		MaxPolls: in.Config.RunnerMaxPolls, Logs: in.Config.Logs, StreamWriteWait: in.LogStreamWriteWait,
 		ReadWait: in.LogReadWait, Log: in.Log, ManualJobs: in.Config.Dev || in.ManualJobs,
 		LogSettings: func() config.LogSettings { return store.Current().Values.Logs }, Revocations: revocations, ExportDir: exportDirOf(in),
+		ExportFreeSpace: in.Export.FreeSpace, ExportTotalMax: in.Export.TotalMax,
 	}
 	if logPool != nil {
 		opts.Reads = logPool

@@ -39,3 +39,22 @@ SET "IsDeleted" = true, "UpdatedAt" = now()
 WHERE NOT "IsDeleted"
   AND (("State" = 'ready' AND "ExpiresAt" < @now) OR ("State" = 'failed' AND "UpdatedAt" < @failed_before))
 RETURNING "Id";
+
+-- name: FindReadyLogExport :one
+SELECT "Id", "AttemptId", "State", "LastSeq", "Bytes", "ExpiresAt", "CreatedAt"
+FROM "JobLogExports"
+WHERE "OrganizationId" = @organization_id AND "UserId" = @user_id AND "AttemptId" = @attempt_id
+  AND "LastSeq" = @last_seq AND "State" = 'ready' AND "ExpiresAt" > @now AND NOT "IsDeleted"
+ORDER BY "CreatedAt" DESC
+LIMIT 1;
+
+-- name: CountLiveLogExports :one
+SELECT count(*)::bigint
+FROM "JobLogExports"
+WHERE "OrganizationId" = @organization_id AND "UserId" = @user_id AND NOT "IsDeleted"
+  AND ("State" = 'preparing' OR ("State" = 'ready' AND "ExpiresAt" > @now));
+
+-- name: SumLiveLogExportBytes :one
+SELECT COALESCE(sum("Bytes"), 0)::bigint
+FROM "JobLogExports"
+WHERE "State" = 'ready' AND "ExpiresAt" > @now AND NOT "IsDeleted";

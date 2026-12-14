@@ -133,3 +133,13 @@ func TestAReportWithoutASignedInUserIsRefused(t *testing.T) {
 	require.ErrorAs(t, err, &app)
 	assert.Equal(t, apperrors.Unauthenticated().Code, app.Code)
 }
+
+func TestAReportWithoutAStreamWatchAnswersUnavailableInsteadOfPanicking(t *testing.T) {
+	health := system.NewHealthService(support.FakeDB{}, support.FakeMigrations{}, support.DiscardLogger())
+	controller := system.NewController(health, system.NewMetaService(support.FakeQueries{}))
+	ctx := auth.WithPrincipal(context.Background(), auth.Principal{Subject: policy.Subject{UserID: uuid.New()}})
+	_, err := controller.ReportLiveStream(ctx, gen.ReportLiveStreamRequestObject{Body: &gen.LiveStreamReportRequest{Verdict: gen.Delayed}})
+	var ae *apperrors.AppError
+	require.ErrorAs(t, err, &ae)
+	assert.Equal(t, apperrors.CodeServiceUnavailable, ae.Code)
+}

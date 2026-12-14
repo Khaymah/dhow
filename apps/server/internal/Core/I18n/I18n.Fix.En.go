@@ -27,6 +27,7 @@ var enFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"JOB_FINISHED":                         "Nothing to do. To run it again, start a new run.",
 	"JOB_QUEUE_FULL":                       "Wait until some jobs run, or cancel jobs you do not need, then start the run again.",
 	"ATTEMPT_NOT_FOUND":                    "Wait until a runner takes the job, then open the log again. If no runner takes it, check that a runner is online.",
+	"LOG_EXPORT_LIMIT":                     "Download the log files that are ready, or wait 10 minutes for them to be deleted, then ask for the file again.",
 	"TOO_MANY_STREAMS":                     "Close the live logs you are not reading, then open this one again.",
 	"RATE_LIMITED":                         "Wait for the time shown, then try again. Do not send the same request in a loop.",
 	"LAST_OWNER":                           "Make another member an owner first, then change or remove this owner.",

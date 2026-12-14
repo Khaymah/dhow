@@ -38,7 +38,11 @@ SET "RollbackRetriedAt" = $1, "UpdatedAt" = $1
 FROM due, "DeployTargets" t, "Environments" e
 WHERE r."Id" = due."Id" AND t."Id" = r."TargetId" AND t."OrganizationId" = r."OrganizationId" AND e."Id" = t."EnvironmentId"
 RETURNING r."Id" AS "ReleaseRowId", r."OrganizationId", r."TargetId", r."ReleaseId", r."RestoredReleaseId", r."HealthInputs",
-          t."ProjectId", t."EnvironmentId", e."Name" AS "EnvironmentName", t."Name" AS "TargetName"
+          t."ProjectId", t."EnvironmentId", e."Name" AS "EnvironmentName", t."Name" AS "TargetName",
+          (SELECT pr."TriggeredByUserId"
+           FROM "Deployments" d
+           JOIN "PipelineRuns" pr ON pr."Id" = d."RunId" AND pr."OrganizationId" = d."OrganizationId"
+           WHERE d."Id" = r."DeploymentId" AND d."OrganizationId" = r."OrganizationId") AS "TriggeredByUserId"
 `
 
 type ClaimRollbackRetriesParams struct {
@@ -59,6 +63,7 @@ type ClaimRollbackRetriesRow struct {
 	EnvironmentId     uuid.UUID
 	EnvironmentName   string
 	TargetName        string
+	TriggeredByUserId *uuid.UUID
 }
 
 func (q *Queries) ClaimRollbackRetries(ctx context.Context, arg ClaimRollbackRetriesParams) ([]ClaimRollbackRetriesRow, error) {
@@ -86,6 +91,7 @@ func (q *Queries) ClaimRollbackRetries(ctx context.Context, arg ClaimRollbackRet
 			&i.EnvironmentId,
 			&i.EnvironmentName,
 			&i.TargetName,
+			&i.TriggeredByUserId,
 		); err != nil {
 			return nil, err
 		}
@@ -182,4 +188,42 @@ func (q *Queries) ClaimUnknownReleaseProbes(ctx context.Context, arg ClaimUnknow
 		return nil, err
 	}
 	return items, nil
+}
+
+const getRollbackActor = `-- name: GetRollbackActor :one
+SELECT m."Role" AS "Role",
+       ARRAY(
+           SELECT rb."Role"
+           FROM "RoleBindings" rb
+           WHERE rb."OrganizationId" = m."OrganizationId" AND rb."Scope" = 'project' AND rb."ProjectId" = $1
+             AND NOT rb."IsDeleted"
+             AND (rb."UserId" = u."Id"
+                  OR EXISTS (SELECT 1
+                             FROM "TeamMembers" tm
+                             JOIN "Teams" t ON t."Id" = tm."TeamId" AND t."OrganizationId" = tm."OrganizationId" AND NOT t."IsDeleted"
+                             WHERE tm."TeamId" = rb."TeamId" AND tm."OrganizationId" = rb."OrganizationId"
+                               AND tm."UserId" = u."Id" AND NOT tm."IsDeleted"))
+           ORDER BY rb."Role"
+       )::text[] AS "Bindings"
+FROM "Users" u
+JOIN "Memberships" m ON m."UserId" = u."Id" AND m."OrganizationId" = $2 AND NOT m."IsDeleted"
+WHERE u."Id" = $3 AND NOT u."IsDeleted" AND NOT u."Disabled"
+`
+
+type GetRollbackActorParams struct {
+	ProjectID      *uuid.UUID
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+}
+
+type GetRollbackActorRow struct {
+	Role     string
+	Bindings []string
+}
+
+func (q *Queries) GetRollbackActor(ctx context.Context, arg GetRollbackActorParams) (GetRollbackActorRow, error) {
+	row := q.db.QueryRow(ctx, getRollbackActor, arg.ProjectID, arg.OrganizationID, arg.UserID)
+	var i GetRollbackActorRow
+	err := row.Scan(&i.Role, &i.Bindings)
+	return i, err
 }

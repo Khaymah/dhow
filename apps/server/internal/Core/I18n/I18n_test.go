@@ -67,6 +67,7 @@ func TestCatalogsCoverTheSameKeys(t *testing.T) {
 		"overview.loaded",
 		"errors.attemptNotFound",
 		"errors.tooManyStreams",
+		"errors.logExportLimit",
 		"errors.rateLimited",
 		"errors.totpNotEnabled",
 		"errors.noPasskeys",

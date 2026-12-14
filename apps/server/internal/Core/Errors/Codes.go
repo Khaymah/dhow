@@ -32,6 +32,7 @@ const (
 	CodeAttemptNotFound        = "ATTEMPT_NOT_FOUND"
 	CodeTooManyStreams         = "TOO_MANY_STREAMS"
 	CodeRateLimited            = "RATE_LIMITED"
+	CodeLogExportLimit         = "LOG_EXPORT_LIMIT"
 )
 
 const (
@@ -102,6 +103,7 @@ const (
 	KeyAttemptNotFound        = "errors.attemptNotFound"
 	KeyTooManyStreams         = "errors.tooManyStreams"
 	KeyRateLimited            = "errors.rateLimited"
+	KeyLogExportLimit         = "errors.logExportLimit"
 )
 
 const (

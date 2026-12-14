@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,6 +14,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	blob "github.com/Khaymah/dhow/apps/server/internal/Core/Blob"
 	eventbus "github.com/Khaymah/dhow/apps/server/internal/Core/EventBus"
 	jobqueue "github.com/Khaymah/dhow/apps/server/internal/Core/JobQueue"
 	runevents "github.com/Khaymah/dhow/apps/server/internal/Core/RunEvents"
@@ -52,6 +54,8 @@ type Options struct {
 	ManualJobs      bool
 	Revocations     *streams.Revocations
 	ExportDir       string
+	ExportFreeSpace func(dir string) (int64, error)
+	ExportTotalMax  int64
 }
 
 type Service struct {
@@ -74,6 +78,11 @@ type Service struct {
 	revoke      *streams.Revocations
 	exportDir   string
 	exportSlots chan struct{}
+	exportRate  *rateLimiter
+	exportMu    sync.Mutex
+	exportHeld  atomic.Int64
+	exportFree  func(dir string) (int64, error)
+	exportTotal int64
 	background  sync.WaitGroup
 	runs        runevents.Sink
 
@@ -116,6 +125,14 @@ func NewService(o Options) *Service {
 	if revoke == nil {
 		revoke = streams.NewRevocations()
 	}
+	exportFree := o.ExportFreeSpace
+	if exportFree == nil {
+		exportFree = blob.FreeBytes
+	}
+	exportTotal := o.ExportTotalMax
+	if exportTotal <= 0 {
+		exportTotal = config.LogExportTotalMaxBytes
+	}
 	return &Service{
 		db: o.DB, keys: o.Keys, secrets: secrets, bus: o.Bus, log: o.Log, maxPolls: maxPolls, logs: logs, limits: limits, wait: wait,
 		reads: reads, readWait: readWait, streams: newStreamLimiter(logs),
@@ -123,6 +140,7 @@ func NewService(o Options) *Service {
 		openRate: newRateLimiter(config.LogStreamOpenBurst, config.LogStreamOpenRefill),
 		hub:      newHub(o.Listen, o.Log), pollers: map[uuid.UUID]struct{}{}, buckets: map[uuid.UUID]claimBucket{},
 		stop: make(chan struct{}), manual: o.ManualJobs, revoke: revoke, exportDir: o.ExportDir, exportSlots: make(chan struct{}, config.LogExportSlots),
+		exportRate: newRateLimiter(config.LogExportBurst, config.LogExportRefill), exportFree: exportFree, exportTotal: exportTotal,
 	}
 }
 

@@ -53,4 +53,27 @@ SET "RollbackRetriedAt" = @now, "UpdatedAt" = @now
 FROM due, "DeployTargets" t, "Environments" e
 WHERE r."Id" = due."Id" AND t."Id" = r."TargetId" AND t."OrganizationId" = r."OrganizationId" AND e."Id" = t."EnvironmentId"
 RETURNING r."Id" AS "ReleaseRowId", r."OrganizationId", r."TargetId", r."ReleaseId", r."RestoredReleaseId", r."HealthInputs",
-          t."ProjectId", t."EnvironmentId", e."Name" AS "EnvironmentName", t."Name" AS "TargetName";
+          t."ProjectId", t."EnvironmentId", e."Name" AS "EnvironmentName", t."Name" AS "TargetName",
+          (SELECT pr."TriggeredByUserId"
+           FROM "Deployments" d
+           JOIN "PipelineRuns" pr ON pr."Id" = d."RunId" AND pr."OrganizationId" = d."OrganizationId"
+           WHERE d."Id" = r."DeploymentId" AND d."OrganizationId" = r."OrganizationId") AS "TriggeredByUserId";
+
+-- name: GetRollbackActor :one
+SELECT m."Role" AS "Role",
+       ARRAY(
+           SELECT rb."Role"
+           FROM "RoleBindings" rb
+           WHERE rb."OrganizationId" = m."OrganizationId" AND rb."Scope" = 'project' AND rb."ProjectId" = @project_id
+             AND NOT rb."IsDeleted"
+             AND (rb."UserId" = u."Id"
+                  OR EXISTS (SELECT 1
+                             FROM "TeamMembers" tm
+                             JOIN "Teams" t ON t."Id" = tm."TeamId" AND t."OrganizationId" = tm."OrganizationId" AND NOT t."IsDeleted"
+                             WHERE tm."TeamId" = rb."TeamId" AND tm."OrganizationId" = rb."OrganizationId"
+                               AND tm."UserId" = u."Id" AND NOT tm."IsDeleted"))
+           ORDER BY rb."Role"
+       )::text[] AS "Bindings"
+FROM "Users" u
+JOIN "Memberships" m ON m."UserId" = u."Id" AND m."OrganizationId" = @organization_id AND NOT m."IsDeleted"
+WHERE u."Id" = @user_id AND NOT u."IsDeleted" AND NOT u."Disabled";

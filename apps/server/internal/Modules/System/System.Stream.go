@@ -45,6 +45,9 @@ func NewStreamWatch(now func() time.Time) *StreamWatch {
 }
 
 func (w *StreamWatch) Record(user uuid.UUID, delayed bool) error {
+	if w == nil {
+		return apperrors.ServiceUnavailable()
+	}
 	at := w.now()
 	if err := w.rate.Allow(user, at); err != nil {
 		return err

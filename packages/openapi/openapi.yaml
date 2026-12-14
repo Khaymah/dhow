@@ -2582,7 +2582,12 @@ paths:
         202 at once with the export in the `preparing` state; no connection stays open while it works. Poll
         `GET .../logs/exports/{exportId}` until `State` is `ready`, then download the file from
         `GET .../logs/exports/{exportId}/file`. The log ends at the last chunk that existed when this request was
-        made. A second request by the same user for the same attempt while one is preparing answers the same export.
+        made. A second request by the same user for the same attempt while one is preparing, or while a ready export
+        of the same log end has not expired, answers that export and writes nothing new. One user may hold 5 exports
+        at once and all exports on one server instance may hold 20 GiB at most; more answer 429 `LOG_EXPORT_LIMIT`
+        with `Retry-After`. The server keeps its free-space reserve (the same one artifacts keep) and answers 507
+        `STORAGE_FULL` when the file would not fit. More than 3 new exports in a short time from one user answer 429
+        `RATE_LIMITED` with `Retry-After`.
         An export belongs to the user who asked and to the organization, is ready for 10 minutes, and the file is
         removed with its record after that. The export counts against the stream budget while it is prepared (429
         `TOO_MANY_STREAMS`), and 2 exports at most are prepared at once on one server instance. A job without that

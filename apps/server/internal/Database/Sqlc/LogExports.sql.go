@@ -13,6 +13,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countLiveLogExports = `-- name: CountLiveLogExports :one
+SELECT count(*)::bigint
+FROM "JobLogExports"
+WHERE "OrganizationId" = $1 AND "UserId" = $2 AND NOT "IsDeleted"
+  AND ("State" = 'preparing' OR ("State" = 'ready' AND "ExpiresAt" > $3))
+`
+
+type CountLiveLogExportsParams struct {
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+	Now            *time.Time
+}
+
+func (q *Queries) CountLiveLogExports(ctx context.Context, arg CountLiveLogExportsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countLiveLogExports, arg.OrganizationID, arg.UserID, arg.Now)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createLogExport = `-- name: CreateLogExport :one
 INSERT INTO "JobLogExports" ("OrganizationId", "JobId", "AttemptId", "UserId", "LastSeq")
 VALUES ($1, $2, $3, $4, $5)
@@ -157,6 +177,54 @@ func (q *Queries) FindPreparingLogExport(ctx context.Context, arg FindPreparingL
 	return i, err
 }
 
+const findReadyLogExport = `-- name: FindReadyLogExport :one
+SELECT "Id", "AttemptId", "State", "LastSeq", "Bytes", "ExpiresAt", "CreatedAt"
+FROM "JobLogExports"
+WHERE "OrganizationId" = $1 AND "UserId" = $2 AND "AttemptId" = $3
+  AND "LastSeq" = $4 AND "State" = 'ready' AND "ExpiresAt" > $5 AND NOT "IsDeleted"
+ORDER BY "CreatedAt" DESC
+LIMIT 1
+`
+
+type FindReadyLogExportParams struct {
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+	AttemptID      uuid.UUID
+	LastSeq        int64
+	Now            *time.Time
+}
+
+type FindReadyLogExportRow struct {
+	Id        uuid.UUID
+	AttemptId uuid.UUID
+	State     string
+	LastSeq   int64
+	Bytes     pgtype.Int8
+	ExpiresAt *time.Time
+	CreatedAt time.Time
+}
+
+func (q *Queries) FindReadyLogExport(ctx context.Context, arg FindReadyLogExportParams) (FindReadyLogExportRow, error) {
+	row := q.db.QueryRow(ctx, findReadyLogExport,
+		arg.OrganizationID,
+		arg.UserID,
+		arg.AttemptID,
+		arg.LastSeq,
+		arg.Now,
+	)
+	var i FindReadyLogExportRow
+	err := row.Scan(
+		&i.Id,
+		&i.AttemptId,
+		&i.State,
+		&i.LastSeq,
+		&i.Bytes,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getLogExport = `-- name: GetLogExport :one
 SELECT e."Id", e."AttemptId", e."State", e."LastSeq", e."Bytes", e."ExpiresAt", e."CreatedAt", a."Number" AS "Attempt"
 FROM "JobLogExports" e
@@ -244,4 +312,17 @@ func (q *Queries) MarkLogExportReady(ctx context.Context, arg MarkLogExportReady
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const sumLiveLogExportBytes = `-- name: SumLiveLogExportBytes :one
+SELECT COALESCE(sum("Bytes"), 0)::bigint
+FROM "JobLogExports"
+WHERE "State" = 'ready' AND "ExpiresAt" > $1 AND NOT "IsDeleted"
+`
+
+func (q *Queries) SumLiveLogExportBytes(ctx context.Context, now *time.Time) (int64, error) {
+	row := q.db.QueryRow(ctx, sumLiveLogExportBytes, now)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }

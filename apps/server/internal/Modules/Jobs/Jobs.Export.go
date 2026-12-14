@@ -78,9 +78,19 @@ func (s *Service) StartExport(ctx context.Context, user, org, job uuid.UUID, att
 	if s.exportDir == "" {
 		return models.LogExport{}, apperrors.ServiceUnavailable()
 	}
+	if err := s.exportRate.allow(user, time.Now()); err != nil {
+		return models.LogExport{}, err
+	}
 	a, err := s.logAttempt(ctx, org, job, attempt)
 	if err != nil {
 		return models.LogExport{}, err
+	}
+	existing, err := s.reusableExport(ctx, user, org, a)
+	if err != nil {
+		return models.LogExport{}, err
+	}
+	if existing != nil {
+		return *existing, nil
 	}
 	release, err := s.streams.acquire(user, org)
 	if err != nil {
@@ -91,22 +101,29 @@ func (s *Service) StartExport(ctx context.Context, user, org, job uuid.UUID, att
 		release()
 		return models.LogExport{}, err
 	}
-	q := s.queries()
-	row, err := q.CreateLogExport(ctx, sqlc.CreateLogExportParams{
-		OrganizationID: org, JobID: job, AttemptID: a.Id, UserID: user, LastSeq: a.LastSeq,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		slot()
-		release()
-		return s.preparingExport(ctx, user, org, a)
-	}
+	s.exportMu.Lock()
+	defer s.exportMu.Unlock()
+	unclaim, err := s.admitExport(ctx, user, org, a.LogBytes)
 	if err != nil {
 		slot()
 		release()
+		return models.LogExport{}, err
+	}
+	row, err := s.queries().CreateLogExport(ctx, sqlc.CreateLogExportParams{
+		OrganizationID: org, JobID: job, AttemptID: a.Id, UserID: user, LastSeq: a.LastSeq,
+	})
+	if err != nil {
+		unclaim()
+		slot()
+		release()
+		if errors.Is(err, pgx.ErrNoRows) {
+			return s.preparingExport(ctx, user, org, a)
+		}
 		return models.LogExport{}, apperrors.Internal(err)
 	}
 	s.background.Add(1)
 	go s.prepareExport(context.WithoutCancel(ctx), row.Id, org, a, row.LastSeq, func() {
+		unclaim()
 		slot()
 		release()
 	})

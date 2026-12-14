@@ -91,3 +91,27 @@ func TestALostListenerCutsTheStreamWithoutAnEndEvent(t *testing.T) {
 	default:
 	}
 }
+
+func TestNothingIsSentAfterRevocationEvenWhenAnEventIsWaitingToo(t *testing.T) {
+	for range 25 {
+		r := newRig(t, events.Options{Tick: time.Hour})
+		c := r.open("")
+		require.Equal(t, http.StatusOK, c.status)
+		project := r.org
+
+		r.who.set(policy.RoleDeveloper, true)
+		r.service.Revocations().Bump(r.org)
+		r.publish(models.TypeApprovalRequested, "pending", &project)
+
+		assert.True(t, c.waitClosed())
+		for {
+			select {
+			case f := <-c.frames:
+				assert.NotEqual(t, models.NameChange, f.Name, "a removed member gets no event after the cut")
+				continue
+			default:
+			}
+			break
+		}
+	}
+}

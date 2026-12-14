@@ -55,6 +55,11 @@ import (
 	"github.com/Khaymah/dhow/internal/updatefeed"
 )
 
+type ExportSettings struct {
+	FreeSpace func(dir string) (int64, error)
+	TotalMax  int64
+}
+
 type Infra struct {
 	Config     config.Config
 	Log        *slog.Logger
@@ -71,6 +76,7 @@ type Infra struct {
 
 	LogStreamWriteWait time.Duration
 	LogReadWait        time.Duration
+	Export             ExportSettings
 	OidcTransport      http.RoundTripper
 	Triggers           triggers.Sink
 	GitLookup          netguard.Lookup

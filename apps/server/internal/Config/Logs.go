@@ -37,6 +37,11 @@ const (
 	LogExportSweepEvery    = time.Minute
 	LogExportSlots         = 2
 	LogExportPollAfter     = time.Second
+	LogExportsPerUser      = 5
+	LogExportTotalMaxBytes = 20 << 30
+	LogExportLimitRetry    = time.Minute
+	LogExportBurst         = 3
+	LogExportRefill        = 10 * time.Second
 	LogDirectMaxBytes      = 4 << 20
 	LogDownloadChunkBytes  = 64 << 10
 	LogPartitionsAhead     = 3

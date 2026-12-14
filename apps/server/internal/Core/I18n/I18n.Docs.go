@@ -108,6 +108,7 @@ var docsRefs = map[string]docsRef{
 	"JOB_FINISHED":                         refJobPage,
 	"JOB_QUEUE_FULL":                       refJobCreate,
 	"ATTEMPT_NOT_FOUND":                    refJobPage,
+	"LOG_EXPORT_LIMIT":                     refJobPage,
 	"TOO_MANY_STREAMS":                     refJobPage,
 	"RATE_LIMITED":                         refRateLimit,
 	"LAST_OWNER":                           refOrgRoles,

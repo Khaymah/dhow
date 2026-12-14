@@ -50,3 +50,26 @@ func TestARemovedMemberLosesTheLogStreamBeforeTheHeartbeat(t *testing.T) {
 		assert.NotEqual(t, "end", ev.Name, "a cut stream is not an end")
 	}
 }
+
+func TestNoLogChunkIsSentToARemovedMemberEvenWhenOneIsWaiting(t *testing.T) {
+	w := newWorld(t)
+	id, r, g := w.running(t)
+	require.Eventually(t, w.env.Wired.Options.Events.Hub().Healthy, eventWait, 10*time.Millisecond)
+	dev, devID := w.env.SignedIn(w.org, "dev-cut-chunk@example.com", "developer")
+	srv := w.env.Serve()
+	s := dev.OpenStream(t, srv, apptest.LogStreamPath(w.org, id), nil)
+	require.Equal(t, http.StatusOK, s.Status, s.Body)
+	nextStatus(t, s, "status")
+
+	w.removeMember(t, devID)
+	r.MustAppend(g.Ref, apptest.Chunk(1, "after the removal\n"))
+
+	assert.True(t, s.WaitClosed(eventWait))
+	for {
+		ev, err := s.Next(50 * time.Millisecond)
+		if err != nil {
+			break
+		}
+		assert.NotEqual(t, "chunk", ev.Name, "a removed member gets no chunk after the cut")
+	}
+}

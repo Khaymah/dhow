@@ -71,6 +71,7 @@ type Querier interface {
 	CountIngestedArtifacts(ctx context.Context, arg CountIngestedArtifactsParams) (int64, error)
 	CountInstanceSettingSecretsUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
 	CountJobs(ctx context.Context, arg CountJobsParams) (int64, error)
+	CountLiveLogExports(ctx context.Context, arg CountLiveLogExportsParams) (int64, error)
 	CountMatchingRunners(ctx context.Context, arg CountMatchingRunnersParams) (int64, error)
 	CountMembers(ctx context.Context, organizationID uuid.UUID) (int64, error)
 	CountNotificationChannels(ctx context.Context, arg CountNotificationChannelsParams) (int64, error)
@@ -175,6 +176,7 @@ type Querier interface {
 	FindIngestedArtifact(ctx context.Context, arg FindIngestedArtifactParams) (IngestedArtifact, error)
 	FindMfaChallenge(ctx context.Context, arg FindMfaChallengeParams) (FindMfaChallengeRow, error)
 	FindPreparingLogExport(ctx context.Context, arg FindPreparingLogExportParams) (FindPreparingLogExportRow, error)
+	FindReadyLogExport(ctx context.Context, arg FindReadyLogExportParams) (FindReadyLogExportRow, error)
 	FindRollbackArtifact(ctx context.Context, arg FindRollbackArtifactParams) (FindRollbackArtifactRow, error)
 	FindRollbackIngested(ctx context.Context, arg FindRollbackIngestedParams) (FindRollbackIngestedRow, error)
 	FindUsableInvitation(ctx context.Context, arg FindUsableInvitationParams) (FindUsableInvitationRow, error)
@@ -241,6 +243,7 @@ type Querier interface {
 	GetReleaseForUpdate(ctx context.Context, arg GetReleaseForUpdateParams) (DeploymentRelease, error)
 	GetRepositoryByHook(ctx context.Context, arg GetRepositoryByHookParams) (GetRepositoryByHookRow, error)
 	GetRepositoryByProject(ctx context.Context, arg GetRepositoryByProjectParams) (Repository, error)
+	GetRollbackActor(ctx context.Context, arg GetRollbackActorParams) (GetRollbackActorRow, error)
 	GetRun(ctx context.Context, arg GetRunParams) (PipelineRun, error)
 	GetRunJob(ctx context.Context, arg GetRunJobParams) (RunJob, error)
 	GetRunProject(ctx context.Context, arg GetRunProjectParams) (GetRunProjectRow, error)
@@ -759,6 +762,7 @@ type Querier interface {
 	SignInProviderActive(ctx context.Context, arg SignInProviderActiveParams) (bool, error)
 	StartAttempt(ctx context.Context, arg StartAttemptParams) (JobAttempt, error)
 	StartRun(ctx context.Context, arg StartRunParams) error
+	SumLiveLogExportBytes(ctx context.Context, now *time.Time) (int64, error)
 	SupersedeDataKey(ctx context.Context, id uuid.UUID) (int64, error)
 	SupersedeDecidedApproval(ctx context.Context, arg SupersedeDecidedApprovalParams) (int64, error)
 	SupersedeOlderHostChecks(ctx context.Context, arg SupersedeOlderHostChecksParams) error
