@@ -16,7 +16,7 @@ const ORG = '0198a000-0000-7000-8000-0000000000a1';
 
 const make = () => {
   FakeEventSource.instances = [];
-  const connection = new OrgEventsConnection(ORG, (url) => new FakeEventSource(url, { withCredentials: true }) as unknown as EventSource, () => Promise.resolve(0));
+  const connection = new OrgEventsConnection(ORG, (url) => new FakeEventSource(url, { withCredentials: true }) as unknown as EventSource, () => Promise.resolve(0), vi.fn());
   const seen: TOrgSignal[] = [];
   connection.Subscribe((signal) => seen.push(signal));
   return { connection, seen };
@@ -157,7 +157,7 @@ describe('the fallback of the org event stream', () => {
   });
 
   it('goes straight to polling where the browser has no EventSource', () => {
-    const connection = new OrgEventsConnection(ORG, () => null, () => Promise.resolve(0));
+    const connection = new OrgEventsConnection(ORG, () => null, () => Promise.resolve(0), vi.fn());
     const seen: TOrgSignal[] = [];
     connection.Subscribe((signal) => seen.push(signal));
     connection.Start();
@@ -183,7 +183,7 @@ describe('a stream the server refuses', () => {
   const refused = (status: number) => {
     FakeEventSource.instances = [];
     const probe = vi.fn(() => Promise.resolve(status));
-    const connection = new OrgEventsConnection(ORG, (url) => new FakeEventSource(url) as unknown as EventSource, probe);
+    const connection = new OrgEventsConnection(ORG, (url) => new FakeEventSource(url) as unknown as EventSource, probe, vi.fn());
     const seen: TOrgSignal[] = [];
     connection.Subscribe((signal) => seen.push(signal));
     connection.Start();
@@ -224,7 +224,7 @@ describe('a stream the server refuses', () => {
 describe('the registry', () => {
   const registry = () => {
     FakeEventSource.instances = [];
-    return new OrgEventsRegistry((url) => new FakeEventSource(url) as unknown as EventSource, () => Promise.resolve(0));
+    return new OrgEventsRegistry((url) => new FakeEventSource(url) as unknown as EventSource, () => Promise.resolve(0), vi.fn());
   };
 
   it('shares one stream between every subscriber of an organization', () => {

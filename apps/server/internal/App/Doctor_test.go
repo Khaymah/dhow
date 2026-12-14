@@ -184,3 +184,49 @@ func TestDoctorRendersFixSentencesWithoutLeaking(t *testing.T) {
 		}
 	}
 }
+
+const streamReportPath = "/system/live-stream-report"
+
+func liveStreamCheckOf(t *testing.T, report gen.DoctorReport) (gen.DoctorCheck, bool) {
+	t.Helper()
+	require.NotNil(t, report.Checks)
+	for _, check := range *report.Checks {
+		if check.Code == "liveStream" {
+			return check, true
+		}
+	}
+	return gen.DoctorCheck{}, false
+}
+
+func TestAMemberReportsABufferedStreamAndOnlyTheOwnerSeesTheWarning(t *testing.T) {
+	env := apptest.New(t)
+	fx := buildFixture(t, env)
+	owner := env.SeedSession(mustUUID(fx.byRole[policy.RoleOwner]))
+	english := apptest.Request{Method: http.MethodGet, Path: doctorPath, Headers: map[string]string{"Accept-Language": "en"}}
+	arabic := apptest.Request{Method: http.MethodGet, Path: doctorPath, Headers: map[string]string{"Accept-Language": "ar"}}
+	_, found := liveStreamCheckOf(t, doctorOf(t, owner.Do(english)))
+	assert.False(t, found, "an instance nobody reported from has no verdict")
+
+	viewer := env.SeedSession(mustUUID(fx.byRole[policy.RoleViewer]))
+	res := viewer.Do(apptest.Request{Method: http.MethodPost, Path: streamReportPath, Body: map[string]string{"Verdict": "Delayed"}})
+	require.Equal(t, http.StatusOK, res.Status, string(res.Raw))
+
+	check, found := liveStreamCheckOf(t, doctorOf(t, owner.Do(arabic)))
+	require.True(t, found)
+	assert.Equal(t, gen.DoctorStatusWarn, check.Status)
+	require.NotNil(t, check.Fix)
+	assert.Contains(t, *check.Fix, "proxy_buffering off")
+	require.NotNil(t, check.DocsPath)
+	assert.Contains(t, *check.DocsPath, "reverse-proxy.md")
+	assert.Nil(t, doctorOf(t, viewer.Get(doctorPath)).Checks)
+}
+
+func TestAStreamReportWithAnUnknownVerdictIsRefused(t *testing.T) {
+	env := apptest.New(t)
+	fx := buildFixture(t, env)
+	owner := env.SeedSession(mustUUID(fx.byRole[policy.RoleOwner]))
+	res := owner.Do(apptest.Request{Method: http.MethodPost, Path: streamReportPath, Body: map[string]string{"Verdict": "Maybe"}})
+	assert.Equal(t, http.StatusUnprocessableEntity, res.Status, string(res.Raw))
+	anonymous := (&apptest.Client{Env: env}).Do(apptest.Request{Method: http.MethodPost, Path: streamReportPath, Body: map[string]string{"Verdict": "Delayed"}})
+	assert.Equal(t, http.StatusUnauthorized, anonymous.Status)
+}

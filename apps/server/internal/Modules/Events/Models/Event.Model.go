@@ -28,6 +28,7 @@ const (
 
 	NameChange = "change"
 	NameReset  = "reset"
+	NameReady  = "ready"
 )
 
 type Event struct {

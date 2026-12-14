@@ -93,11 +93,31 @@ export interface paths {
         };
         /**
          * Server version, health and the checks that run inside the server
-         * @description Any signed-in user gets `ServerBuild` and `Health`. The instance owner (`instance.settings.manage`) also gets `Checks`: the database, the schema, the settings reload, the keyring, the log partitions, the free disk space of the data folder, the clock against the database, and the kernel MPTCP setting. Each check has a `Status` and, when it is not `ok`, the same `Fix` sentence that `dhow-server doctor` prints, in the language of `Accept-Language`. No setting value, secret or file path comes back. Checks that need root on the host (the update timer, file ownership) stay in the command line tool.
+         * @description Any signed-in user gets `ServerBuild` and `Health`. The instance owner (`instance.settings.manage`) also gets `Checks`: the database, the schema, the settings reload, the keyring, the log partitions, the free disk space of the data folder, the clock against the database, the kernel MPTCP setting, and, once a browser has reported, whether the live stream reaches it on time (`liveStream`). Each check has a `Status` and, when it is not `ok`, the same `Fix` sentence that `dhow-server doctor` prints, in the language of `Accept-Language`. No setting value, secret or file path comes back. Checks that need root on the host (the update timer, file ownership) stay in the command line tool.
          */
         get: operations["getDoctor"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/live-stream-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tell the server whether the live stream of an organization reached the browser on time
+         * @description The browser sends one report per page load after it opens the organization stream: `Reached` when the first event the server writes at once (`ready`) arrived within a few seconds of the connection opening, `Delayed` when it did not. The server keeps only the last verdict and its time, in memory, and the instance owner sees it as the `liveStream` check of `GET /system/doctor`: a `Delayed` verdict younger than 24 hours is a `warn` that names the proxy setting to change, never a `fail`. Any signed-in user may report; a user is limited to a few reports a minute (`429 RATE_LIMITED`). Nothing but the verdict is stored.
+         */
+        post: operations["reportLiveStream"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3851,7 +3871,7 @@ export interface paths {
         };
         /**
          * Follow what changes in an organization as server-sent events
-         * @description Needs `org.read` and a session; an API token is refused. One stream for every screen of the organization. Each `change` event carries a `Seq`, a `Type`, a `Status` and the ids it is about, never the data: the client fetches again through the normal endpoints. The `id` of an event is `<epoch>-<seq>`. Every event is checked against the caller's role when it is sent, not when the stream opens: an event about a project is sent only to a caller who may read that project's runs (an approval request, only to a caller who may decide it), and the stream ends when the caller stops being a member or the session ends. A comment arrives every 15 seconds and checks the session again. After `Last-Event-ID` the stream resumes from the bounded in-memory ring of the server instance (4096 events); when the id is older than the ring, belongs to another server start or another instance, the stream sends one `reset` event and the client fetches everything again. One user may hold 5 streams, one organization a tenth of `DHOW_SSE_MAX_STREAMS` (at least 10) and one server instance `DHOW_SSE_MAX_STREAMS`; more answer 429 `TOO_MANY_STREAMS` with `Retry-After`. The stream has no request timeout, and a proxy in front must not buffer it (`docs/install/reverse-proxy.md`).
+         * @description Needs `org.read` and a session; an API token is refused. One stream for every screen of the organization. Right after the headers the stream sends one `ready` event with no `id` and the data `{}`, so a browser can tell a proxy that holds the response in a buffer from a stream that is only quiet (`POST /system/live-stream-report`). Each `change` event carries a `Seq`, a `Type`, a `Status` and the ids it is about, never the data: the client fetches again through the normal endpoints. The `id` of an event is `<epoch>-<seq>`. Every event is checked against the caller's role when it is sent, not when the stream opens: an event about a project is sent only to a caller who may read that project's runs (an approval request, only to a caller who may decide it), and the stream ends when the caller stops being a member or the session ends. A comment arrives every 15 seconds and checks the session again. After `Last-Event-ID` the stream resumes from the bounded in-memory ring of the server instance (4096 events); when the id is older than the ring, belongs to another server start or another instance, the stream sends one `reset` event and the client fetches everything again. One user may hold 5 streams, one organization a tenth of `DHOW_SSE_MAX_STREAMS` (at least 10) and one server instance `DHOW_SSE_MAX_STREAMS`; more answer 429 `TOO_MANY_STREAMS` with `Retry-After`. The stream has no request timeout, and a proxy in front must not buffer it (`docs/install/reverse-proxy.md`).
          */
         get: operations["streamOrganizationEvents"];
         put?: never;
@@ -4537,6 +4557,10 @@ export interface components {
             ServerBuild: components["schemas"]["ServerBuild"];
             Health: components["schemas"]["HealthStatus"];
             Checks?: components["schemas"]["DoctorCheck"][];
+        };
+        LiveStreamReportRequest: {
+            /** @enum {string} */
+            Verdict: "Reached" | "Delayed";
         };
         DoctorResponse: components["schemas"]["Envelope"] & {
             Data?: components["schemas"]["DoctorReport"];
@@ -7266,6 +7290,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DoctorResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reportLiveStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveStreamReportRequest"];
+            };
+        };
+        responses: {
+            /** @description The verdict was recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"];
                 };
             };
             default: components["responses"]["Error"];

@@ -78,7 +78,7 @@ func (c *client) next(t *testing.T) frame {
 	for {
 		select {
 		case f := <-c.frames:
-			if f.Name == "comment" {
+			if f.Name == "comment" || f.Name == models.NameReady {
 				continue
 			}
 			return f
@@ -92,7 +92,7 @@ func (c *client) silent(t *testing.T, d time.Duration) {
 	t.Helper()
 	select {
 	case f := <-c.frames:
-		if f.Name != "comment" {
+		if f.Name != "comment" && f.Name != models.NameReady {
 			require.FailNow(t, "an event came that must not", f.Data)
 		}
 	case <-time.After(d):
@@ -233,6 +233,20 @@ func TestTheStreamSendsSmallEventsWithAnIdAndNoBuffering(t *testing.T) {
 			"an event carries ids and a status, never data")
 	}
 	assert.Equal(t, "failed", raw["Status"])
+}
+
+func TestTheFirstThingTheStreamSendsIsAReadyEventWithNoIdThatMovesNoCursor(t *testing.T) {
+	r := newRig(t, events.Options{})
+	c := r.open("")
+	require.Equal(t, http.StatusOK, c.status)
+	select {
+	case f := <-c.frames:
+		assert.Equal(t, models.NameReady, f.Name)
+		assert.Empty(t, f.ID, "a ready event must not change Last-Event-ID")
+		assert.JSONEq(t, `{}`, f.Data)
+	case <-time.After(wait):
+		require.FailNow(t, "no ready event in time on an idle stream")
+	}
 }
 
 func TestAnEventForAnotherOrganizationNeverArrives(t *testing.T) {

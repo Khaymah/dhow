@@ -80,6 +80,8 @@ var enMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyCertDays:                "expires in %d days",
 	KeyCheckCPUs:               "CPU cores",
 	KeyCheckCertificate:        "TLS certificate",
+	KeyAdviceLiveStream:        "A browser did not get the first live event of the page on time, so the reverse proxy probably holds the stream in a buffer. Turn buffering off for /api/v1/organizations/<id>/events and the job log stream: proxy_buffering off in nginx, flush_interval -1 in Caddy. Traefik needs no change unless a buffering middleware sits in front. See install/reverse-proxy.md",
+	KeyCheckLiveStream:         "Live stream reaches the browser on time",
 	KeyCheckClock:              "Server clock against the database clock",
 	KeyCheckStateDisk:          "Free disk space for the server data",
 	KeyCheckDisk:               "Free disk space in %s",

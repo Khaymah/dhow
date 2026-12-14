@@ -76,6 +76,7 @@ type ServerInputs struct {
 	Feed         *FeedFacts
 	Host         *HostReport
 	Sources      *SettingSources
+	Stream       *StreamFacts
 }
 
 type HostReport struct {
@@ -102,6 +103,7 @@ func ServerChecks(ctx context.Context, in ServerInputs, m Messages) []ServerChec
 	}
 	out = append(out, hostChecks(in, m)...)
 	if in.Sys == nil {
+		out = append(out, streamChecks(in, m)...)
 		return append(out, sourceChecks(in, m)...)
 	}
 	if in.StateDir != "" {
@@ -114,6 +116,7 @@ func ServerChecks(ctx context.Context, in ServerInputs, m Messages) []ServerChec
 		}
 	}
 	out = append(out, serverCheck(CheckMPTCP, engine.KernelMPTCP(in.Sys, m)))
+	out = append(out, streamChecks(in, m)...)
 	return append(out, sourceChecks(in, m)...)
 }
 
@@ -134,6 +137,17 @@ func hostChecks(in ServerInputs, m Messages) []ServerCheck {
 		out = append(out, serverCheck(c.Code, c.Finding))
 	}
 	return out
+}
+
+func streamChecks(in ServerInputs, m Messages) []ServerCheck {
+	if in.Stream == nil || in.Now == nil {
+		return nil
+	}
+	f, found := StreamFinding(m, *in.Stream, in.Now())
+	if !found {
+		return nil
+	}
+	return []ServerCheck{serverCheck(CheckLiveStream, f)}
 }
 
 func sourceChecks(in ServerInputs, m Messages) []ServerCheck {

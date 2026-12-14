@@ -49,7 +49,7 @@ func next(t *testing.T, s *apptest.Stream) apptest.Event {
 	for {
 		ev, err := s.Next(wait)
 		require.NoError(t, err)
-		if ev.Name != "comment" {
+		if ev.Name != "comment" && ev.Name != models.NameReady {
 			return ev
 		}
 	}
@@ -61,6 +61,18 @@ func notify(t *testing.T, w world, n models.Notice) {
 	require.NoError(t, err)
 	_, err = w.env.Pool.Exec(context.Background(), `SELECT pg_notify($1, $2)`, config.OrgEventsChannel, string(raw))
 	require.NoError(t, err)
+}
+
+func TestAStreamOpenedThroughTheWholeServerSendsReadyBeforeAnythingElse(t *testing.T) {
+	w := newWorld(t)
+	srv := w.env.Serve()
+	s := w.owner.OpenStream(t, srv, w.path(), nil)
+	require.Equal(t, http.StatusOK, s.Status, s.Body)
+	ev, err := s.Next(wait)
+	require.NoError(t, err)
+	assert.Equal(t, models.NameReady, ev.Name)
+	assert.Empty(t, ev.ID)
+	assert.JSONEq(t, `{}`, ev.Data)
 }
 
 func TestAnEventPostedToTheDatabaseReachesAnOpenStream(t *testing.T) {

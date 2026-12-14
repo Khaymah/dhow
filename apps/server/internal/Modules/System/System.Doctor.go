@@ -41,6 +41,7 @@ type DoctorOptions struct {
 	Feed     FeedReader
 	Hosts    HostReader
 	Sources  SourceReader
+	Stream   StreamReader
 	Host     installer.System
 	StateDir string
 	Clock    ClockSource
@@ -120,6 +121,11 @@ func (s *DoctorService) checks(ctx context.Context, health models.HealthStatus) 
 	if s.opts.Sources != nil {
 		if sources, known := s.opts.Sources.SettingSources(); known {
 			in.Sources = &sources
+		}
+	}
+	if s.opts.Stream != nil {
+		if facts, known := s.opts.Stream.StreamFacts(); known {
+			in.Stream = &facts
 		}
 	}
 	locale := i18n.LocaleFrom(ctx)

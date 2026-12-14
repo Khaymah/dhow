@@ -301,6 +301,7 @@ Dhow keeps two kinds of connection open for a long time. Both are server-sent ev
 - A browser allows 6 connections per host over HTTP/1.1, and the log stream and the organization stream both count. Serve the site over HTTP/2 (`http2 on` in nginx, already set above) so the browser shares one connection between tabs and never reaches that limit.
 - One user may hold 5 organization streams on an instance, and one organization a tenth of `DHOW_SSE_MAX_STREAMS` (at least 10). Above a limit the browser gets `429 TOO_MANY_STREAMS` with `Retry-After`, and the interface falls back to plain requests.
 - When the stream does not arrive, the interface tries again with a wait that grows from 1 to 15 seconds. After three failed tries it falls back to one request every 5 seconds with `If-None-Match`, so Dhow answers `304` with no body when nothing changed, and the interface shows the notice "Live updates are off. The page refreshes every 5 seconds." It tries the stream again every minute. The requests stop while the tab is not visible.
+- Dhow writes one `ready` event as soon as a stream opens. If the browser has the stream open and `ready` does not come within 5 seconds, the proxy holds the response in a buffer. The browser then sends one report, and the **Server checks** card of the About page shows a warning that names the setting to change. The warning goes away when a later page load gets `ready` in time, or after 24 hours without a new report.
 - The stream is closed, and new ones are refused with `503`, while Dhow has no connection to the database from which it receives the events. This is not a proxy fault.
 
 To check that the proxy does not buffer, open the stream with a direct request. Replace `$SESSION` with the value of the session cookie from the browser (developer tools, then Application), and `$ORG_ID` with the organization id:
@@ -310,7 +311,7 @@ curl --no-buffer --silent --max-time 20 --cookie "__Host-dhow_session=$SESSION" 
   "https://dhow.example.com/api/v1/organizations/$ORG_ID/events"
 ```
 
-With a correct setup the line `retry: 3000` appears at once, and the comment `: keep-alive` appears after 15 seconds. If nothing appears until the command ends after 20 seconds, the proxy or a middlebox before it buffers the response.
+With a correct setup the line `retry: 3000` and the event `ready` appear at once, and the comment `: keep-alive` appears after 15 seconds. If nothing appears until the command ends after 20 seconds, the proxy or a middlebox before it buffers the response.
 
 ## Trusted proxies
 

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/oapi-codegen/runtime"
 )
 
 // Defines values for DoctorStatus.
@@ -101,6 +102,24 @@ func (e KekVersionStatusState) Valid() bool {
 	case Retired:
 		return true
 	case Retiring:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LiveStreamReportRequestVerdict.
+const (
+	Delayed LiveStreamReportRequestVerdict = "Delayed"
+	Reached LiveStreamReportRequestVerdict = "Reached"
+)
+
+// Valid indicates whether the value is a known member of the LiveStreamReportRequestVerdict enum.
+func (e LiveStreamReportRequestVerdict) Valid() bool {
+	switch e {
+	case Delayed:
+		return true
+	case Reached:
 		return true
 	default:
 		return false
@@ -287,6 +306,14 @@ type KeyringStatusResponse struct {
 	Success bool      `json:"Success"`
 }
 
+// LiveStreamReportRequest defines model for LiveStreamReportRequest.
+type LiveStreamReportRequest struct {
+	Verdict LiveStreamReportRequestVerdict `json:"Verdict"`
+}
+
+// LiveStreamReportRequestVerdict defines model for LiveStreamReportRequest.Verdict.
+type LiveStreamReportRequestVerdict string
+
 // Meta defines model for Meta.
 type Meta struct {
 	// SetupRequired True until the first owner completes setup.
@@ -328,6 +355,9 @@ type ServerBuild struct {
 // Error defines model for Error.
 type Error = ErrorResponse
 
+// ReportLiveStreamJSONRequestBody defines body for ReportLiveStream for application/json ContentType.
+type ReportLiveStreamJSONRequestBody = LiveStreamReportRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetLiveness Liveness probe
@@ -345,6 +375,9 @@ type ServerInterface interface {
 	// GetKeyringStatus State of the keyring, never a key
 	// (GET /system/keys)
 	GetKeyringStatus(w http.ResponseWriter, r *http.Request)
+	// ReportLiveStream Tell the server whether the live stream of an organization reached the browser on time
+	// (POST /system/live-stream-report)
+	ReportLiveStream(w http.ResponseWriter, r *http.Request)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -378,6 +411,12 @@ func (_ Unimplemented) GetDoctor(w http.ResponseWriter, r *http.Request) {
 // GetKeyringStatus State of the keyring, never a key
 // (GET /system/keys)
 func (_ Unimplemented) GetKeyringStatus(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReportLiveStream Tell the server whether the live stream of an organization reached the browser on time
+// (POST /system/live-stream-report)
+func (_ Unimplemented) ReportLiveStream(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -451,6 +490,20 @@ func (siw *ServerInterfaceWrapper) GetKeyringStatus(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetKeyringStatus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportLiveStream operation middleware
+func (siw *ServerInterfaceWrapper) ReportLiveStream(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportLiveStream(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -587,6 +640,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/system/doctor", wrapper.GetDoctor)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/system/live-stream-report", wrapper.ReportLiveStream)
 	})
 
 	return r
@@ -798,6 +854,45 @@ func (response GetKeyringStatusdefaultJSONResponse) VisitGetKeyringStatusRespons
 	return err
 }
 
+type ReportLiveStreamRequestObject struct {
+	Body *ReportLiveStreamJSONRequestBody
+}
+
+type ReportLiveStreamResponseObject interface {
+	VisitReportLiveStreamResponse(w http.ResponseWriter) error
+}
+
+type ReportLiveStream200JSONResponse Envelope
+
+func (response ReportLiveStream200JSONResponse) VisitReportLiveStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportLiveStreamdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response ReportLiveStreamdefaultJSONResponse) VisitReportLiveStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetLiveness Liveness probe
@@ -815,6 +910,9 @@ type StrictServerInterface interface {
 	// GetKeyringStatus State of the keyring, never a key
 	// (GET /system/keys)
 	GetKeyringStatus(ctx context.Context, request GetKeyringStatusRequestObject) (GetKeyringStatusResponseObject, error)
+	// ReportLiveStream Tell the server whether the live stream of an organization reached the browser on time
+	// (POST /system/live-stream-report)
+	ReportLiveStream(ctx context.Context, request ReportLiveStreamRequestObject) (ReportLiveStreamResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -969,6 +1067,37 @@ func (sh *strictHandler) GetKeyringStatus(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetKeyringStatusResponseObject); ok {
 		if err := validResponse.VisitGetKeyringStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReportLiveStream operation middleware
+func (sh *strictHandler) ReportLiveStream(w http.ResponseWriter, r *http.Request) {
+	var request ReportLiveStreamRequestObject
+
+	var body ReportLiveStreamJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReportLiveStream(ctx, request.(ReportLiveStreamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReportLiveStream")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReportLiveStreamResponseObject); ok {
+		if err := validResponse.VisitReportLiveStreamResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

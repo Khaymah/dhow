@@ -101,6 +101,9 @@ func (st *Stream) Serve(w http.ResponseWriter) error {
 	if err := out.Start(); err != nil {
 		return nil
 	}
+	if err := st.sendReady(out); err != nil {
+		return nil
+	}
 	tick := time.NewTicker(s.tick)
 	defer tick.Stop()
 	if st.reset {
@@ -132,6 +135,13 @@ func (st *Stream) Serve(w http.ResponseWriter) error {
 }
 
 var errEnded = errors.New("the live stream ended")
+
+func (st *Stream) sendReady(out *streams.Writer) error {
+	if err := out.Event(models.NameReady, "", struct{}{}); err != nil {
+		return err
+	}
+	return out.Flush()
+}
 
 func (st *Stream) sendReset(out *streams.Writer) error {
 	now := st.service.hub.Now()

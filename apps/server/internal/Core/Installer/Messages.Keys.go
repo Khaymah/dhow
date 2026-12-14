@@ -16,6 +16,8 @@ const (
 	KeyAdviceUpdateTrust       Key = "advice.update.trust"
 	KeyAdviceUpdateClock       Key = "advice.update.clock"
 	KeyAdviceClock             Key = "advice.clock"
+	KeyAdviceLiveStream        Key = "advice.live.stream"
+	KeyCheckLiveStream         Key = "check.live.stream"
 	KeyAdviceDisk              Key = "advice.disk"
 	KeyAdviceForwarded         Key = "advice.forwarded"
 	KeyAdviceKeyring           Key = "advice.keyring"
