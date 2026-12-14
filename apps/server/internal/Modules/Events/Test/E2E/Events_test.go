@@ -363,7 +363,11 @@ func TestAMemberWhoseRoleCannotReadABlockNeverReceivesIt(t *testing.T) {
 
 	notify(t, w, models.Notice{Organization: w.org, Type: models.TypeOverviewChanged, At: time.Now().UTC()})
 	ev := next(t, s)
+	var got struct{ Overview map[string]json.RawMessage }
+	require.NoError(t, json.Unmarshal([]byte(ev.Data), &got))
+	require.NotNil(t, got.Overview, "the event carries the overview")
 	for _, block := range []string{"Invitations", "Notifications", "Runners"} {
-		assert.NotContains(t, ev.Data, block, "a viewer may not read the %s block", block)
+		value, present := got.Overview[block]
+		assert.True(t, !present || string(value) == "null", "a viewer may not read the %s block: %s", block, value)
 	}
 }

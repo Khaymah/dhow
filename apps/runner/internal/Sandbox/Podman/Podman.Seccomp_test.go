@@ -20,9 +20,15 @@ type seccompRule struct {
 	Args     []seccompArg
 }
 
+type seccompArch struct {
+	Architecture     string
+	SubArchitectures []string
+}
+
 type seccompDoc struct {
 	DefaultAction   string
 	DefaultErrnoRet int
+	ArchMap         []seccompArch
 	Syscalls        []seccompRule
 }
 
@@ -169,17 +175,19 @@ func TestSocketIsAllowedOnlyForUnixInetAndNetlink(t *testing.T) {
 	}
 }
 
-func TestSocketcallIsDeniedAndNoRuleAllowsIt(t *testing.T) {
+func TestThirtyTwoBitX86IsOutOfTheProfileSoSocketcallCannotBypassTheSocketFilter(t *testing.T) {
 	doc := loadProfile(t)
-	if !slices.Contains(blockedWithEPERM(t), "socketcall") {
-		t.Error("socketcall must be denied: its address family is in memory, so the socket filter cannot see it")
-	}
-	if !slices.Contains(BlockedSyscalls, "socketcall") {
-		t.Error("BlockedSyscalls must list socketcall")
+	for _, a := range doc.ArchMap {
+		if slices.Contains(a.SubArchitectures, "SCMP_ARCH_X86") || a.Architecture == "SCMP_ARCH_X86" {
+			t.Errorf("32-bit x86 reaches sockets through socketcall, whose address family the filter cannot see: %+v", a)
+		}
 	}
 	for _, r := range doc.Syscalls {
-		if r.Action == actAllow && slices.Contains(r.Names, "socketcall") {
-			t.Errorf("an allow rule reopens socketcall: %+v", r)
+		if slices.Contains(r.Names, "socketcall") {
+			t.Errorf("no rule may name socketcall: libseccomp builds it from the socket rules, and a second rule makes crun refuse the profile: %+v", r)
 		}
+	}
+	if slices.Contains(BlockedSyscalls, "socketcall") {
+		t.Error("BlockedSyscalls must not list socketcall")
 	}
 }

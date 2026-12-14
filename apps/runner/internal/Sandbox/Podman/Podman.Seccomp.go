@@ -27,7 +27,6 @@ var BlockedSyscalls = []string{
 	"ptrace",
 	"request_key",
 	"setns",
-	"socketcall",
 	"umount",
 	"umount2",
 	"unshare",

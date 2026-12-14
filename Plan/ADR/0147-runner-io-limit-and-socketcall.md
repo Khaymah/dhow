@@ -41,3 +41,11 @@
 - **متغيّر `off` يقفل الحد:** نفس المشكلة، وكمان بيتحوّل لإعداد افتراضي عند الناس. مفيش. وقيم الحد الأقصى (`16GiB` و`1000000`) عالية كفاية لو حد عايز تقريبًا من غير حد.
 - **`io.weight` بدل `io.max`:** بيوزّع بس لما فيه تنافس ومابيحطّش سقف.
 - **قاعدة seccomp بتفلتر `socketcall` بنوع الـ call:** مش ممكنة، لأن الـ seccomp مابيشوفش الذاكرة اللي فيها الـ args.
+
+## تعديل بعد أول تشغيل isolation (2026-12-14)
+أول `ci` على الـ branch وقّع كل اختبارات الـ isolation بـ `crun: seccomp_rule_add_array: File exists`. السبب إن libseccomp على x86 بـ 32-bit بيبني قواعد `socketcall` لوحده من قواعد `socket` اللي فيها فلتر نوع العنوان، فلما الملف يسمّي `socketcall` في قاعدة تانية القاعدتين بيتعارضوا وcrun بيرفض الملف كله.
+
+القرار: `socketcall` اتشال من الملف ومن `BlockedSyscalls`، و`SCMP_ARCH_X86` اتشال من الـ sub-architectures بتاعة x86_64 (فضل `SCMP_ARCH_X32` لأنه بيستخدم `socket` المباشر). يعني أي syscall من x86 بـ 32-bit جوه الـ sandbox مرفوض من الـ kernel، فمفيش طريق للشبكة من غير فلتر نوع العنوان. على arm64 الـ 32-bit (ARM EABI) مفيهوش `socketcall` أصلًا، والـ runner بيدعم amd64 وarm64 بس.
+
+- **تغيير سلوك أوسع من الأول:** أي برنامج x86 بـ 32-bit مش هيشتغل جوه الـ sandbox خالص، مش بس الـ sockets.
+- **الاختبار:** `TestThirtyTwoBitX86IsOutOfTheProfileSoSocketcallCannotBypassTheSocketFilter` بدل `TestSocketcallIsDeniedAndNoRuleAllowsIt`، وبيتأكد إن مفيش قاعدة بتسمّي `socketcall` وإن x86 بـ 32-bit مش في الملف.
