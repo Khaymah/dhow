@@ -168,3 +168,18 @@ func TestSocketIsAllowedOnlyForUnixInetAndNetlink(t *testing.T) {
 		t.Fatal("no allow rule for socket")
 	}
 }
+
+func TestSocketcallIsDeniedAndNoRuleAllowsIt(t *testing.T) {
+	doc := loadProfile(t)
+	if !slices.Contains(blockedWithEPERM(t), "socketcall") {
+		t.Error("socketcall must be denied: its address family is in memory, so the socket filter cannot see it")
+	}
+	if !slices.Contains(BlockedSyscalls, "socketcall") {
+		t.Error("BlockedSyscalls must list socketcall")
+	}
+	for _, r := range doc.Syscalls {
+		if r.Action == actAllow && slices.Contains(r.Names, "socketcall") {
+			t.Errorf("an allow rule reopens socketcall: %+v", r)
+		}
+	}
+}

@@ -203,8 +203,7 @@ M3.12 (الشرائح خلصت)          M3.13 في الآخر
 - **خطوة يدوية لـ Sabry قبل أسرار `providers`:** في GitHub (Settings ← Environments ← `providers`) يقصر البيئة على `main` بس، ويطلب reviewer. `providers.yml` بقى ليلي ويدوي بس، على `main` وبشرط `DHOW_PROVIDERS_ENABLED`، ومن غير `pull_request` (الشرح في `docs/development.md`).
 - **مع M5، قرار Sabry (2026-11-02):** قاعدة البيئة نفسها بتحدد الـ branches أو الـ tags اللي بتنشر عليها (مثلًا production من `main` بس، وstaging من `stage`)، والربط ده على السيرفر ومفيش commit يقدر يغيّره. فالـ job بيكتب `environment:` واحد، والـ job اللي الـ branch بتاعه مش في قاعدة البيئة بيتعلّم `skipped` بسبب واضح بدل ما يفشل. والمستودع الواحد بيفضل بـ deploy key واحد للـ checkout لكل الـ branches، ومفاتيح السيرفرات أسرار في كل بيئة.
 - **الـ sandbox بعد ADR-0056:**
-  - مفيش حد للـ I/O.
-  - `socketcall` على 32-bit لسه مسموح.
+  - ~~مفيش حد للـ I/O~~، و~~`socketcall` على 32-bit لسه مسموح~~: اتقفلوا ([ADR-0147](ADR/0147-runner-io-limit-and-socketcall.md)، R12-4).
   - وضع القرص `directory` مقفول لحد ما يبقى ليه quota حقيقية.
   - الخدمات اللي بتعيش طول الـ job (`services`) محتاجة ميزة لوحدها، لأن مفيش process بيعيش بعد خطوته.
 - **`setup.ps1`** ماتجرّبش على Windows حقيقي (مفيش WSL2 على runners بتاعة GitHub).

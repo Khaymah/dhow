@@ -99,3 +99,13 @@ const (
 	MinImageMaxAge             = time.Hour
 	MaxImageMaxAge             = 90 * 24 * time.Hour
 )
+
+const (
+	DefaultIOBps  int64 = 256 << 20
+	MinIOBps      int64 = 1 << 20
+	MaxIOBps      int64 = 16 << 30
+	DefaultIOIops       = 4000
+	MinIOIops           = 100
+	MaxIOIops           = 1_000_000
+	DeviceDirPath       = "/dev/"
+)

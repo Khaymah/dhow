@@ -87,6 +87,55 @@ func TestVerifyCgroup(t *testing.T) {
 	}
 }
 
+func TestVerifyCgroupIOMax(t *testing.T) {
+	spec := sandbox.PrepareSpec{
+		Resources: sandbox.Resources{CPUMillis: 500, MemoryBytes: 128 << 20, Pids: 64, DiskBytes: 16 << 20},
+		DiskMode:  config.DiskModeTmpfs,
+		IO:        sandbox.IOLimit{Device: "/dev/sda", MajMin: "8:0", Bps: 1000, Iops: 50},
+	}
+	base := map[string]string{"memory.max": "150994944", "memory.swap.max": "0", "pids.max": "64", "cpu.max": "50000 100000"}
+	tests := []struct {
+		name  string
+		io    string
+		noIO  bool
+		limit sandbox.IOLimit
+		ok    bool
+	}{
+		{"every I/O limit is in force", "8:0 rbps=1000 wbps=1000 riops=50 wiops=50", false, spec.IO, true},
+		{"another device is listed first", "7:0 rbps=max wbps=max riops=max wiops=max\n8:0 rbps=1000 wbps=1000 riops=50 wiops=50", false, spec.IO, true},
+		{"no read bytes limit", "8:0 rbps=max wbps=1000 riops=50 wiops=50", false, spec.IO, false},
+		{"no write bytes limit", "8:0 rbps=1000 wbps=max riops=50 wiops=50", false, spec.IO, false},
+		{"no read operations limit", "8:0 rbps=1000 wbps=1000 riops=max wiops=50", false, spec.IO, false},
+		{"no write operations limit", "8:0 rbps=1000 wbps=1000 riops=50 wiops=max", false, spec.IO, false},
+		{"a different limit", "8:0 rbps=2000 wbps=1000 riops=50 wiops=50", false, spec.IO, false},
+		{"the device has no line", "7:0 rbps=1000 wbps=1000 riops=50 wiops=50", false, spec.IO, false},
+		{"io.max is empty", "", false, spec.IO, false},
+		{"the controller is missing", "", true, spec.IO, false},
+		{"no I/O limit was asked for", "", true, sandbox.IOLimit{}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			files := map[string]string{}
+			for k, v := range base {
+				files[k] = v
+			}
+			if !tt.noIO {
+				files["io.max"] = tt.io
+			}
+			root, rel := writeCgroup(t, files)
+			s := spec
+			s.IO = tt.limit
+			err := verifyCgroup(root, rel, s)
+			if tt.ok && err != nil {
+				t.Fatalf("want the limits accepted, got %v", err)
+			}
+			if !tt.ok && !errors.Is(err, ErrPolicyMismatch) {
+				t.Fatalf("want ErrPolicyMismatch, got %v", err)
+			}
+		})
+	}
+}
+
 func TestOomKillsReadsTheCounter(t *testing.T) {
 	root, rel := writeCgroup(t, map[string]string{"memory.events": "low 0\nhigh 0\nmax 4\noom 2\noom_kill 2\noom_group_kill 0"})
 	if got := oomKills(filepath.Join(root, rel)); got != 2 {

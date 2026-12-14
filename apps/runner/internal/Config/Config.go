@@ -27,6 +27,9 @@ const (
 	EnvMaxPids            = "DHOW_RUNNER_MAX_PIDS"
 	EnvMaxDisk            = "DHOW_RUNNER_MAX_DISK"
 	EnvMaxTimeout         = "DHOW_RUNNER_MAX_TIMEOUT"
+	EnvIOBps              = "DHOW_RUNNER_IO_BPS"
+	EnvIOIops             = "DHOW_RUNNER_IO_IOPS"
+	EnvIODevice           = "DHOW_RUNNER_IO_DEVICE"
 	EnvDiskMode           = "DHOW_RUNNER_DISK_MODE"
 	EnvCancelGrace        = "DHOW_RUNNER_CANCEL_GRACE"
 	EnvEgressAllowPrivate = "DHOW_RUNNER_EGRESS_ALLOW_PRIVATE_CIDRS"
@@ -56,6 +59,7 @@ type Config struct {
 	Driver              string
 	Capacity            int
 	Limits              Limits
+	IO                  IO
 	DiskMode            string
 	CancelGrace         time.Duration
 	EgressAllowPrivate  []netip.Prefix
@@ -96,7 +100,7 @@ func FromEnv() func(string) string { return os.Getenv }
 func SettableEnv() []string {
 	return append([]string{
 		EnvURL, EnvCAFile, EnvStateDir, EnvServerOrigin, EnvDriver, EnvCapacity, EnvMaxCPU, EnvMaxMemory, EnvMaxPids,
-		EnvMaxDisk, EnvMaxTimeout, EnvDiskMode, EnvCancelGrace, EnvEgressAllowPrivate, EnvAllowUnpinned, EnvRunscPath,
+		EnvMaxDisk, EnvMaxTimeout, EnvIOBps, EnvIOIops, EnvIODevice, EnvDiskMode, EnvCancelGrace, EnvEgressAllowPrivate, EnvAllowUnpinned, EnvRunscPath,
 		EnvLogLevel, EnvCheckoutImage, EnvImageStoreMax, EnvImageMaxAge,
 	}, buildEnv()...)
 }
@@ -144,6 +148,10 @@ func Load(getenv func(string) string, o Options) (Config, error) {
 	add(EnvAllowUnpinned, err)
 	if getenv(EnvRunscPath) != "" {
 		add(EnvRunscPath, ErrGVisorUnsupported)
+	}
+	cfg.IO, err = loadIO(getenv)
+	if err != nil {
+		errs = append(errs, err)
 	}
 	cfg.ImageStoreMax, err = parseBytesRange(getenv(EnvImageStoreMax), DefaultImageStoreMax, MinImageStoreMax, MaxImageStoreMax)
 	add(EnvImageStoreMax, err)

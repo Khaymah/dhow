@@ -48,6 +48,7 @@ type Driver struct {
 	guard       netguard.Dialer
 	maxBytes    int64
 	maxAge      time.Duration
+	io          sandbox.IOLimit
 	store       sync.RWMutex
 	pinned      map[string]int
 	log         *slog.Logger
@@ -102,6 +103,13 @@ func New(ctx context.Context, o Options) (*Driver, error) {
 	if len(levels) == 0 {
 		levels = []runnerv1.Isolation{runnerv1.Isolation_ISOLATION_CONTAINER}
 	}
+	ioLimit, err := resolveIO(o.Config.StateDir, o.Config.IO)
+	if err != nil {
+		return nil, err
+	}
+	if ioLimit.Device == "" {
+		o.Log.Warn("the state directory is in memory, so the sandbox has no disk I/O to limit")
+	}
 	maxBytes, maxAge := o.Config.ImageStoreMax, o.Config.ImageMaxAge
 	if maxBytes <= 0 {
 		maxBytes = config.DefaultImageStoreMax
@@ -109,7 +117,7 @@ func New(ctx context.Context, o Options) (*Driver, error) {
 	if maxAge <= 0 {
 		maxAge = config.DefaultImageMaxAge
 	}
-	return &Driver{binary: binary, attemptsDir: o.Config.AttemptsDir(), agentPath: agentPath, paths: p, levels: levels, skipPull: o.SkipPull, guard: netguard.Dialer{Policy: netguard.Policy{Allowed: o.Config.EgressAllowPrivate}}, maxBytes: maxBytes, maxAge: maxAge, pinned: map[string]int{}, log: o.Log, live: map[string][]idRange{}}, nil
+	return &Driver{binary: binary, attemptsDir: o.Config.AttemptsDir(), agentPath: agentPath, paths: p, levels: levels, skipPull: o.SkipPull, guard: netguard.Dialer{Policy: netguard.Policy{Allowed: o.Config.EgressAllowPrivate}}, maxBytes: maxBytes, maxAge: maxAge, io: ioLimit, pinned: map[string]int{}, log: o.Log, live: map[string][]idRange{}}, nil
 }
 
 func (d *Driver) Name() string { return "podman" }
@@ -162,6 +170,7 @@ func (d *Driver) Prepare(ctx context.Context, spec sandbox.PrepareSpec) (sandbox
 	if spec.Isolation == runnerv1.Isolation_ISOLATION_GVISOR {
 		return nil, fmt.Errorf("%w: gVisor is not built yet", ErrIsolationUnsupported)
 	}
+	spec.IO = d.io
 	r := d.runner()
 	ws, ok := d.slotOf(spec.Workspace)
 	if !ok {
