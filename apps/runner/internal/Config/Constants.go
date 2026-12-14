@@ -61,6 +61,14 @@ const (
 )
 
 const (
+	ScanInnerMaxBytes   = 1 << 30
+	ScanTotalInnerBytes = 4 << 30
+	ScanInnerMaxRatio   = 100
+	ScanRatioFloor      = 4 << 20
+	ScanReportMax       = 20
+)
+
+const (
 	LogChunkBytes       = 64 << 10
 	LogFlushInterval    = 250 * time.Millisecond
 	LogMemoryQueueBytes = 8 << 20

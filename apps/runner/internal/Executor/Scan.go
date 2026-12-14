@@ -6,12 +6,23 @@ import (
 	"errors"
 	"io"
 	"os"
+
+	config "github.com/Khaymah/dhow/apps/runner/internal/Config"
 )
 
 const scanBuffer = 32 << 10
 
 func (a *attempt) secretIn(path string) (string, bool, error) {
-	finder := a.scan.Finder()
+	sc := &innerScan{
+		finder: a.scan.Finder, dir: a.dir, say: func(format string, args ...any) { a.pipe.Systemf(nil, format, args...) },
+		hide: a.masker.MaskString, buf: make([]byte, scanBuffer), left: config.ScanTotalInnerBytes,
+	}
+	defer sc.flush()
+	return sc.packed(path)
+}
+
+func (s *innerScan) packed(path string) (string, bool, error) {
+	finder := s.finder()
 	if finder.Empty() {
 		return "", false, nil
 	}
@@ -26,7 +37,6 @@ func (a *attempt) secretIn(path string) (string, bool, error) {
 	}
 	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
-	buf := make([]byte, scanBuffer)
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -40,12 +50,15 @@ func (a *attempt) secretIn(path string) (string, bool, error) {
 			return hdr.Name, true, nil
 		}
 		finder.Reset()
-		hit, err := found(finder, tr, buf)
+		name, hit, err := s.entry(finder, tr, hdr)
+		if errors.Is(err, ErrScanLimit) {
+			s.say("dhow: ARTIFACT_UPLOAD_FAILED: %q is too large, too compressed or has too many entries to check for secrets", s.hide(hdr.Name))
+		}
 		if err != nil {
 			return "", false, err
 		}
 		if hit {
-			return hdr.Name, true, nil
+			return name, true, nil
 		}
 	}
 }
