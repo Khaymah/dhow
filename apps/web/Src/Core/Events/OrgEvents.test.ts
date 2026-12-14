@@ -83,6 +83,46 @@ describe('the org event stream', () => {
 
 });
 
+describe('the end marker of the org event stream', () => {
+  it('treats a live stream that closes without an end event as cut and fetches everything when it comes back', () => {
+    const { connection, seen } = make();
+    connection.Start();
+    FakeEventSource.latest().open();
+    FakeEventSource.latest().fail(false);
+    FakeEventSource.latest().open();
+    expect(seen).toEqual([{ Kind: 'reset' }]);
+    FakeEventSource.latest().fail(false);
+    FakeEventSource.latest().open();
+    expect(seen).toEqual([{ Kind: 'reset' }, { Kind: 'reset' }]);
+    connection.Stop();
+  });
+
+  it('does not fetch everything again when the server closed the stream after an end event', () => {
+    const { connection, seen } = make();
+    connection.Start();
+    FakeEventSource.latest().open();
+    FakeEventSource.latest().emit('end', { Reason: 'shutdown' });
+    FakeEventSource.latest().fail(false);
+    FakeEventSource.latest().open();
+    expect(seen).toEqual([]);
+    FakeEventSource.latest().fail(false);
+    FakeEventSource.latest().open();
+    expect(seen).toEqual([{ Kind: 'reset' }]);
+    connection.Stop();
+  });
+
+  it('fetches everything after a stream that failed outright and was opened again from scratch', () => {
+    const { connection, seen } = make();
+    connection.Start();
+    FakeEventSource.latest().open();
+    FakeEventSource.latest().fail(true);
+    vi.advanceTimersByTime(BACKOFF_MS[0]);
+    FakeEventSource.latest().open();
+    expect(seen).toEqual([{ Kind: 'reset' }]);
+    connection.Stop();
+  });
+});
+
 describe('the fallback of the org event stream', () => {
   it('retries a closed stream with a growing wait and falls back to polling after three failures', () => {
     const { connection, seen } = make();

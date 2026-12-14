@@ -1662,10 +1662,70 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Download the whole log of a job attempt as plain text
-         * @description Needs `log.read`, with the caller's role on the run's project for a job that a pipeline run made, the same as reading a page of the log. Streams the text of every chunk of one attempt (the latest without `Attempt`) in order, as `text/plain; charset=utf-8` with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. Every invalid byte is replaced by U+FFFD, as in a page. The answer has no `Content-Length`, because the log may still grow while it is sent; it ends at the last chunk that existed when the download began. A job without that attempt answers 404 `ATTEMPT_NOT_FOUND`, and a job of another organization 404 `NOT_FOUND`. More than about 5 downloads a second from one user answers 429 `RATE_LIMITED` with `Retry-After`.
+         * Download the whole log of a small job attempt as plain text
+         * @description Needs `log.read`, with the caller's role on the run's project for a job that a pipeline run made, the same as reading a page of the log. For an attempt whose log is at most 4 MiB. The server reads the log first and answers from memory, so no database connection is held while the client downloads. The text of every chunk of one attempt (the latest without `Attempt`) comes in order, as `text/plain; charset=utf-8` with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` and a `Content-Length`. Every invalid byte is replaced by U+FFFD, as in a page. It ends at the last chunk that existed when the download began. The `Content-Length` is what tells a complete download from a cut one: when access to the organization or the project is lost during the download, or the session ends, the server stops writing at once and the connection ends short of it, under HTTP/1.1 and under direct HTTP/2 alike. A larger log answers 413 `PAYLOAD_TOO_LARGE`; use `POST .../logs/exports`. A job without that attempt answers 404 `ATTEMPT_NOT_FOUND`, and a job of another organization 404 `NOT_FOUND`. More than about 5 downloads a second from one user answers 429 `RATE_LIMITED` with `Retry-After`.
          */
         get: operations["downloadJobLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/jobs/{jobId}/logs/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare the whole log of a job attempt as a file for download
+         * @description Needs `log.read`, with the caller's role on the run's project for a job that a pipeline run made. The server reads the log in the background into a file, never longer than `DHOW_JOB_LOG_MAX_BYTES` allows, and answers 202 at once with the export in the `preparing` state; no connection stays open while it works. Poll `GET .../logs/exports/{exportId}` until `State` is `ready`, then download the file from `GET .../logs/exports/{exportId}/file`. The log ends at the last chunk that existed when this request was made. A second request by the same user for the same attempt while one is preparing answers the same export. An export belongs to the user who asked and to the organization, is ready for 10 minutes, and the file is removed with its record after that. The export counts against the stream budget while it is prepared (429 `TOO_MANY_STREAMS`), and 2 exports at most are prepared at once on one server instance. A job without that attempt answers 404 `ATTEMPT_NOT_FOUND`.
+         */
+        post: operations["createJobLogExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/jobs/{jobId}/logs/exports/{exportId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * See whether a log export is ready
+         * @description Needs `log.read`, and only the user who asked for the export sees it: anyone else, another organization and an export that expired all answer 404 `NOT_FOUND`. `State` is `preparing`, `ready` or `failed`. A ready export has its `Bytes` and the time its link stops working (`ExpiresAt`).
+         */
+        get: operations["getJobLogExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/jobs/{jobId}/logs/exports/{exportId}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a prepared log file
+         * @description Needs `log.read`, checked again when the download starts and during it, and only the user who asked for the export may download it, within the 10 minutes it is ready. The file is served from disk, not from the database, as `text/plain; charset=utf-8` with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a `Content-Length`. When access to the organization or the project is lost, or the session ends, while the file is sent, the server stops writing at once and the connection ends short of the `Content-Length`: the client sees a failed download, never a file that looks whole. An export that is still being prepared answers 409 `CONFLICT`, one that failed 503 `SERVICE_UNAVAILABLE`, and one that is gone, expired or not the caller's 404 `NOT_FOUND`. The file counts against the stream budget while it is sent.
+         */
+        get: operations["downloadJobLogExport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1683,7 +1743,7 @@ export interface paths {
         };
         /**
          * Follow the log of a job attempt as server-sent events
-         * @description Needs `log.read`, with the caller's role on the run's project for a job that a pipeline run made. Streams the chunks of one attempt (the latest without `Attempt`) after `Last-Event-ID`, or from `FromSeq`, or from the start. Events: `chunk` (its `id` is `<attempt>:<seq>` and its data a `JobLogChunk`), `status` (data `JobLogStatus`, sent first and on every change of the attempt) and `end` (data `JobLogStatus`, after the last chunk of a finished attempt; the stream then closes). A comment arrives every 15 seconds, and the session is checked again each time, so a signed-out or revoked session ends the stream within 15 seconds; the check never extends the session. One user may hold 10 streams, one organization a tenth of `DHOW_SSE_MAX_STREAMS` (at least 20) and one server instance `DHOW_SSE_MAX_STREAMS`; more answer 429 `TOO_MANY_STREAMS` with `Retry-After`. Opening streams quickly one after another answers 429 `RATE_LIMITED`. A client that cannot keep up is disconnected and resumes with `Last-Event-ID`.
+         * @description Needs `log.read`, with the caller's role on the run's project for a job that a pipeline run made. Streams the chunks of one attempt (the latest without `Attempt`) after `Last-Event-ID`, or from `FromSeq`, or from the start. Events: `chunk` (its `id` is `<attempt>:<seq>` and its data a `JobLogChunk`), `status` (data `JobLogStatus`, sent first and on every change of the attempt) and `end` (data `JobLogStatus`, after the last chunk of a finished attempt; the stream then closes). A comment arrives every 15 seconds, and the session is checked again each time, and at once when access in the organization changes (a member removed, a role or team binding changed), so a signed-out or revoked session ends the stream within 15 seconds at most; the check never extends the session. A stream that closes without `end` was cut and is not complete. One user may hold 10 streams, one organization a tenth of `DHOW_SSE_MAX_STREAMS` (at least 20) and one server instance `DHOW_SSE_MAX_STREAMS`; more answer 429 `TOO_MANY_STREAMS` with `Retry-After`. Opening streams quickly one after another answers 429 `RATE_LIMITED`. A client that cannot keep up is disconnected and resumes with `Last-Event-ID`.
          */
         get: operations["streamJobLogs"];
         put?: never;
@@ -3871,7 +3931,7 @@ export interface paths {
         };
         /**
          * Follow what changes in an organization as server-sent events
-         * @description Needs `org.read` and a session; an API token is refused. One stream for every screen of the organization. Right after the headers the stream sends one `ready` event with no `id` and the data `{}`, so a browser can tell a proxy that holds the response in a buffer from a stream that is only quiet (`POST /system/live-stream-report`). Each `change` event carries a `Seq`, a `Type`, a `Status` and the ids it is about, never the data: the client fetches again through the normal endpoints. The `id` of an event is `<epoch>-<seq>`. Every event is checked against the caller's role when it is sent, not when the stream opens: an event about a project is sent only to a caller who may read that project's runs (an approval request, only to a caller who may decide it), and the stream ends when the caller stops being a member or the session ends. A comment arrives every 15 seconds and checks the session again. After `Last-Event-ID` the stream resumes from the bounded in-memory ring of the server instance (4096 events); when the id is older than the ring, belongs to another server start or another instance, the stream sends one `reset` event and the client fetches everything again. One user may hold 5 streams, one organization a tenth of `DHOW_SSE_MAX_STREAMS` (at least 10) and one server instance `DHOW_SSE_MAX_STREAMS`; more answer 429 `TOO_MANY_STREAMS` with `Retry-After`. The stream has no request timeout, and a proxy in front must not buffer it (`docs/install/reverse-proxy.md`).
+         * @description Needs `org.read` and a session; an API token is refused. One stream for every screen of the organization. Right after the headers the stream sends one `ready` event with no `id` and the data `{}`, so a browser can tell a proxy that holds the response in a buffer from a stream that is only quiet (`POST /system/live-stream-report`). Each `change` event carries a `Seq`, a `Type`, a `Status` and the ids it is about, never the data: the client fetches again through the normal endpoints. The one exception is `overview.changed`: it also carries `Overview`, the object `GET /organizations/{id}/overview` answers to this caller at that moment, built with the same permission rules and the caller's current role, so a block the caller may not read is left out, never filled in. The client replaces its copy with it and does not fetch. The server builds it once for each batch of events and at most once a second for each stream; an `overview.changed` event inside that second, or one whose snapshot failed, has no `Overview` and the client fetches as before, as it does after `reset`. The `ETag` and `304` of the endpoint stay. The `id` of an event is `<epoch>-<seq>`. Every event is checked against the caller's role when it is sent, not when the stream opens: an event about a project is sent only to a caller who may read that project's runs (an approval request, only to a caller who may decide it), and the stream ends when the caller stops being a member or the session ends. A change of access (a member removed or leaving, a role or team binding changed, ownership transferred or the second factor rule changed) is published to every server instance, and each one checks the open streams of that organization at once, so the stream of a caller who lost access is cut within a second, not at the next heartbeat. A comment arrives every 15 seconds and checks the session again. When the server ends a stream on purpose (a restart), the last event is `end` with `{Reason}`; a stream that closes without `end` was cut, so the client must fetch everything again, and this holds under direct HTTP/2, where a cut cannot be told from a clean close any other way. After `Last-Event-ID` the stream resumes from the bounded in-memory ring of the server instance (4096 events); when the id is older than the ring, belongs to another server start or another instance, the stream sends one `reset` event and the client fetches everything again. One user may hold 5 streams, one organization a tenth of `DHOW_SSE_MAX_STREAMS` (at least 10) and one server instance `DHOW_SSE_MAX_STREAMS`; more answer 429 `TOO_MANY_STREAMS` with `Retry-After`. The stream has no request timeout, and a proxy in front must not buffer it (`docs/install/reverse-proxy.md`).
          */
         get: operations["streamOrganizationEvents"];
         put?: never;
@@ -5696,6 +5756,20 @@ export interface components {
             NextSeq?: number;
             Chunks: components["schemas"]["JobLogChunk"][];
         };
+        JobLogExport: {
+            /** Format: uuid */
+            Id: string;
+            Attempt: number;
+            /** @enum {string} */
+            State: "preparing" | "ready" | "failed";
+            /** Format: int64 */
+            Bytes?: number | null;
+            /** Format: date-time */
+            ExpiresAt?: string | null;
+        };
+        JobLogExportResponse: components["schemas"]["Envelope"] & {
+            Data?: components["schemas"]["JobLogExport"];
+        };
         JobLogPageResponse: components["schemas"]["Envelope"] & {
             Data?: components["schemas"]["JobLogPage"];
         };
@@ -7136,6 +7210,7 @@ export interface components {
         /** @description Only events before this time. */
         AuditTo: string;
         JobId: string;
+        ExportId: string;
         /** @description The attempt number. Without it, the latest attempt. */
         LogAttempt: number;
         /** @description The first chunk to return. */
@@ -9593,6 +9668,87 @@ export interface operations {
                 headers: {
                     "Content-Disposition"?: string;
                     "X-Content-Type-Options"?: string;
+                    "Content-Length"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createJobLogExport: {
+        parameters: {
+            query?: {
+                /** @description The attempt number. Without it, the latest attempt. */
+                Attempt?: components["parameters"]["LogAttempt"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                jobId: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export, being prepared. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobLogExportResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getJobLogExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                jobId: components["parameters"]["JobId"];
+                exportId: components["parameters"]["ExportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobLogExportResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    downloadJobLogExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                jobId: components["parameters"]["JobId"];
+                exportId: components["parameters"]["ExportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The log as a file. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    "X-Content-Type-Options"?: string;
+                    "Content-Length"?: number;
                     [name: string]: unknown;
                 };
                 content: {

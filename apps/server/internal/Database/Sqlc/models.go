@@ -602,6 +602,21 @@ type JobAttempt struct {
 	LogMaxBytes        pgtype.Int8
 }
 
+type JobLogExport struct {
+	Id             uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	IsDeleted      bool
+	OrganizationId uuid.UUID
+	JobId          uuid.UUID
+	AttemptId      uuid.UUID
+	UserId         uuid.UUID
+	State          string
+	LastSeq        int64
+	Bytes          pgtype.Int8
+	ExpiresAt      *time.Time
+}
+
 type KeyEncryptionKey struct {
 	Id             uuid.UUID
 	CreatedAt      time.Time

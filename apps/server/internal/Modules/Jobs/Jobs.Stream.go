@@ -145,6 +145,8 @@ func (ls *LogStream) Serve(w http.ResponseWriter) error {
 	s := ls.service
 	wake, unsubscribe := s.hub.subscribeLog(ls.attempt.Id)
 	defer unsubscribe()
+	revoked := s.revoke.Watch(ls.req.Organization)
+	defer revoked.Stop()
 	out := &eventWriter{w: w, rc: http.NewResponseController(w), wait: s.wait}
 	if err := out.start(); err != nil {
 		return nil
@@ -167,6 +169,10 @@ func (ls *LogStream) Serve(w http.ResponseWriter) error {
 			return nil
 		case <-s.stop:
 			return nil
+		case <-revoked.Changed():
+			if err := ls.req.Reauthorize(ls.ctx); err != nil {
+				return nil
+			}
 		case <-wake:
 		case <-tick.C:
 			if err := ls.req.Reauthorize(ls.ctx); err != nil {

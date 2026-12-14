@@ -42,3 +42,17 @@ type LogQuery struct {
 	FromSeq int64
 	Limit   int
 }
+
+const (
+	ExportPreparing = "preparing"
+	ExportReady     = "ready"
+	ExportFailed    = "failed"
+)
+
+type LogExport struct {
+	ID        uuid.UUID
+	Attempt   int
+	State     string
+	Bytes     *int64
+	ExpiresAt *time.Time
+}

@@ -39,17 +39,26 @@ func (m *member) set(role policy.Role, gone bool) {
 	m.role, m.gone = role, gone
 }
 
-func (m *member) access(_ context.Context, _ uuid.UUID) (events.Access, error) {
+func (m *member) access(_ context.Context, org uuid.UUID) (events.Access, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.asked++
 	if m.gone {
 		return nil, apperrors.NotFound()
 	}
-	return roleAccess{role: m.role}, nil
+	return roleAccess{role: m.role, org: org}, nil
 }
 
-type roleAccess struct{ role policy.Role }
+var memberID = uuid.MustParse("0198a000-0000-7000-8000-0000000000b1")
+
+type roleAccess struct {
+	role policy.Role
+	org  uuid.UUID
+}
+
+func (a roleAccess) Subject() policy.Subject {
+	return policy.Subject{UserID: memberID, Memberships: []policy.Membership{{OrganizationID: a.org, Role: a.role}}}
+}
 
 func (a roleAccess) Can(_ context.Context, action policy.Action, project uuid.UUID) (bool, error) {
 	role := a.role

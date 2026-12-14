@@ -20,6 +20,7 @@ import (
 
 type Access interface {
 	Can(ctx context.Context, action policy.Action, project uuid.UUID) (bool, error)
+	Subject() policy.Subject
 }
 
 type AccessFunc func(ctx context.Context, org uuid.UUID) (Access, error)
@@ -32,14 +33,15 @@ type OpenRequest struct {
 }
 
 type Stream struct {
-	service *Service
-	ctx     context.Context
-	req     OpenRequest
-	cursor  Position
-	reset   bool
-	release func()
-	access  Access
-	checked time.Time
+	service    *Service
+	ctx        context.Context
+	req        OpenRequest
+	cursor     Position
+	reset      bool
+	release    func()
+	access     Access
+	checked    time.Time
+	overviewAt time.Time
 }
 
 func ParseLastEventID(raw string) (*Position, error) {
@@ -97,6 +99,8 @@ func (st *Stream) Serve(w http.ResponseWriter) error {
 	s := st.service
 	wake, unsubscribe := s.hub.Subscribe(st.req.Organization)
 	defer unsubscribe()
+	revoked := s.revoke.Watch(st.req.Organization)
+	defer revoked.Stop()
 	out := streams.NewWriter(w, s.wait, config.OrgEventsRetry)
 	if err := out.Start(); err != nil {
 		return nil
@@ -120,7 +124,12 @@ func (st *Stream) Serve(w http.ResponseWriter) error {
 		case <-st.ctx.Done():
 			return nil
 		case <-s.stop:
+			st.finish(out)
 			return nil
+		case <-revoked.Changed():
+			if _, err := st.freshAccess(); err != nil {
+				return nil
+			}
 		case <-wake:
 		case <-tick.C:
 			if _, err := st.freshAccess(); err != nil {
@@ -131,6 +140,15 @@ func (st *Stream) Serve(w http.ResponseWriter) error {
 				return nil
 			}
 		}
+	}
+}
+
+func (st *Stream) finish(out *streams.Writer) {
+	if err := out.Event(models.NameEnd, "", models.End{Reason: models.EndShutdown}); err != nil {
+		return
+	}
+	if err := out.Flush(); err != nil {
+		st.closed(err)
 	}
 }
 
@@ -200,6 +218,7 @@ func (st *Stream) send(out *streams.Writer, entries []entry) error {
 	if err != nil {
 		return errEnded
 	}
+	var snap snapshot
 	for _, e := range entries {
 		if e.user != uuid.Nil && e.user != st.req.User {
 			continue
@@ -216,11 +235,45 @@ func (st *Stream) send(out *streams.Writer, entries []entry) error {
 			continue
 		}
 		pos := Position{Epoch: st.cursor.Epoch, Seq: e.event.Seq}
-		if err := out.Event(models.NameChange, pos.ID(), e.event); err != nil {
+		ev := e.event
+		if ev.Type == models.TypeOverviewChanged {
+			ev = st.withOverview(ev, access, &snap)
+		}
+		if err := out.Event(models.NameChange, pos.ID(), ev); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+type snapshot struct {
+	value any
+	built bool
+}
+
+func (st *Stream) withOverview(ev models.Event, access Access, snap *snapshot) models.Event {
+	if !snap.built {
+		snap.built = true
+		snap.value = st.buildOverview(access)
+	}
+	ev.Overview = snap.value
+	return ev
+}
+
+func (st *Stream) buildOverview(access Access) any {
+	s := st.service
+	if s.overview == nil || time.Since(st.overviewAt) < config.OrgEventsOverviewGap {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(st.ctx, config.OrgEventsOverviewWait)
+	defer cancel()
+	value, err := s.overview(ctx, st.req.Organization, access.Subject())
+	if err != nil {
+		s.log.WarnContext(context.WithoutCancel(st.ctx), "the overview of a live event could not be built, the client will fetch it", "organization_id", st.req.Organization.String(), "error", err)
+		return nil
+	}
+	st.overviewAt = time.Now()
+	return value
 }
 
 func (st *Stream) closed(err error) {

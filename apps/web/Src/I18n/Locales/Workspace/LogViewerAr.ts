@@ -15,6 +15,8 @@ export const LogViewerAr = {
   'jobs.log.step.collapsed': 'الخطوة مطوية',
   'jobs.log.step.expanded': 'الخطوة مفتوحة',
   'jobs.log.download': 'نزّل السجل',
+  'jobs.log.download.preparing': 'نجهّز الملف',
+  'jobs.log.download.failed': 'لم نستطع تجهيز الملف. حاول مرة أخرى.',
   'jobs.log.link.copy': 'انسخ رابط السطر المحدد',
   'jobs.log.link.copied': 'نسخنا رابط السطر.',
   'jobs.log.link.failed': 'لم نتمكن من نسخ الرابط.',

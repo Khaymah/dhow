@@ -33,6 +33,8 @@ var systemWideUpdates = map[string]string{
 	"MarkAllNotificationInboxRead":      "the inbox belongs to one user across organizations, and UserId is its scope",
 	"MarkNotificationInboxReadIfUnread": "the inbox belongs to one user across organizations, and UserId is its scope",
 	"MarkNotificationInboxRead":         "the inbox belongs to one user across organizations, and UserId is its scope",
+	"FailStaleLogExports":               "the export retention sweeps the stale exports of every organization in one batch",
+	"ExpireLogExports":                  "the export retention sweeps the expired exports of every organization in one batch",
 	"ReplaceNotificationConfigs":        "the key rotation rewrites the sealed configs of every organization and matches the exact old ciphertext",
 }
 

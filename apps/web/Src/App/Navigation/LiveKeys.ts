@@ -44,3 +44,11 @@ export const queryKeysFor = (organizationId: string, signal: TOrgSignal): QueryK
       : signal.Kind === 'reset'
         ? [...everything(organizationId), INBOX_KEY]
         : everything(organizationId);
+
+export const OVERVIEW_EVENT = 'overview.changed';
+
+export const overviewOf = (signal: TOrgSignal): unknown => {
+  if (signal.Kind !== 'event' || signal.Event.Type !== OVERVIEW_EVENT) return undefined;
+  const { Overview } = signal.Event;
+  return typeof Overview === 'object' && Overview !== null ? Overview : undefined;
+};

@@ -1,15 +1,21 @@
 package events
 
 import (
+	"context"
 	"log/slog"
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
 	eventbus "github.com/Khaymah/dhow/apps/server/internal/Core/EventBus"
+	policy "github.com/Khaymah/dhow/apps/server/internal/Core/Policy"
 	streams "github.com/Khaymah/dhow/apps/server/internal/Core/Streams"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 )
+
+type OverviewSource func(ctx context.Context, org uuid.UUID, subject policy.Subject) (any, error)
 
 type Subscriber interface {
 	Subscribe(name string, h eventbus.Handler)
@@ -28,6 +34,8 @@ type Options struct {
 	AccessTTL     time.Duration
 	CanaryEvery   time.Duration
 	SilenceLimit  time.Duration
+	Revocations   *streams.Revocations
+	Overview      OverviewSource
 }
 
 type Service struct {
@@ -43,6 +51,8 @@ type Service struct {
 	canary   time.Duration
 	silence  time.Duration
 	known    map[string]bool
+	revoke   *streams.Revocations
+	overview OverviewSource
 	log      *slog.Logger
 	now      func() time.Time
 	stop     chan struct{}
@@ -66,6 +76,10 @@ func NewService(o Options) *Service {
 	if limits.MaxStreams < 1 {
 		limits = config.DefaultLogs()
 	}
+	revoke := o.Revocations
+	if revoke == nil {
+		revoke = streams.NewRevocations()
+	}
 	hub := NewHub(size)
 	if o.Listen != nil {
 		hub.SetHealthy(false)
@@ -79,8 +93,8 @@ func NewService(o Options) *Service {
 		openRate: streams.NewOpenRate(config.OrgEventsOpenBurst, config.OrgEventsOpenRefill, config.OrgEventsTracked),
 		wait:     durationOr(o.WriteWait, config.OrgEventsWriteWait), tick: durationOr(o.Tick, config.OrgEventsTick),
 		ttl: ttlOf(o.AccessTTL), canary: durationOr(o.CanaryEvery, config.OrgEventsCanary), silence: durationOr(o.SilenceLimit, config.OrgEventsSilence),
-		known: knownTypes(),
-		stop:  make(chan struct{}),
+		known: knownTypes(), revoke: revoke, overview: o.Overview,
+		stop: make(chan struct{}),
 	}
 }
 
@@ -105,6 +119,8 @@ func Subscribe(bus Subscriber, s *Service) {
 }
 
 func (s *Service) Hub() *Hub { return s.hub }
+
+func (s *Service) Revocations() *streams.Revocations { return s.revoke }
 
 func (s *Service) Drain() { s.stopOnce.Do(func() { close(s.stop) }) }
 

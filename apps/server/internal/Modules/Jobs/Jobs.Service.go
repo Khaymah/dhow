@@ -17,6 +17,7 @@ import (
 	jobqueue "github.com/Khaymah/dhow/apps/server/internal/Core/JobQueue"
 	runevents "github.com/Khaymah/dhow/apps/server/internal/Core/RunEvents"
 	runnerauth "github.com/Khaymah/dhow/apps/server/internal/Core/RunnerAuth"
+	streams "github.com/Khaymah/dhow/apps/server/internal/Core/Streams"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 	dbtx "github.com/Khaymah/dhow/apps/server/internal/Database/Tx"
 	models "github.com/Khaymah/dhow/apps/server/internal/Modules/Jobs/Models"
@@ -49,26 +50,32 @@ type Options struct {
 	StreamWriteWait time.Duration
 	Log             *slog.Logger
 	ManualJobs      bool
+	Revocations     *streams.Revocations
+	ExportDir       string
 }
 
 type Service struct {
-	db       DB
-	keys     *runnerauth.Keys
-	secrets  SecretResolver
-	bus      Publisher
-	log      *slog.Logger
-	hub      *hub
-	maxPolls int
-	logs     config.Logs
-	limits   func() config.LogSettings
-	streams  *streamLimiter
-	wait     time.Duration
-	reads    sqlc.DBTX
-	readWait time.Duration
-	readRate *rateLimiter
-	openRate *rateLimiter
-	manual   bool
-	runs     runevents.Sink
+	db          DB
+	keys        *runnerauth.Keys
+	secrets     SecretResolver
+	bus         Publisher
+	log         *slog.Logger
+	hub         *hub
+	maxPolls    int
+	logs        config.Logs
+	limits      func() config.LogSettings
+	streams     *streamLimiter
+	wait        time.Duration
+	reads       sqlc.DBTX
+	readWait    time.Duration
+	readRate    *rateLimiter
+	openRate    *rateLimiter
+	manual      bool
+	revoke      *streams.Revocations
+	exportDir   string
+	exportSlots chan struct{}
+	background  sync.WaitGroup
+	runs        runevents.Sink
 
 	pollMu  sync.Mutex
 	polls   int
@@ -105,13 +112,17 @@ func NewService(o Options) *Service {
 	if o.Reads != nil {
 		reads = o.Reads
 	}
+	revoke := o.Revocations
+	if revoke == nil {
+		revoke = streams.NewRevocations()
+	}
 	return &Service{
 		db: o.DB, keys: o.Keys, secrets: secrets, bus: o.Bus, log: o.Log, maxPolls: maxPolls, logs: logs, limits: limits, wait: wait,
 		reads: reads, readWait: readWait, streams: newStreamLimiter(logs),
 		readRate: newRateLimiter(config.LogReadBurst, config.LogReadRefill),
 		openRate: newRateLimiter(config.LogStreamOpenBurst, config.LogStreamOpenRefill),
 		hub:      newHub(o.Listen, o.Log), pollers: map[uuid.UUID]struct{}{}, buckets: map[uuid.UUID]claimBucket{},
-		stop: make(chan struct{}), manual: o.ManualJobs,
+		stop: make(chan struct{}), manual: o.ManualJobs, revoke: revoke, exportDir: o.ExportDir, exportSlots: make(chan struct{}, config.LogExportSlots),
 	}
 }
 
@@ -145,6 +156,8 @@ func (s *Service) jobFinished(ctx context.Context, q *sqlc.Queries, job sqlc.Job
 }
 
 func (s *Service) Drain() { s.stopOnce.Do(func() { close(s.stop) }) }
+
+func (s *Service) WaitExports() { s.background.Wait() }
 
 func (s *Service) queries() *sqlc.Queries { return sqlc.New(s.db) }
 

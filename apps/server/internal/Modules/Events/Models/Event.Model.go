@@ -24,11 +24,15 @@ const (
 	TypeTargetRollbackAsked  = "target.rollback_requested"
 	TypeOverviewChanged      = "overview.changed"
 	TypeInboxChanged         = "inbox.changed"
+	TypeAccessChanged        = "access.changed"
 	TypeCanary               = "canary"
 
 	NameChange = "change"
 	NameReset  = "reset"
 	NameReady  = "ready"
+	NameEnd    = "end"
+
+	EndShutdown = "shutdown"
 )
 
 type Event struct {
@@ -40,6 +44,7 @@ type Event struct {
 	TargetID      *uuid.UUID `json:"TargetId,omitempty"`
 	SubjectID     *uuid.UUID `json:"SubjectId,omitempty"`
 	At            time.Time  `json:"At"`
+	Overview      any        `json:"Overview,omitempty"`
 }
 
 type Notice struct {
@@ -56,4 +61,8 @@ type Notice struct {
 
 type Reset struct {
 	Epoch int64 `json:"Epoch"`
+}
+
+type End struct {
+	Reason string `json:"Reason"`
 }

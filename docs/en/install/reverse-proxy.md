@@ -294,7 +294,7 @@ Dhow keeps two kinds of connection open for a long time. Both are server-sent ev
 | Path | What it carries |
 |---|---|
 | `/api/v1/organizations/<id>/jobs/<jobId>/logs/stream` | The log of one attempt of a job. |
-| `/api/v1/organizations/<id>/events` | Small hints (an id, a type and a status) that tell the browser which board, approval or counter to fetch again. It carries no data. |
+| `/api/v1/organizations/<id>/events` | Small hints (an id, a type and a status) that tell the browser which board, approval or counter to fetch again. It carries no data, except the `overview.changed` event, which carries the numbers of the overview that this user may read. When Dhow ends the stream on purpose (at a restart) it sends a last `end` event, and after a stream that closes without it the interface fetches everything again. |
 
 - The nginx and Caddy configurations on this page turn buffering off for both paths: `proxy_buffering off` and a one hour timeout in nginx, and `flush_interval -1` in Caddy. Traefik does not buffer responses by default.
 - Do not add a layer that collects the response before sending it, such as `proxy_cache` or `gzip` on these two paths.

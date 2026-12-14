@@ -52,10 +52,14 @@ func (s *Service) Get(ctx context.Context, org uuid.UUID) (models.Overview, erro
 	if !ok {
 		return models.Overview{}, apperrors.Unauthenticated()
 	}
+	return s.For(ctx, org, p.Subject)
+}
+
+func (s *Service) For(ctx context.Context, org uuid.UUID, subject policy.Subject) (models.Overview, error) {
 	resource := policy.Resource{OrganizationID: org}
 	now := s.now().UTC()
 	allowed := func(action policy.Action) bool {
-		return policy.Can(p.Subject, action, resource) && !policy.SecondFactorBlocks(p.Subject, action, resource, now)
+		return policy.Can(subject, action, resource) && !policy.SecondFactorBlocks(subject, action, resource, now)
 	}
 	var out models.Overview
 	if allowed(policy.JobRead) {
@@ -80,7 +84,7 @@ func (s *Service) Get(ctx context.Context, org uuid.UUID) (models.Overview, erro
 		out.Invitations = &models.Invitations{Pending: int(pending)}
 	}
 	if allowed(policy.RunRead) {
-		pending, err := s.counter.CountOverviewApprovals(ctx, sqlc.CountOverviewApprovalsParams{OrganizationID: org, Now: now, UserID: &p.UserID})
+		pending, err := s.counter.CountOverviewApprovals(ctx, sqlc.CountOverviewApprovalsParams{OrganizationID: org, Now: now, UserID: &subject.UserID})
 		if err != nil {
 			return models.Overview{}, fmt.Errorf("count pending approvals: %w", err)
 		}

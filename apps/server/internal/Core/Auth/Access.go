@@ -31,6 +31,8 @@ func (g *Guard) AccessIn(ctx context.Context, org uuid.UUID) (*Access, error) {
 	return &Access{guard: g, subject: principal.Subject, org: org, bindings: map[uuid.UUID][]policy.Role{}}, nil
 }
 
+func (a *Access) Subject() policy.Subject { return a.subject }
+
 func (a *Access) Can(ctx context.Context, action policy.Action, project uuid.UUID) (bool, error) {
 	resource := policy.Resource{OrganizationID: a.org}
 	if project != uuid.Nil {

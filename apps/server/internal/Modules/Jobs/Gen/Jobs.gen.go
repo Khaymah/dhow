@@ -69,6 +69,27 @@ func (e JobIsolation) Valid() bool {
 	}
 }
 
+// Defines values for JobLogExportState.
+const (
+	JobLogExportStateFailed    JobLogExportState = "failed"
+	JobLogExportStatePreparing JobLogExportState = "preparing"
+	JobLogExportStateReady     JobLogExportState = "ready"
+)
+
+// Valid indicates whether the value is a known member of the JobLogExportState enum.
+func (e JobLogExportState) Valid() bool {
+	switch e {
+	case JobLogExportStateFailed:
+		return true
+	case JobLogExportStatePreparing:
+		return true
+	case JobLogExportStateReady:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for JobLogStream.
 const (
 	Stderr JobLogStream = "stderr"
@@ -368,6 +389,31 @@ type JobLogChunk struct {
 	Text string `json:"Text"`
 }
 
+// JobLogExport defines model for JobLogExport.
+type JobLogExport struct {
+	Attempt   int                `json:"Attempt"`
+	Bytes     *int64             `json:"Bytes,omitempty"`
+	ExpiresAt *time.Time         `json:"ExpiresAt,omitempty"`
+	Id        openapi_types.UUID `json:"Id"`
+	State     JobLogExportState  `json:"State"`
+}
+
+// JobLogExportState defines model for JobLogExport.State.
+type JobLogExportState string
+
+// JobLogExportResponse defines model for JobLogExportResponse.
+type JobLogExportResponse struct {
+	Data  *JobLogExport `json:"Data,omitempty"`
+	Error *ErrorDetail  `json:"Error,omitempty"`
+
+	// Message An i18n key such as `system.meta.loaded`. The client translates it.
+	//
+	// Example: system.meta.loaded
+	Message *string   `json:"Message,omitempty"`
+	Meta    *PageMeta `json:"Meta,omitempty"`
+	Success bool      `json:"Success"`
+}
+
 // JobLogPage defines model for JobLogPage.
 type JobLogPage struct {
 	Attempt   int                `json:"Attempt"`
@@ -505,6 +551,9 @@ type PageMeta struct {
 // RunJobKind `discovery`: the job Dhow adds to read the pipeline file of a generic repository. Its `Name` is in English, so a client names it from the kind.
 type RunJobKind string
 
+// ExportId defines model for ExportId.
+type ExportId = openapi_types.UUID
+
 // Id defines model for Id.
 type Id = openapi_types.UUID
 
@@ -554,6 +603,12 @@ type GetJobLogsParams struct {
 	Limit   *LogLimit   `form:"Limit,omitempty" json:"Limit,omitempty"`
 }
 
+// CreateJobLogExportParams defines parameters for CreateJobLogExport.
+type CreateJobLogExportParams struct {
+	// Attempt The attempt number. Without it, the latest attempt.
+	Attempt *LogAttempt `form:"Attempt,omitempty" json:"Attempt,omitempty"`
+}
+
 // DownloadJobLogParams defines parameters for DownloadJobLog.
 type DownloadJobLogParams struct {
 	// Attempt The attempt number. Without it, the latest attempt.
@@ -592,7 +647,16 @@ type ServerInterface interface {
 	// GetJobLogs Read a page of the log of a job attempt
 	// (GET /organizations/{id}/jobs/{jobId}/logs)
 	GetJobLogs(w http.ResponseWriter, r *http.Request, id Id, jobId JobId, params GetJobLogsParams)
-	// DownloadJobLog Download the whole log of a job attempt as plain text
+	// CreateJobLogExport Prepare the whole log of a job attempt as a file for download
+	// (POST /organizations/{id}/jobs/{jobId}/logs/exports)
+	CreateJobLogExport(w http.ResponseWriter, r *http.Request, id Id, jobId JobId, params CreateJobLogExportParams)
+	// GetJobLogExport See whether a log export is ready
+	// (GET /organizations/{id}/jobs/{jobId}/logs/exports/{exportId})
+	GetJobLogExport(w http.ResponseWriter, r *http.Request, id Id, jobId JobId, exportId ExportId)
+	// DownloadJobLogExport Download a prepared log file
+	// (GET /organizations/{id}/jobs/{jobId}/logs/exports/{exportId}/file)
+	DownloadJobLogExport(w http.ResponseWriter, r *http.Request, id Id, jobId JobId, exportId ExportId)
+	// DownloadJobLog Download the whole log of a small job attempt as plain text
 	// (GET /organizations/{id}/jobs/{jobId}/logs/raw)
 	DownloadJobLog(w http.ResponseWriter, r *http.Request, id Id, jobId JobId, params DownloadJobLogParams)
 	// StreamJobLogs Follow the log of a job attempt as server-sent events
@@ -634,7 +698,25 @@ func (_ Unimplemented) GetJobLogs(w http.ResponseWriter, r *http.Request, id Id,
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// DownloadJobLog Download the whole log of a job attempt as plain text
+// CreateJobLogExport Prepare the whole log of a job attempt as a file for download
+// (POST /organizations/{id}/jobs/{jobId}/logs/exports)
+func (_ Unimplemented) CreateJobLogExport(w http.ResponseWriter, r *http.Request, id Id, jobId JobId, params CreateJobLogExportParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetJobLogExport See whether a log export is ready
+// (GET /organizations/{id}/jobs/{jobId}/logs/exports/{exportId})
+func (_ Unimplemented) GetJobLogExport(w http.ResponseWriter, r *http.Request, id Id, jobId JobId, exportId ExportId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DownloadJobLogExport Download a prepared log file
+// (GET /organizations/{id}/jobs/{jobId}/logs/exports/{exportId}/file)
+func (_ Unimplemented) DownloadJobLogExport(w http.ResponseWriter, r *http.Request, id Id, jobId JobId, exportId ExportId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DownloadJobLog Download the whole log of a small job attempt as plain text
 // (GET /organizations/{id}/jobs/{jobId}/logs/raw)
 func (_ Unimplemented) DownloadJobLog(w http.ResponseWriter, r *http.Request, id Id, jobId JobId, params DownloadJobLogParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -887,6 +969,145 @@ func (siw *ServerInterfaceWrapper) GetJobLogs(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetJobLogs(w, r, id, jobId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateJobLogExport operation middleware
+func (siw *ServerInterfaceWrapper) CreateJobLogExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "jobId" -------------
+	var jobId JobId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "jobId", chi.URLParam(r, "jobId"), &jobId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "jobId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateJobLogExportParams
+
+	// ------------- Optional query parameter "Attempt" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "Attempt", r.URL.Query(), &params.Attempt, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "Attempt"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Attempt", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateJobLogExport(w, r, id, jobId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetJobLogExport operation middleware
+func (siw *ServerInterfaceWrapper) GetJobLogExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "jobId" -------------
+	var jobId JobId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "jobId", chi.URLParam(r, "jobId"), &jobId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "jobId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "exportId" -------------
+	var exportId ExportId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "exportId", chi.URLParam(r, "exportId"), &exportId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "exportId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetJobLogExport(w, r, id, jobId, exportId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadJobLogExport operation middleware
+func (siw *ServerInterfaceWrapper) DownloadJobLogExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "jobId" -------------
+	var jobId JobId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "jobId", chi.URLParam(r, "jobId"), &jobId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "jobId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "exportId" -------------
+	var exportId ExportId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "exportId", chi.URLParam(r, "exportId"), &exportId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "exportId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadJobLogExport(w, r, id, jobId, exportId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1164,6 +1385,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/organizations/{id}/jobs/{jobId}/logs/raw", wrapper.DownloadJobLog)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{id}/jobs/{jobId}/logs/exports", wrapper.CreateJobLogExport)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{id}/jobs/{jobId}/logs/exports/{exportId}", wrapper.GetJobLogExport)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{id}/jobs/{jobId}/logs/exports/{exportId}/file", wrapper.DownloadJobLogExport)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{id}/jobs/{jobId}/logs/stream", wrapper.StreamJobLogs)
 	})
 
@@ -1373,6 +1603,144 @@ func (response GetJobLogsdefaultJSONResponse) VisitGetJobLogsResponse(w http.Res
 	return err
 }
 
+type CreateJobLogExportRequestObject struct {
+	Id     Id    `json:"id"`
+	JobId  JobId `json:"jobId"`
+	Params CreateJobLogExportParams
+}
+
+type CreateJobLogExportResponseObject interface {
+	VisitCreateJobLogExportResponse(w http.ResponseWriter) error
+}
+
+type CreateJobLogExport202JSONResponse JobLogExportResponse
+
+func (response CreateJobLogExport202JSONResponse) VisitCreateJobLogExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJobLogExportdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response CreateJobLogExportdefaultJSONResponse) VisitCreateJobLogExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJobLogExportRequestObject struct {
+	Id       Id       `json:"id"`
+	JobId    JobId    `json:"jobId"`
+	ExportId ExportId `json:"exportId"`
+}
+
+type GetJobLogExportResponseObject interface {
+	VisitGetJobLogExportResponse(w http.ResponseWriter) error
+}
+
+type GetJobLogExport200JSONResponse JobLogExportResponse
+
+func (response GetJobLogExport200JSONResponse) VisitGetJobLogExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJobLogExportdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response GetJobLogExportdefaultJSONResponse) VisitGetJobLogExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadJobLogExportRequestObject struct {
+	Id       Id       `json:"id"`
+	JobId    JobId    `json:"jobId"`
+	ExportId ExportId `json:"exportId"`
+}
+
+type DownloadJobLogExportResponseObject interface {
+	VisitDownloadJobLogExportResponse(w http.ResponseWriter) error
+}
+
+type DownloadJobLogExport200ResponseHeaders struct {
+	ContentDisposition  *string
+	ContentLength       *int
+	XContentTypeOptions *string
+}
+
+type DownloadJobLogExport200TextResponse struct {
+	Body    openapi_types.File
+	Headers DownloadJobLogExport200ResponseHeaders
+}
+
+func (response DownloadJobLogExport200TextResponse) VisitDownloadJobLogExportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.ContentLength != nil {
+		w.Header().Set("Content-Length", fmt.Sprint(*response.Headers.ContentLength))
+	}
+	if response.Headers.XContentTypeOptions != nil {
+		w.Header().Set("X-Content-Type-Options", fmt.Sprint(*response.Headers.XContentTypeOptions))
+	}
+	w.WriteHeader(200)
+
+	_, err := w.Write([]byte(fmt.Sprint(response.Body)))
+	return err
+}
+
+type DownloadJobLogExportdefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response DownloadJobLogExportdefaultJSONResponse) VisitDownloadJobLogExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DownloadJobLogRequestObject struct {
 	Id     Id    `json:"id"`
 	JobId  JobId `json:"jobId"`
@@ -1385,6 +1753,7 @@ type DownloadJobLogResponseObject interface {
 
 type DownloadJobLog200ResponseHeaders struct {
 	ContentDisposition  *string
+	ContentLength       *int
 	XContentTypeOptions *string
 }
 
@@ -1398,6 +1767,9 @@ func (response DownloadJobLog200TextResponse) VisitDownloadJobLogResponse(w http
 	w.Header().Set("Content-Type", "text/plain")
 	if response.Headers.ContentDisposition != nil {
 		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.ContentLength != nil {
+		w.Header().Set("Content-Length", fmt.Sprint(*response.Headers.ContentLength))
 	}
 	if response.Headers.XContentTypeOptions != nil {
 		w.Header().Set("X-Content-Type-Options", fmt.Sprint(*response.Headers.XContentTypeOptions))
@@ -1512,7 +1884,16 @@ type StrictServerInterface interface {
 	// GetJobLogs Read a page of the log of a job attempt
 	// (GET /organizations/{id}/jobs/{jobId}/logs)
 	GetJobLogs(ctx context.Context, request GetJobLogsRequestObject) (GetJobLogsResponseObject, error)
-	// DownloadJobLog Download the whole log of a job attempt as plain text
+	// CreateJobLogExport Prepare the whole log of a job attempt as a file for download
+	// (POST /organizations/{id}/jobs/{jobId}/logs/exports)
+	CreateJobLogExport(ctx context.Context, request CreateJobLogExportRequestObject) (CreateJobLogExportResponseObject, error)
+	// GetJobLogExport See whether a log export is ready
+	// (GET /organizations/{id}/jobs/{jobId}/logs/exports/{exportId})
+	GetJobLogExport(ctx context.Context, request GetJobLogExportRequestObject) (GetJobLogExportResponseObject, error)
+	// DownloadJobLogExport Download a prepared log file
+	// (GET /organizations/{id}/jobs/{jobId}/logs/exports/{exportId}/file)
+	DownloadJobLogExport(ctx context.Context, request DownloadJobLogExportRequestObject) (DownloadJobLogExportResponseObject, error)
+	// DownloadJobLog Download the whole log of a small job attempt as plain text
 	// (GET /organizations/{id}/jobs/{jobId}/logs/raw)
 	DownloadJobLog(ctx context.Context, request DownloadJobLogRequestObject) (DownloadJobLogResponseObject, error)
 	// StreamJobLogs Follow the log of a job attempt as server-sent events
@@ -1694,6 +2075,90 @@ func (sh *strictHandler) GetJobLogs(w http.ResponseWriter, r *http.Request, id I
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetJobLogsResponseObject); ok {
 		if err := validResponse.VisitGetJobLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateJobLogExport operation middleware
+func (sh *strictHandler) CreateJobLogExport(w http.ResponseWriter, r *http.Request, id Id, jobId JobId, params CreateJobLogExportParams) {
+	var request CreateJobLogExportRequestObject
+
+	request.Id = id
+	request.JobId = jobId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateJobLogExport(ctx, request.(CreateJobLogExportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateJobLogExport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateJobLogExportResponseObject); ok {
+		if err := validResponse.VisitCreateJobLogExportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetJobLogExport operation middleware
+func (sh *strictHandler) GetJobLogExport(w http.ResponseWriter, r *http.Request, id Id, jobId JobId, exportId ExportId) {
+	var request GetJobLogExportRequestObject
+
+	request.Id = id
+	request.JobId = jobId
+	request.ExportId = exportId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetJobLogExport(ctx, request.(GetJobLogExportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetJobLogExport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetJobLogExportResponseObject); ok {
+		if err := validResponse.VisitGetJobLogExportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DownloadJobLogExport operation middleware
+func (sh *strictHandler) DownloadJobLogExport(w http.ResponseWriter, r *http.Request, id Id, jobId JobId, exportId ExportId) {
+	var request DownloadJobLogExportRequestObject
+
+	request.Id = id
+	request.JobId = jobId
+	request.ExportId = exportId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DownloadJobLogExport(ctx, request.(DownloadJobLogExportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DownloadJobLogExport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DownloadJobLogExportResponseObject); ok {
+		if err := validResponse.VisitDownloadJobLogExportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

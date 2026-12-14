@@ -99,3 +99,46 @@ func TestTheWriterStartsWithRetryAndWritesNamedEventsWithIDs(t *testing.T) {
 	assert.Contains(t, text, "event: reset\ndata: {\"Epoch\":4}\n\n", "an event without an id has no id line")
 	assert.True(t, strings.HasSuffix(text, ": keep-alive\n\n"))
 }
+
+func TestABumpWakesOnlyTheWatchersOfThatOrganization(t *testing.T) {
+	rev := streams.NewRevocations()
+	orgA, orgB := uuid.New(), uuid.New()
+	a, b := rev.Watch(orgA), rev.Watch(orgB)
+	defer a.Stop()
+	defer b.Stop()
+
+	rev.Bump(orgA)
+	select {
+	case <-a.Changed():
+	default:
+		t.Fatal("the watcher of the organization must wake")
+	}
+	select {
+	case <-b.Changed():
+		t.Fatal("the watcher of another organization must stay asleep")
+	default:
+	}
+
+	rev.BumpAll()
+	for _, w := range []*streams.Watch{a, b} {
+		select {
+		case <-w.Changed():
+		default:
+			t.Fatal("a bump of everything wakes every watcher")
+		}
+	}
+}
+
+func TestAStoppedWatcherIsNeverWokenAndStopIsIdempotent(t *testing.T) {
+	rev := streams.NewRevocations()
+	org := uuid.New()
+	w := rev.Watch(org)
+	w.Stop()
+	w.Stop()
+	rev.Bump(org)
+	select {
+	case <-w.Changed():
+		t.Fatal("a stopped watcher must not be woken")
+	default:
+	}
+}

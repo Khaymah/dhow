@@ -43,6 +43,8 @@ export class OrgEventsConnection {
   private reported = false;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private running = false;
+  private ended = false;
+  private cut = false;
 
   constructor(
     private readonly organizationId: string,
@@ -71,6 +73,8 @@ export class OrgEventsConnection {
     if (this.running) return;
     this.running = true;
     this.failures = 0;
+    this.cut = false;
+    this.ended = false;
     this.setMode('connecting');
     document.addEventListener('visibilitychange', this.HandleVisibility);
     this.connect();
@@ -154,6 +158,7 @@ export class OrgEventsConnection {
     source.addEventListener('change', this.HandleChange);
     source.addEventListener('reset', this.HandleReset);
     source.addEventListener('ready', this.HandleReady);
+    source.addEventListener('end', this.HandleEnd);
     source.onopen = this.HandleOpen;
     source.onerror = this.HandleError;
     this.armWatchdog();
@@ -174,11 +179,19 @@ export class OrgEventsConnection {
     if (this.pollTimer !== null) clearInterval(this.pollTimer);
     this.pollTimer = null;
     this.setMode('live');
-    if (wasPolling) this.emit({ Kind: 'reset' });
+    const wasCut = this.cut;
+    this.cut = false;
+    this.ended = false;
+    if (wasPolling || wasCut) this.emit({ Kind: 'reset' });
+  };
+
+  private readonly HandleEnd = (): void => {
+    this.ended = true;
   };
 
   private readonly HandleError = (): void => {
     if (this.source === null) return;
+    if (this.mode === 'live' && !this.ended) this.cut = true;
     if (this.source.readyState === SOURCE_CLOSED) {
       this.failStream();
       this.checkTerminal();
@@ -207,6 +220,7 @@ export class OrgEventsConnection {
   }
 
   private failStream(): void {
+    this.cut = true;
     this.closeSource();
     this.disarmWatchdog();
     this.failures += 1;

@@ -62,6 +62,8 @@ func TestCatalogsCoverTheSameKeys(t *testing.T) {
 		"jobs.job.created",
 		"jobs.job.cancelRequested",
 		"jobs.logs.loaded",
+		"jobs.logs.exportStarted",
+		"jobs.logs.exportLoaded",
 		"overview.loaded",
 		"errors.attemptNotFound",
 		"errors.tooManyStreams",

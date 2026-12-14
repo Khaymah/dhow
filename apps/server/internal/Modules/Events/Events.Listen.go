@@ -23,11 +23,11 @@ func (s *Service) Run(ctx context.Context) {
 	if s.listen == nil {
 		return
 	}
-	s.hub.SetHealthy(false)
+	s.setHealthy(false)
 	backoff := config.OrgEventsListenMin
 	for ctx.Err() == nil {
 		err := s.serve(ctx)
-		s.hub.SetHealthy(false)
+		s.setHealthy(false)
 		if ctx.Err() != nil {
 			return
 		}
@@ -41,6 +41,11 @@ func (s *Service) Run(ctx context.Context) {
 		}
 		backoff = min(backoff*2, config.OrgEventsListenMax)
 	}
+}
+
+func (s *Service) setHealthy(ok bool) {
+	s.hub.SetHealthy(ok)
+	s.revoke.BumpAll()
 }
 
 func (s *Service) serve(ctx context.Context) error {
@@ -59,7 +64,7 @@ func (s *Service) serve(ctx context.Context) error {
 		return err
 	}
 	s.hub.Restart()
-	s.hub.SetHealthy(true)
+	s.setHealthy(true)
 	stopCanary := s.startCanary(ctx)
 	defer stopCanary()
 	for {
@@ -93,6 +98,10 @@ func (s *Service) receive(ctx context.Context, payload string) {
 	}
 	if notice.Type == models.TypeInboxChanged && notice.User == nil {
 		s.log.WarnContext(ctx, "a live event for one user named no user and was dropped")
+		return
+	}
+	if notice.Type == models.TypeAccessChanged {
+		s.revoke.Bump(notice.Organization)
 		return
 	}
 	s.hub.Append(notice)

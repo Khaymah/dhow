@@ -30,6 +30,15 @@ const (
 	LogStreamsPerUser      = 10
 	LogStreamRetryAfter    = 5 * time.Second
 	LogDownloadMaxDuration = 30 * time.Minute
+	LogExportDirName       = "log-exports"
+	LogExportTTL           = 10 * time.Minute
+	LogExportPrepareMax    = 15 * time.Minute
+	LogExportFailedKeep    = time.Hour
+	LogExportSweepEvery    = time.Minute
+	LogExportSlots         = 2
+	LogExportPollAfter     = time.Second
+	LogDirectMaxBytes      = 4 << 20
+	LogDownloadChunkBytes  = 64 << 10
 	LogPartitionsAhead     = 3
 	LogMaintainInterval    = time.Hour
 	LogMaintainLockWait    = 2 * time.Second

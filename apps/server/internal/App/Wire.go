@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime"
-	"strconv"
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -26,12 +25,12 @@ import (
 	ratelimit "github.com/Khaymah/dhow/apps/server/internal/Core/RateLimit"
 	runnerauth "github.com/Khaymah/dhow/apps/server/internal/Core/RunnerAuth"
 	instancesettings "github.com/Khaymah/dhow/apps/server/internal/Core/Settings"
+	streams "github.com/Khaymah/dhow/apps/server/internal/Core/Streams"
 	triggers "github.com/Khaymah/dhow/apps/server/internal/Core/Triggers"
 	retention "github.com/Khaymah/dhow/apps/server/internal/Database/Retention"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 	alerts "github.com/Khaymah/dhow/apps/server/internal/Modules/Alerts"
 	artifacts "github.com/Khaymah/dhow/apps/server/internal/Modules/Artifacts"
-	audit "github.com/Khaymah/dhow/apps/server/internal/Modules/Audit"
 	boards "github.com/Khaymah/dhow/apps/server/internal/Modules/Boards"
 	environments "github.com/Khaymah/dhow/apps/server/internal/Modules/Environments"
 	identity "github.com/Khaymah/dhow/apps/server/internal/Modules/Identity"
@@ -155,8 +154,7 @@ func Build(ctx context.Context, in Infra) (*Wired, error) {
 	bus := eventbus.New(in.Log)
 	limits := func() config.RateLimits { return store.Current().Values.RateLimits }
 	limiter := ratelimit.NewPostgres(in.Pool, in.Now)
-	auditService := audit.NewService(in.Pool, in.Log, in.Now)
-	audit.Subscribe(bus, auditService)
+	auditService := auditFor(in, bus)
 	sessionService := session.NewService(session.Options{
 		DB: in.Pool, Hasher: hasher, Passwords: passwords, CSRF: csrf, Totp: totp, Recovery: recovery, WebAuthn: passkeys,
 		Bus: bus, Instance: store.Instance, Log: in.Log, Now: in.Now,
@@ -170,8 +168,9 @@ func Build(ctx context.Context, in Infra) (*Wired, error) {
 		PublicURL: in.Config.PublicURL.String(), Limiter: limiter, Limits: limits, Log: in.Log, Now: in.Now,
 	})
 	runnersService, tokensService, gate := accessFor(in, runnerKeys, bus, external.apiTokens, sessionService)
-	secrets := newCheckoutSecrets(in)
-	jobsService, logPool, err := buildJobs(ctx, in, runnerKeys, bus, store, secrets)
+	overviewService := overview.NewService(overview.Options{Counter: sqlc.New(in.Pool), Log: in.Log, Now: in.Now})
+	secrets, revocations := newCheckoutSecrets(in), streams.NewRevocations()
+	jobsService, logPool, err := buildJobs(ctx, in, runnerKeys, bus, store, secrets, revocations)
 	if err != nil {
 		return nil, err
 	}
@@ -207,9 +206,9 @@ func Build(ctx context.Context, in Infra) (*Wired, error) {
 		Artifacts:     runs.artifacts,
 		Ingest:        ingestService,
 		Notifications: notificationsService,
-		Overview:      overview.NewService(overview.Options{Counter: sqlc.New(in.Pool), Log: in.Log, Now: in.Now}),
+		Overview:      overviewService,
 		Boards:        boards.NewService(boards.Options{Store: sqlc.New(in.Pool), Limiter: limiter, Log: in.Log, Now: in.Now}),
-		Events:        eventsFor(in, bus),
+		Events:        eventsFor(in, bus, revocations, overviewService.Snapshot),
 		Tokens:        tokensService,
 		Prefs:         preferences.NewService(in.Pool, in.Log, in.Now),
 		Gate:          gate,
@@ -316,47 +315,6 @@ func settingsFor(
 		Store: store, DB: in.Pool, Factors: factors, Bus: bus, Mailer: mail, Limiter: limiter, Log: in.Log, Now: in.Now,
 		Providers: providers, CallbackBase: in.Config.PublicURL.String() + config.OidcCallbackPath, Dev: in.Config.Dev,
 	})
-}
-
-func buildJobs(
-	ctx context.Context, in Infra, keys *runnerauth.Keys, bus *eventbus.Bus, store *instancesettings.Store, secrets jobs.SecretResolver,
-) (*jobs.Service, *pgxpool.Pool, error) {
-	logPool, err := logReadPool(ctx, in.Pool, in.Config.Logs)
-	if err != nil {
-		return nil, nil, err
-	}
-	opts := jobs.Options{
-		DB: in.Pool, Keys: keys, Secrets: secrets, Bus: bus, Listen: listener(in.Pool),
-		MaxPolls: in.Config.RunnerMaxPolls, Logs: in.Config.Logs, StreamWriteWait: in.LogStreamWriteWait,
-		ReadWait: in.LogReadWait, Log: in.Log, ManualJobs: in.Config.Dev || in.ManualJobs,
-		LogSettings: func() config.LogSettings { return store.Current().Values.Logs },
-	}
-	if logPool != nil {
-		opts.Reads = logPool
-	}
-	service := jobs.NewService(opts)
-	jobs.Subscribe(bus, service)
-	return service, logPool, nil
-}
-
-func logReadPool(ctx context.Context, pool *pgxpool.Pool, logs config.Logs) (*pgxpool.Pool, error) {
-	if pool == nil {
-		return nil, nil
-	}
-	conns := logs.ReadConns
-	if conns <= 0 {
-		conns = config.LogReadConnsDefault
-	}
-	cfg := pool.Config().Copy()
-	cfg.MaxConns = int32(conns)
-	cfg.MinConns = 0
-	cfg.ConnConfig.RuntimeParams["statement_timeout"] = strconv.FormatInt(config.LogReadStatementWait.Milliseconds(), 10)
-	cfg.ConnConfig.RuntimeParams["application_name"] = config.DatabaseAppName + "-logs"
-	logPool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		return nil, fmt.Errorf("open the job log read pool: %w", err)
-	}
-	return logPool, nil
 }
 
 type externalDeps struct {

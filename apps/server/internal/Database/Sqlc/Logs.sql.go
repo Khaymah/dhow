@@ -63,7 +63,7 @@ func (q *Queries) EnsureLogPartitions(ctx context.Context, daysAhead int32) (int
 }
 
 const getLogAttempt = `-- name: GetLogAttempt :one
-SELECT "Id", "Number", "State", "LastSeq", ("LogTruncatedAt" IS NOT NULL)::boolean AS "Truncated", "LeasedAt",
+SELECT "Id", "Number", "State", "LastSeq", "LogBytes", ("LogTruncatedAt" IS NOT NULL)::boolean AS "Truncated", "LeasedAt",
        (SELECT o."LogRetentionDays" FROM "Organizations" o WHERE o."Id" = $1) AS "OrgRetentionDays"
 FROM "JobAttempts"
 WHERE "JobId" = $2 AND "OrganizationId" = $1 AND NOT "IsDeleted"
@@ -83,6 +83,7 @@ type GetLogAttemptRow struct {
 	Number           int32
 	State            string
 	LastSeq          int64
+	LogBytes         int64
 	Truncated        bool
 	LeasedAt         time.Time
 	OrgRetentionDays pgtype.Int4
@@ -96,6 +97,7 @@ func (q *Queries) GetLogAttempt(ctx context.Context, arg GetLogAttemptParams) (G
 		&i.Number,
 		&i.State,
 		&i.LastSeq,
+		&i.LogBytes,
 		&i.Truncated,
 		&i.LeasedAt,
 		&i.OrgRetentionDays,

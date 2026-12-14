@@ -312,3 +312,58 @@ func TestAServiceWithAListenerIsNotHealthyUntilItsFirstConnection(t *testing.T) 
 	})
 	assert.False(t, service.Hub().Healthy(), "before Run connects, nothing listens, so the hub must not claim to be healthy")
 }
+
+func TestAMemberRemovalOnTheBusCutsTheStreamAtOnceThroughTheDatabaseChannel(t *testing.T) {
+	w := newWorld(t)
+	dev, devID := w.env.SignedIn(w.org, "dev-bus@example.com", "developer")
+	srv := w.env.Serve()
+	s := dev.OpenStream(t, srv, w.path(), nil)
+	require.Equal(t, http.StatusOK, s.Status, s.Body)
+
+	started := time.Now()
+	_, err := w.env.Pool.Exec(context.Background(), `UPDATE "Memberships" SET "IsDeleted" = true WHERE "UserId" = $1 AND "OrganizationId" = $2`, devID, w.org)
+	require.NoError(t, err)
+	require.NoError(t, w.env.Wired.Options.Events.Handle(context.Background(), eventbus.Event{
+		Name:    eventbus.IdentityMemberRemoved,
+		Payload: eventbus.Audited{OrganizationIDs: []uuid.UUID{w.org}, TargetType: "user", TargetID: devID.String()},
+	}))
+
+	assert.True(t, s.WaitClosed(wait), "the notice travels the same channel every replica listens to")
+	assert.Less(t, time.Since(started), config.OrgEventsTick/2, "the cut does not wait for the heartbeat")
+}
+
+func TestTheOverviewInAnEventIsExactlyWhatTheEndpointAnswersToThatMember(t *testing.T) {
+	w := newWorld(t)
+	srv := w.env.Serve()
+	for _, role := range []string{"viewer", "developer", "maintainer", "admin"} {
+		t.Run(role, func(t *testing.T) {
+			member, _ := w.env.SignedIn(w.org, role+"-overview@example.com", role)
+			s := member.OpenStream(t, srv, w.path(), nil)
+			require.Equal(t, http.StatusOK, s.Status, s.Body)
+
+			notify(t, w, models.Notice{Organization: w.org, Type: models.TypeOverviewChanged, At: time.Now().UTC()})
+			ev := next(t, s)
+			var got struct{ Overview json.RawMessage }
+			require.NoError(t, json.Unmarshal([]byte(ev.Data), &got))
+			require.NotEmpty(t, got.Overview, "the event carries the change, not only a hint")
+
+			res := member.Get("/organizations/" + w.org.String() + "/overview")
+			require.Equal(t, http.StatusOK, res.Status, string(res.Raw))
+			assert.JSONEq(t, string(res.Data), string(got.Overview), "the same blocks the endpoint answers, no more")
+		})
+	}
+}
+
+func TestAMemberWhoseRoleCannotReadABlockNeverReceivesIt(t *testing.T) {
+	w := newWorld(t)
+	srv := w.env.Serve()
+	viewer, _ := w.env.SignedIn(w.org, "viewer-blocks@example.com", "viewer")
+	s := viewer.OpenStream(t, srv, w.path(), nil)
+	require.Equal(t, http.StatusOK, s.Status, s.Body)
+
+	notify(t, w, models.Notice{Organization: w.org, Type: models.TypeOverviewChanged, At: time.Now().UTC()})
+	ev := next(t, s)
+	for _, block := range []string{"Invitations", "Notifications", "Runners"} {
+		assert.NotContains(t, ev.Data, block, "a viewer may not read the %s block", block)
+	}
+}

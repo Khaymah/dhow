@@ -45,8 +45,24 @@ export const getJobLogPage = (organizationId: string, jobId: string, attempt: nu
     }),
   );
 
-export const jobLogRawUrl = (organizationId: string, jobId: string, attempt: number): string =>
-  `${API_BASE_PATH}/organizations/${encodeURIComponent(organizationId)}/jobs/${encodeURIComponent(jobId)}/logs/raw?Attempt=${String(attempt)}`;
+export type TJobLogExport = TSchemas['JobLogExport'];
+
+export const createJobLogExport = (organizationId: string, jobId: string, attempt: number): Promise<TJobLogExport> =>
+  request(() =>
+    ApiClient.POST('/organizations/{id}/jobs/{jobId}/logs/exports', {
+      params: { path: { id: organizationId, jobId }, query: { Attempt: attempt } },
+    }),
+  );
+
+export const getJobLogExport = (organizationId: string, jobId: string, exportId: string): Promise<TJobLogExport> =>
+  request(() =>
+    ApiClient.GET('/organizations/{id}/jobs/{jobId}/logs/exports/{exportId}', {
+      params: { path: { id: organizationId, jobId, exportId } },
+    }),
+  );
+
+export const jobLogExportFileUrl = (organizationId: string, jobId: string, exportId: string): string =>
+  `${API_BASE_PATH}/organizations/${encodeURIComponent(organizationId)}/jobs/${encodeURIComponent(jobId)}/logs/exports/${encodeURIComponent(exportId)}/file`;
 
 export const jobLogStreamUrl = (organizationId: string, jobId: string, attempt: number, fromSeq: number): string => {
   const path = `${API_BASE_PATH}/organizations/${encodeURIComponent(organizationId)}/jobs/${encodeURIComponent(jobId)}/logs/stream`;
