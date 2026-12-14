@@ -142,6 +142,7 @@ export const AuditEn: Record<keyof typeof AuditAr, string> = {
   'audit.action.notification.channel_disabled': 'Notification channel stopped',
   'audit.action.notification.rule_updated': 'Notification rule changed',
   'audit.action.notification.test_sent': 'Test message sent through a channel',
+  'audit.action.notification.signature_tested': 'Webhook signature checked',
   'audit.group.auth': 'Sign-in and security event',
   'audit.group.identity': 'Organization event',
   'audit.group.runner': 'Runner event',

@@ -19,6 +19,7 @@ const (
 	messageChannelUpdated  = "notifications.channel.updated"
 	messageChannelRemoved  = "notifications.channel.removed"
 	messageTestQueued      = "notifications.test.queued"
+	messageSignatureTested = "notifications.signature.tested"
 	messageRulesLoaded     = "notifications.rules.loaded"
 	messageRulesSaved      = "notifications.rules.saved"
 	messageDeliveriesListd = "notifications.deliveries.listed"
@@ -217,6 +218,22 @@ func (c *Controller) channelTest(ctx context.Context, scope models.Scope, id uui
 	out.Data = &struct {
 		EventId uuid.UUID `json:"EventId"`
 	}{EventId: event}
+	return out, nil
+}
+
+func (c *Controller) signatureTest(ctx context.Context, scope models.Scope, id uuid.UUID) (gen.NotificationSignatureTestResponse, error) {
+	result, err := c.service.TestSignature(ctx, scope, id)
+	if err != nil {
+		return gen.NotificationSignatureTestResponse{}, err
+	}
+	out := gen.NotificationSignatureTestResponse{Success: true, Message: ptrOf(messageSignatureTested)}
+	out.Data = &struct {
+		Outcome gen.NotificationSignatureTestResponseDataOutcome `json:"Outcome"`
+		Status  *int                                             `json:"Status,omitempty"`
+	}{Outcome: gen.NotificationSignatureTestResponseDataOutcome(result.Outcome)}
+	if result.Status != 0 {
+		out.Data.Status = ptrOf(result.Status)
+	}
 	return out, nil
 }
 

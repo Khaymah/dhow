@@ -167,6 +167,7 @@ const (
 	NotificationChannelDisabled = "notification.channel_disabled"
 	NotificationRuleUpdated     = "notification.rule_updated"
 	NotificationTestSent        = "notification.test_sent"
+	NotificationSignatureTested = "notification.signature_tested"
 	NotificationInboxChanged    = "notification.inbox_changed"
 
 	RunFinished = "project.run_finished"
@@ -292,7 +293,7 @@ func AuditedEvents() []string {
 		IngestRejected,
 		JobSecretsDelivered,
 		NotificationChannelCreated, NotificationChannelUpdated, NotificationChannelRemoved, NotificationChannelDisabled,
-		NotificationRuleUpdated, NotificationTestSent,
+		NotificationRuleUpdated, NotificationTestSent, NotificationSignatureTested,
 	}
 }
 

@@ -7,6 +7,7 @@ import type { TIconName } from '@/Core/Ui/Icons';
 import { useT } from '@/I18n/useT';
 import type { TNotificationChannel, TNotificationKind, INotificationRule } from '@/Modules/Notifications/Api/NotificationsApi';
 import { ChannelConfirm, type TChannelChange } from '@/Modules/Notifications/Components/ChannelConfirm';
+import { SignatureTestButton } from '@/Modules/Notifications/Components/SignatureTestButton';
 import { RulesEditor } from '@/Modules/Notifications/Components/RulesEditor';
 import { TestButton } from '@/Modules/Notifications/Components/TestButton';
 import { kindLabel } from '@/Modules/Notifications/Types/NotificationsForm';
@@ -75,6 +76,9 @@ export const ChannelRow = ({ organizationId, projectId, channel, rule, manage, w
             {t('notifications.rules.button')}
           </Button>
           {manage && writable ? <TestButton organizationId={organizationId} projectId={projectId} channel={channel} /> : null}
+          {manage && writable && channel.Kind === 'webhook' ? (
+            <SignatureTestButton organizationId={organizationId} projectId={projectId} channel={channel} />
+          ) : null}
           {manage && writable && !channel.Enabled ? (
             <Button
               size="sm"

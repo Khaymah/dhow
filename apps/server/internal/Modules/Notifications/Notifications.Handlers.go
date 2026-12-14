@@ -54,6 +54,14 @@ func (c *Controller) TestNotificationChannel(ctx context.Context, req gen.TestNo
 	return gen.TestNotificationChannel202JSONResponse(r), nil
 }
 
+func (c *Controller) TestNotificationChannelSignature(ctx context.Context, req gen.TestNotificationChannelSignatureRequestObject) (gen.TestNotificationChannelSignatureResponseObject, error) {
+	r, err := c.signatureTest(ctx, projectScope(req.Id, req.ProjectId), req.ChannelId)
+	if err != nil {
+		return nil, err
+	}
+	return gen.TestNotificationChannelSignature200JSONResponse(r), nil
+}
+
 func (c *Controller) GetNotificationRules(ctx context.Context, req gen.GetNotificationRulesRequestObject) (gen.GetNotificationRulesResponseObject, error) {
 	r, err := c.rulesGet(ctx, projectScope(req.Id, req.ProjectId))
 	if err != nil {
@@ -132,6 +140,14 @@ func (c *Controller) TestOrgNotificationChannel(ctx context.Context, req gen.Tes
 		return nil, err
 	}
 	return gen.TestOrgNotificationChannel202JSONResponse(r), nil
+}
+
+func (c *Controller) TestOrgNotificationChannelSignature(ctx context.Context, req gen.TestOrgNotificationChannelSignatureRequestObject) (gen.TestOrgNotificationChannelSignatureResponseObject, error) {
+	r, err := c.signatureTest(ctx, orgScope(req.Id), req.ChannelId)
+	if err != nil {
+		return nil, err
+	}
+	return gen.TestOrgNotificationChannelSignature200JSONResponse(r), nil
 }
 
 func (c *Controller) GetOrgNotificationRules(ctx context.Context, req gen.GetOrgNotificationRulesRequestObject) (gen.GetOrgNotificationRulesResponseObject, error) {

@@ -21,6 +21,7 @@ export interface INotificationsState {
   muted: boolean;
   writes: INotificationWrite[];
   rateLimited: boolean;
+  signatureOutcome: 'accepted' | 'rejected' | 'unreachable';
   failCreate: Response | null;
   failUnread: boolean;
   calls: string[];
@@ -90,13 +91,14 @@ export const newNotificationsState = (): INotificationsState => ({
   muted: false,
   writes: [],
   rateLimited: false,
+  signatureOutcome: 'rejected',
   failCreate: null,
   failUnread: false,
   calls: [],
 });
 
 const PROJECT_PATH =
-  /^\/api\/v1\/organizations\/[^/]+\/projects\/[^/]+\/(notification-channels(?:\/([^/]+)(?:\/(remove|test))?)?|notification-rules|notification-deliveries(?:\/([^/]+)\/retry)?)$/;
+  /^\/api\/v1\/organizations\/[^/]+\/projects\/[^/]+\/(notification-channels(?:\/([^/]+)(?:\/(remove|test|signature-test))?)?|notification-rules|notification-deliveries(?:\/([^/]+)\/retry)?)$/;
 const ME_PATH = /^\/api\/v1\/me\/(notification-mute|notifications(?:\/(unread-count|read-all|([^/]+)\/read))?)$/;
 
 const pageOf = (items: readonly unknown[], url: URL): Response => {
@@ -154,7 +156,7 @@ const projectRoute = async (state: INotificationsState, request: Request, url: U
   }
   const body = await bodyOf(request);
   state.writes.push({ Method: request.method, Path: url.pathname.replace(/^\/api\/v1/, ''), Body: body });
-  if (action === 'test' && state.rateLimited) return rateLimited();
+  if ((action === 'test' || action === 'signature-test') && state.rateLimited) return rateLimited();
   if (kind === 'notification-rules') {
     const incoming = (body?.Rules ?? []) as Record<string, unknown>[];
     state.rules = state.rules.map((rule) => incoming.find((next) => next.ChannelId === rule.ChannelId) ?? rule);
@@ -165,6 +167,9 @@ const projectRoute = async (state: INotificationsState, request: Request, url: U
     return envelope({ Success: true, Data: { Retried: true } });
   }
   if (state.failCreate && request.method === 'POST' && id === undefined) return state.failCreate.clone();
+  if (action === 'signature-test') {
+    return envelope({ Success: true, Data: state.signatureOutcome === 'unreachable' ? { Outcome: 'unreachable' } : { Outcome: state.signatureOutcome, Status: 401 } });
+  }
   return channelWrite(state, request.method, id, action, body);
 };
 

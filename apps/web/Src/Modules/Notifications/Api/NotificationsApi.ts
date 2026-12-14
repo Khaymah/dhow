@@ -10,6 +10,7 @@ export type TNotificationRuleInput = TSchemas['NotificationRuleInput'];
 export type TNotificationDelivery = TSchemas['NotificationDelivery'];
 export type TDeliveryState = TSchemas['NotificationDeliveryState'];
 export type TCreatedNotificationChannel = TSchemas['CreatedNotificationChannel'];
+export type TSignatureTest = NonNullable<TSchemas['NotificationSignatureTestResponse']['Data']>;
 export type TNotificationEvent = TNotificationRuleInput['Events'][number];
 export type TNotificationStatus = TNotificationRuleInput['Statuses'][number];
 export type TNotificationRole = NonNullable<TNotificationRuleInput['Roles']>[number];
@@ -100,6 +101,13 @@ export const removeChannel = (
 export const testChannel = (organizationId: string, projectId: string, channelId: string): Promise<{ EventId: string }> =>
   request(() =>
     ApiClient.POST('/organizations/{id}/projects/{projectId}/notification-channels/{channelId}/test', {
+      params: { path: { id: organizationId, projectId, channelId } },
+    }),
+  );
+
+export const testSignature = (organizationId: string, projectId: string, channelId: string): Promise<TSignatureTest> =>
+  request(() =>
+    ApiClient.POST('/organizations/{id}/projects/{projectId}/notification-channels/{channelId}/signature-test', {
       params: { path: { id: organizationId, projectId, channelId } },
     }),
   );

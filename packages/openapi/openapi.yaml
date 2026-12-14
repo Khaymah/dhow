@@ -5567,6 +5567,32 @@ paths:
                 $ref: "#/components/schemas/NotificationTestResponse"
         default:
           $ref: "#/components/responses/Error"
+  /organizations/{id}/projects/{projectId}/notification-channels/{channelId}/signature-test:
+    post:
+      operationId: testNotificationChannelSignature
+      tags: [notifications]
+      summary: Check that a webhook receiver verifies the signature
+      description: >-
+        Needs `notification.manage` (Maintainer and above). Sends one request to the webhook with a deliberately wrong signature. The body says it is a test and holds no event data.
+        The address goes through the same checks as a normal delivery. `rejected` is the good answer: the receiver refused the request.
+        `accepted` means the receiver answered 2xx, so it does not verify the signature. `unreachable` means no answer came (blocked address, timeout, refused connection or a redirect).
+        Only a webhook channel can be checked, otherwise 422. A stopped channel is 409 `CHANNEL_DISABLED`. Counts toward the per-user and per-organization limits of the test message, otherwise 429 `TEST_RATE_LIMITED`.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/ProjectId"
+        - $ref: "#/components/parameters/ChannelId"
+      responses:
+        "200":
+          description: The result of the check.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSignatureTestResponse"
+        default:
+          $ref: "#/components/responses/Error"
   /organizations/{id}/projects/{projectId}/notification-rules:
     get:
       operationId: getNotificationRules
@@ -5818,6 +5844,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NotificationTestResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizations/{id}/notification-channels/{channelId}/signature-test:
+    post:
+      operationId: testOrgNotificationChannelSignature
+      tags: [notifications]
+      summary: Check that a webhook receiver verifies the signature
+      description: >-
+        Needs `org.notification.manage` (Owner and Admin). Sends one request to the webhook with a deliberately wrong signature. The body says it is a test and holds no event data.
+        The address goes through the same checks as a normal delivery. `rejected` is the good answer: the receiver refused the request.
+        `accepted` means the receiver answered 2xx, so it does not verify the signature. `unreachable` means no answer came (blocked address, timeout, refused connection or a redirect).
+        Only a webhook channel can be checked, otherwise 422. A stopped channel is 409 `CHANNEL_DISABLED`. Counts toward the per-user and per-organization limits of the test message, otherwise 429 `TEST_RATE_LIMITED`.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/ChannelId"
+      responses:
+        "200":
+          description: The result of the check.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSignatureTestResponse"
         default:
           $ref: "#/components/responses/Error"
   /organizations/{id}/notification-rules:
@@ -11652,6 +11703,22 @@ components:
                 EventId:
                   type: string
                   format: uuid
+    NotificationSignatureTestResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            Data:
+              type: object
+              additionalProperties: false
+              required: [Outcome]
+              properties:
+                Outcome:
+                  type: string
+                  enum: [accepted, rejected, unreachable]
+                Status:
+                  type: integer
+                  description: The HTTP status the receiver answered with. Missing when `Outcome` is `unreachable`.
     NotificationAckResponse:
       allOf:
         - $ref: "#/components/schemas/Envelope"

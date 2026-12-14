@@ -308,6 +308,27 @@ func (e NotificationRuleInputStatuses) Valid() bool {
 	}
 }
 
+// Defines values for NotificationSignatureTestResponseDataOutcome.
+const (
+	Accepted    NotificationSignatureTestResponseDataOutcome = "accepted"
+	Rejected    NotificationSignatureTestResponseDataOutcome = "rejected"
+	Unreachable NotificationSignatureTestResponseDataOutcome = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the NotificationSignatureTestResponseDataOutcome enum.
+func (e NotificationSignatureTestResponseDataOutcome) Valid() bool {
+	switch e {
+	case Accepted:
+		return true
+	case Rejected:
+		return true
+	case Unreachable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateNotificationChannelRequestLocale.
 const (
 	UpdateNotificationChannelRequestLocaleAr UpdateNotificationChannelRequestLocale = "ar"
@@ -706,6 +727,27 @@ type NotificationRuleListResponse struct {
 	Success bool      `json:"Success"`
 }
 
+// NotificationSignatureTestResponse defines model for NotificationSignatureTestResponse.
+type NotificationSignatureTestResponse struct {
+	Data *struct {
+		Outcome NotificationSignatureTestResponseDataOutcome `json:"Outcome"`
+
+		// Status The HTTP status the receiver answered with. Missing when `Outcome` is `unreachable`.
+		Status *int `json:"Status,omitempty"`
+	} `json:"Data,omitempty"`
+	Error *ErrorDetail `json:"Error,omitempty"`
+
+	// Message An i18n key such as `system.meta.loaded`. The client translates it.
+	//
+	// Example: system.meta.loaded
+	Message *string   `json:"Message,omitempty"`
+	Meta    *PageMeta `json:"Meta,omitempty"`
+	Success bool      `json:"Success"`
+}
+
+// NotificationSignatureTestResponseDataOutcome defines model for NotificationSignatureTestResponse.Data.Outcome.
+type NotificationSignatureTestResponseDataOutcome string
+
 // NotificationTestResponse defines model for NotificationTestResponse.
 type NotificationTestResponse struct {
 	Data *struct {
@@ -879,6 +921,9 @@ type ServerInterface interface {
 	// RemoveOrgNotificationChannel Remove a notification channel
 	// (POST /organizations/{id}/notification-channels/{channelId}/remove)
 	RemoveOrgNotificationChannel(w http.ResponseWriter, r *http.Request, id Id, channelId ChannelId)
+	// TestOrgNotificationChannelSignature Check that a webhook receiver verifies the signature
+	// (POST /organizations/{id}/notification-channels/{channelId}/signature-test)
+	TestOrgNotificationChannelSignature(w http.ResponseWriter, r *http.Request, id Id, channelId ChannelId)
 	// TestOrgNotificationChannel Send a test message through a channel
 	// (POST /organizations/{id}/notification-channels/{channelId}/test)
 	TestOrgNotificationChannel(w http.ResponseWriter, r *http.Request, id Id, channelId ChannelId)
@@ -909,6 +954,9 @@ type ServerInterface interface {
 	// RemoveNotificationChannel Remove a notification channel
 	// (POST /organizations/{id}/projects/{projectId}/notification-channels/{channelId}/remove)
 	RemoveNotificationChannel(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId, channelId ChannelId)
+	// TestNotificationChannelSignature Check that a webhook receiver verifies the signature
+	// (POST /organizations/{id}/projects/{projectId}/notification-channels/{channelId}/signature-test)
+	TestNotificationChannelSignature(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId, channelId ChannelId)
 	// TestNotificationChannel Send a test message through a channel
 	// (POST /organizations/{id}/projects/{projectId}/notification-channels/{channelId}/test)
 	TestNotificationChannel(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId, channelId ChannelId)
@@ -996,6 +1044,12 @@ func (_ Unimplemented) RemoveOrgNotificationChannel(w http.ResponseWriter, r *ht
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// TestOrgNotificationChannelSignature Check that a webhook receiver verifies the signature
+// (POST /organizations/{id}/notification-channels/{channelId}/signature-test)
+func (_ Unimplemented) TestOrgNotificationChannelSignature(w http.ResponseWriter, r *http.Request, id Id, channelId ChannelId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // TestOrgNotificationChannel Send a test message through a channel
 // (POST /organizations/{id}/notification-channels/{channelId}/test)
 func (_ Unimplemented) TestOrgNotificationChannel(w http.ResponseWriter, r *http.Request, id Id, channelId ChannelId) {
@@ -1053,6 +1107,12 @@ func (_ Unimplemented) UpdateNotificationChannel(w http.ResponseWriter, r *http.
 // RemoveNotificationChannel Remove a notification channel
 // (POST /organizations/{id}/projects/{projectId}/notification-channels/{channelId}/remove)
 func (_ Unimplemented) RemoveNotificationChannel(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId, channelId ChannelId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TestNotificationChannelSignature Check that a webhook receiver verifies the signature
+// (POST /organizations/{id}/projects/{projectId}/notification-channels/{channelId}/signature-test)
+func (_ Unimplemented) TestNotificationChannelSignature(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId, channelId ChannelId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1413,6 +1473,41 @@ func (siw *ServerInterfaceWrapper) RemoveOrgNotificationChannel(w http.ResponseW
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RemoveOrgNotificationChannel(w, r, id, channelId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestOrgNotificationChannelSignature operation middleware
+func (siw *ServerInterfaceWrapper) TestOrgNotificationChannelSignature(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "channelId" -------------
+	var channelId ChannelId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "channelId", chi.URLParam(r, "channelId"), &channelId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "channelId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestOrgNotificationChannelSignature(w, r, id, channelId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1843,6 +1938,50 @@ func (siw *ServerInterfaceWrapper) RemoveNotificationChannel(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// TestNotificationChannelSignature operation middleware
+func (siw *ServerInterfaceWrapper) TestNotificationChannelSignature(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "channelId" -------------
+	var channelId ChannelId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "channelId", chi.URLParam(r, "channelId"), &channelId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "channelId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestNotificationChannelSignature(w, r, id, projectId, channelId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // TestNotificationChannel operation middleware
 func (siw *ServerInterfaceWrapper) TestNotificationChannel(w http.ResponseWriter, r *http.Request) {
 
@@ -2228,6 +2367,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/organizations/{id}/projects/{projectId}/notification-channels/{channelId}/test", wrapper.TestNotificationChannel)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{id}/projects/{projectId}/notification-channels/{channelId}/signature-test", wrapper.TestNotificationChannelSignature)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{id}/projects/{projectId}/notification-rules", wrapper.GetNotificationRules)
 	})
 	r.Group(func(r chi.Router) {
@@ -2256,6 +2398,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/organizations/{id}/notification-channels/{channelId}/test", wrapper.TestOrgNotificationChannel)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/organizations/{id}/notification-channels/{channelId}/signature-test", wrapper.TestOrgNotificationChannelSignature)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{id}/notification-rules", wrapper.GetOrgNotificationRules)
@@ -2708,6 +2853,46 @@ func (response RemoveOrgNotificationChanneldefaultJSONResponse) VisitRemoveOrgNo
 	return err
 }
 
+type TestOrgNotificationChannelSignatureRequestObject struct {
+	Id        Id        `json:"id"`
+	ChannelId ChannelId `json:"channelId"`
+}
+
+type TestOrgNotificationChannelSignatureResponseObject interface {
+	VisitTestOrgNotificationChannelSignatureResponse(w http.ResponseWriter) error
+}
+
+type TestOrgNotificationChannelSignature200JSONResponse NotificationSignatureTestResponse
+
+func (response TestOrgNotificationChannelSignature200JSONResponse) VisitTestOrgNotificationChannelSignatureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestOrgNotificationChannelSignaturedefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response TestOrgNotificationChannelSignaturedefaultJSONResponse) VisitTestOrgNotificationChannelSignatureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type TestOrgNotificationChannelRequestObject struct {
 	Id        Id        `json:"id"`
 	ChannelId ChannelId `json:"channelId"`
@@ -3114,6 +3299,47 @@ func (response RemoveNotificationChanneldefaultJSONResponse) VisitRemoveNotifica
 	return err
 }
 
+type TestNotificationChannelSignatureRequestObject struct {
+	Id        Id        `json:"id"`
+	ProjectId ProjectId `json:"projectId"`
+	ChannelId ChannelId `json:"channelId"`
+}
+
+type TestNotificationChannelSignatureResponseObject interface {
+	VisitTestNotificationChannelSignatureResponse(w http.ResponseWriter) error
+}
+
+type TestNotificationChannelSignature200JSONResponse NotificationSignatureTestResponse
+
+func (response TestNotificationChannelSignature200JSONResponse) VisitTestNotificationChannelSignatureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestNotificationChannelSignaturedefaultJSONResponse struct {
+	Body       ErrorResponse
+	StatusCode int
+}
+
+func (response TestNotificationChannelSignaturedefaultJSONResponse) VisitTestNotificationChannelSignatureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type TestNotificationChannelRequestObject struct {
 	Id        Id        `json:"id"`
 	ProjectId ProjectId `json:"projectId"`
@@ -3353,6 +3579,9 @@ type StrictServerInterface interface {
 	// RemoveOrgNotificationChannel Remove a notification channel
 	// (POST /organizations/{id}/notification-channels/{channelId}/remove)
 	RemoveOrgNotificationChannel(ctx context.Context, request RemoveOrgNotificationChannelRequestObject) (RemoveOrgNotificationChannelResponseObject, error)
+	// TestOrgNotificationChannelSignature Check that a webhook receiver verifies the signature
+	// (POST /organizations/{id}/notification-channels/{channelId}/signature-test)
+	TestOrgNotificationChannelSignature(ctx context.Context, request TestOrgNotificationChannelSignatureRequestObject) (TestOrgNotificationChannelSignatureResponseObject, error)
 	// TestOrgNotificationChannel Send a test message through a channel
 	// (POST /organizations/{id}/notification-channels/{channelId}/test)
 	TestOrgNotificationChannel(ctx context.Context, request TestOrgNotificationChannelRequestObject) (TestOrgNotificationChannelResponseObject, error)
@@ -3383,6 +3612,9 @@ type StrictServerInterface interface {
 	// RemoveNotificationChannel Remove a notification channel
 	// (POST /organizations/{id}/projects/{projectId}/notification-channels/{channelId}/remove)
 	RemoveNotificationChannel(ctx context.Context, request RemoveNotificationChannelRequestObject) (RemoveNotificationChannelResponseObject, error)
+	// TestNotificationChannelSignature Check that a webhook receiver verifies the signature
+	// (POST /organizations/{id}/projects/{projectId}/notification-channels/{channelId}/signature-test)
+	TestNotificationChannelSignature(ctx context.Context, request TestNotificationChannelSignatureRequestObject) (TestNotificationChannelSignatureResponseObject, error)
 	// TestNotificationChannel Send a test message through a channel
 	// (POST /organizations/{id}/projects/{projectId}/notification-channels/{channelId}/test)
 	TestNotificationChannel(ctx context.Context, request TestNotificationChannelRequestObject) (TestNotificationChannelResponseObject, error)
@@ -3749,6 +3981,33 @@ func (sh *strictHandler) RemoveOrgNotificationChannel(w http.ResponseWriter, r *
 	}
 }
 
+// TestOrgNotificationChannelSignature operation middleware
+func (sh *strictHandler) TestOrgNotificationChannelSignature(w http.ResponseWriter, r *http.Request, id Id, channelId ChannelId) {
+	var request TestOrgNotificationChannelSignatureRequestObject
+
+	request.Id = id
+	request.ChannelId = channelId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.TestOrgNotificationChannelSignature(ctx, request.(TestOrgNotificationChannelSignatureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestOrgNotificationChannelSignature")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestOrgNotificationChannelSignatureResponseObject); ok {
+		if err := validResponse.VisitTestOrgNotificationChannelSignatureResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // TestOrgNotificationChannel operation middleware
 func (sh *strictHandler) TestOrgNotificationChannel(w http.ResponseWriter, r *http.Request, id Id, channelId ChannelId) {
 	var request TestOrgNotificationChannelRequestObject
@@ -4042,6 +4301,34 @@ func (sh *strictHandler) RemoveNotificationChannel(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RemoveNotificationChannelResponseObject); ok {
 		if err := validResponse.VisitRemoveNotificationChannelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestNotificationChannelSignature operation middleware
+func (sh *strictHandler) TestNotificationChannelSignature(w http.ResponseWriter, r *http.Request, id Id, projectId ProjectId, channelId ChannelId) {
+	var request TestNotificationChannelSignatureRequestObject
+
+	request.Id = id
+	request.ProjectId = projectId
+	request.ChannelId = channelId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.TestNotificationChannelSignature(ctx, request.(TestNotificationChannelSignatureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestNotificationChannelSignature")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestNotificationChannelSignatureResponseObject); ok {
+		if err := validResponse.VisitTestNotificationChannelSignatureResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

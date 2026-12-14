@@ -132,6 +132,7 @@ export const AUDIT_ACTIONS: Readonly<Record<string, IAuditAction>> = {
   'notification.channel_disabled': { Icon: 'alert', Bad: true },
   'notification.rule_updated': { Icon: 'settings', Bad: false },
   'notification.test_sent': { Icon: 'check', Bad: false },
+  'notification.signature_tested': { Icon: 'shield', Bad: false },
   'system.instance.setupCompleted': { Icon: 'shield', Bad: false },
   'system.settings.changed': { Icon: 'settings', Bad: false },
   'system.updates.available': { Icon: 'download', Bad: false },

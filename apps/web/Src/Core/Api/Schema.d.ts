@@ -3546,6 +3546,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{id}/projects/{projectId}/notification-channels/{channelId}/signature-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check that a webhook receiver verifies the signature
+         * @description Needs `notification.manage` (Maintainer and above). Sends one request to the webhook with a deliberately wrong signature. The body says it is a test and holds no event data. The address goes through the same checks as a normal delivery. `rejected` is the good answer: the receiver refused the request. `accepted` means the receiver answered 2xx, so it does not verify the signature. `unreachable` means no answer came (blocked address, timeout, refused connection or a redirect). Only a webhook channel can be checked, otherwise 422. A stopped channel is 409 `CHANNEL_DISABLED`. Counts toward the per-user and per-organization limits of the test message, otherwise 429 `TEST_RATE_LIMITED`.
+         */
+        post: operations["testNotificationChannelSignature"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{id}/projects/{projectId}/notification-rules": {
         parameters: {
             query?: never;
@@ -3692,6 +3712,26 @@ export interface paths {
          * @description Needs `org.notification.manage` on the organization (Owner and Admin). Queues a real message and answers at once; look for it in the delivery log. At most 5 a minute for each channel, otherwise 429 `TEST_RATE_LIMITED`. A stopped channel is 409 `CHANNEL_DISABLED`.
          */
         post: operations["testOrgNotificationChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/notification-channels/{channelId}/signature-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check that a webhook receiver verifies the signature
+         * @description Needs `org.notification.manage` (Owner and Admin). Sends one request to the webhook with a deliberately wrong signature. The body says it is a test and holds no event data. The address goes through the same checks as a normal delivery. `rejected` is the good answer: the receiver refused the request. `accepted` means the receiver answered 2xx, so it does not verify the signature. `unreachable` means no answer came (blocked address, timeout, refused connection or a redirect). Only a webhook channel can be checked, otherwise 422. A stopped channel is 409 `CHANNEL_DISABLED`. Counts toward the per-user and per-organization limits of the test message, otherwise 429 `TEST_RATE_LIMITED`.
+         */
+        post: operations["testOrgNotificationChannelSignature"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6492,6 +6532,14 @@ export interface components {
             Data?: {
                 /** Format: uuid */
                 EventId: string;
+            };
+        };
+        NotificationSignatureTestResponse: components["schemas"]["Envelope"] & {
+            Data?: {
+                /** @enum {string} */
+                Outcome: "accepted" | "rejected" | "unreachable";
+                /** @description The HTTP status the receiver answered with. Missing when `Outcome` is `unreachable`. */
+                Status?: number;
             };
         };
         NotificationAckResponse: components["schemas"]["Envelope"] & {
@@ -12417,6 +12465,31 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    testNotificationChannelSignature: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                projectId: components["parameters"]["ProjectId"];
+                channelId: components["parameters"]["ChannelId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result of the check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSignatureTestResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getNotificationRules: {
         parameters: {
             query?: never;
@@ -12674,6 +12747,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationTestResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    testOrgNotificationChannelSignature: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                channelId: components["parameters"]["ChannelId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result of the check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSignatureTestResponse"];
                 };
             };
             default: components["responses"]["Error"];
