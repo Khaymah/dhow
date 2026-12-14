@@ -82,6 +82,8 @@ var enMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyCheckCertificate:        "TLS certificate",
 	KeyAdviceLiveStream:        "A browser did not get the first live event of the page on time, so the reverse proxy probably holds the stream in a buffer. Turn buffering off for /api/v1/organizations/<id>/events and the job log stream: proxy_buffering off in nginx, flush_interval -1 in Caddy. Traefik needs no change unless a buffering middleware sits in front. See install/reverse-proxy.md",
 	KeyCheckLiveStream:         "Live stream reaches the browser on time",
+	KeyCheckAuditRetention:     "Audit events are kept for %d days",
+	KeyAdviceAuditRetention:    "Audit events older than %d days still exist and the first purge has not run yet, so the retention job will delete them for good. To keep them, set DHOW_AUDIT_RETENTION_DAYS to a larger value (up to 3650) and restart the server before the purge runs. The job runs when the server starts and every 10 minutes after that.",
 	KeyCheckClock:              "Server clock against the database clock",
 	KeyCheckStateDisk:          "Free disk space for the server data",
 	KeyCheckDisk:               "Free disk space in %s",

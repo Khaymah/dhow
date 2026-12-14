@@ -74,6 +74,8 @@ type AuditAnchor struct {
 	LastHash       []byte
 	PrunedCount    int64
 	PrunedThrough  time.Time
+	MacKeyVersion  *int32
+	Mac            []byte
 }
 
 type AuditEvent struct {

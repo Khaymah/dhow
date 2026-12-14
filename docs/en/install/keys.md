@@ -110,7 +110,7 @@ Rotation re-wraps the data keys only and does not change them, so it protects ag
 
 ## Replace the data keys
 
-`dhow-server keys rekey` gives every owner a new data key, encrypts every stored value again with the new key of its owner, then destroys the old keys. After it, the old keyring together with a database copy from before the command opens no current value. The decisions and their reasons are in [ADR-0082](../../../Plan/ADR/0082-sealer-users-move-to-the-envelope.md).
+`dhow-server keys rekey` gives every owner a new data key, encrypts every stored value again with the new key of its owner, then destroys the old keys. After it, the old keyring together with a database copy from before the command opens no current value. The command also signs the audit anchors again with the active version, so no signature is left that needs the old version, and a version discarded before this command makes verification refuse its anchors (see [Audit](../security-model.md#9-audit)). The decisions and their reasons are in [ADR-0082](../../../Plan/ADR/0082-sealer-users-move-to-the-envelope.md).
 
 1. If the keyring leaked, the order is `keys generate`, then copy the file and restart every server, then `keys activate`, then `keys rekey`, as in [Rotate the key](#rotate-the-key). This way the new data keys are wrapped with a version the leaker does not have. If the active version was activated more than an hour before the command, the command prints a warning (`WARNING`) with this order.
 2. Run the command with the settings of the service:

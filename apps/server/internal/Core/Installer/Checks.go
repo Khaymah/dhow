@@ -77,6 +77,7 @@ type ServerInputs struct {
 	Host         *HostReport
 	Sources      *SettingSources
 	Stream       *StreamFacts
+	Audit        *AuditFacts
 }
 
 type HostReport struct {
@@ -102,6 +103,9 @@ func ServerChecks(ctx context.Context, in ServerInputs, m Messages) []ServerChec
 		}
 	}
 	out = append(out, hostChecks(in, m)...)
+	if in.Audit != nil {
+		out = append(out, serverCheck(CheckAuditRetention, AuditFinding(m, *in.Audit)))
+	}
 	if in.Sys == nil {
 		out = append(out, streamChecks(in, m)...)
 		return append(out, sourceChecks(in, m)...)

@@ -54,6 +54,6 @@ ORDER BY "Seq"
 LIMIT @page_limit;
 
 -- name: GetAuditAnchor :one
-SELECT "LastSeq", "LastHash"
+SELECT "ChainKey", "LastSeq", "LastHash", "PrunedCount", "PrunedThrough", "MacKeyVersion", "Mac"
 FROM "AuditAnchors"
 WHERE "ChainKey" = @chain_key;

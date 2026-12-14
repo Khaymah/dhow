@@ -46,6 +46,33 @@ func (q *Queries) EraseExpiredSecretVersions(ctx context.Context, arg EraseExpir
 	return result.RowsAffected(), nil
 }
 
+const listAuditAnchorsOnOtherKeys = `-- name: ListAuditAnchorsOnOtherKeys :many
+SELECT "ChainKey"
+FROM "AuditAnchors"
+WHERE "MacKeyVersion" IS NOT NULL AND "MacKeyVersion" <> $1::integer
+ORDER BY "ChainKey"
+`
+
+func (q *Queries) ListAuditAnchorsOnOtherKeys(ctx context.Context, activeVersion int32) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAuditAnchorsOnOtherKeys, activeVersion)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var ChainKey string
+		if err := rows.Scan(&ChainKey); err != nil {
+			return nil, err
+		}
+		items = append(items, ChainKey)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAuditChainsDue = `-- name: ListAuditChainsDue :many
 SELECT c."OrganizationId"
 FROM (SELECT NULL::uuid AS "OrganizationId" UNION ALL SELECT o."Id" FROM "Organizations" o) c
@@ -344,6 +371,36 @@ func (q *Queries) RetentionClock(ctx context.Context) (time.Time, error) {
 	return Now, err
 }
 
+const signAuditAnchor = `-- name: SignAuditAnchor :execrows
+UPDATE "AuditAnchors"
+SET "MacKeyVersion" = $1, "Mac" = $2, "UpdatedAt" = now()
+WHERE "ChainKey" = $3 AND "LastSeq" = $4 AND "LastHash" = $5 AND "PrunedCount" = $6
+`
+
+type SignAuditAnchorParams struct {
+	MacKeyVersion *int32
+	Mac           []byte
+	ChainKey      string
+	LastSeq       int64
+	LastHash      []byte
+	PrunedTotal   int64
+}
+
+func (q *Queries) SignAuditAnchor(ctx context.Context, arg SignAuditAnchorParams) (int64, error) {
+	result, err := q.db.Exec(ctx, signAuditAnchor,
+		arg.MacKeyVersion,
+		arg.Mac,
+		arg.ChainKey,
+		arg.LastSeq,
+		arg.LastHash,
+		arg.PrunedTotal,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const tryRetentionLock = `-- name: TryRetentionLock :one
 SELECT pg_try_advisory_lock($1::bigint) AS "Locked"
 `
@@ -356,12 +413,12 @@ func (q *Queries) TryRetentionLock(ctx context.Context, lockKey int64) (bool, er
 }
 
 const upsertAuditAnchor = `-- name: UpsertAuditAnchor :exec
-INSERT INTO "AuditAnchors" ("ChainKey", "OrganizationId", "LastSeq", "LastHash", "PrunedCount", "PrunedThrough")
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO "AuditAnchors" ("ChainKey", "OrganizationId", "LastSeq", "LastHash", "PrunedCount", "PrunedThrough", "MacKeyVersion", "Mac")
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT ("ChainKey") DO UPDATE
 SET "LastSeq" = EXCLUDED."LastSeq", "LastHash" = EXCLUDED."LastHash",
-    "PrunedCount" = "AuditAnchors"."PrunedCount" + EXCLUDED."PrunedCount",
-    "PrunedThrough" = EXCLUDED."PrunedThrough", "UpdatedAt" = now()
+    "PrunedCount" = EXCLUDED."PrunedCount", "PrunedThrough" = EXCLUDED."PrunedThrough",
+    "MacKeyVersion" = EXCLUDED."MacKeyVersion", "Mac" = EXCLUDED."Mac", "UpdatedAt" = now()
 `
 
 type UpsertAuditAnchorParams struct {
@@ -369,8 +426,10 @@ type UpsertAuditAnchorParams struct {
 	OrganizationID *uuid.UUID
 	LastSeq        int64
 	LastHash       []byte
-	Pruned         int64
+	PrunedTotal    int64
 	PrunedThrough  time.Time
+	MacKeyVersion  *int32
+	Mac            []byte
 }
 
 func (q *Queries) UpsertAuditAnchor(ctx context.Context, arg UpsertAuditAnchorParams) error {
@@ -379,8 +438,10 @@ func (q *Queries) UpsertAuditAnchor(ctx context.Context, arg UpsertAuditAnchorPa
 		arg.OrganizationID,
 		arg.LastSeq,
 		arg.LastHash,
-		arg.Pruned,
+		arg.PrunedTotal,
 		arg.PrunedThrough,
+		arg.MacKeyVersion,
+		arg.Mac,
 	)
 	return err
 }

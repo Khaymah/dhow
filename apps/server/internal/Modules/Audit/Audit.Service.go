@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	auditanchor "github.com/Khaymah/dhow/apps/server/internal/Core/AuditAnchor"
 	auth "github.com/Khaymah/dhow/apps/server/internal/Core/Auth"
 	eventbus "github.com/Khaymah/dhow/apps/server/internal/Core/EventBus"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
@@ -37,9 +38,15 @@ type DB interface {
 }
 
 type Service struct {
-	db  DB
-	log *slog.Logger
-	now func() time.Time
+	db      DB
+	log     *slog.Logger
+	now     func() time.Time
+	anchors auditanchor.Keys
+}
+
+func (s *Service) WithAnchorKeys(k auditanchor.Keys) *Service {
+	s.anchors = k
+	return s
 }
 
 func NewService(db DB, log *slog.Logger, now func() time.Time) *Service {
@@ -209,6 +216,12 @@ func decodeEvent(r sqlc.GetAuditEventRow) (models.Event, error) {
 	}, nil
 }
 
+func (s *Service) checkAnchor(ctx context.Context, row sqlc.GetAuditAnchorRow) error {
+	return auditanchor.Check(ctx, s.anchors, auditanchor.Anchor{
+		ChainKey: row.ChainKey, LastSeq: row.LastSeq, LastHash: row.LastHash, PrunedCount: row.PrunedCount, PrunedThrough: row.PrunedThrough,
+	}, auditanchor.Seal{KeyVersion: row.MacKeyVersion, Mac: row.Mac})
+}
+
 func (s *Service) Verify(ctx context.Context, org uuid.UUID) (models.VerifyResult, error) {
 	q := sqlc.New(s.db)
 	result := models.VerifyResult{Valid: true}
@@ -217,6 +230,10 @@ func (s *Service) Verify(ctx context.Context, org uuid.UUID) (models.VerifyResul
 	anchor, err := q.GetAuditAnchor(ctx, chainKey(&org))
 	switch {
 	case err == nil:
+		if err := s.checkAnchor(ctx, anchor); err != nil {
+			s.log.WarnContext(ctx, "the audit anchor failed its check", "chain", anchor.ChainKey, "error", err)
+			return models.VerifyResult{Valid: false}, nil
+		}
 		prev, after = anchor.LastHash, anchor.LastSeq
 	case !errors.Is(err, pgx.ErrNoRows):
 		return models.VerifyResult{}, err

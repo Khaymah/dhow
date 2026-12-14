@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	auditanchor "github.com/Khaymah/dhow/apps/server/internal/Core/AuditAnchor"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 	dbtx "github.com/Khaymah/dhow/apps/server/internal/Database/Tx"
 )
@@ -20,7 +21,40 @@ const (
 	hoursInDay = 24
 )
 
-var ErrAuditPurgeMismatch = errors.New("the audit purge deleted a different number of events than it anchored")
+var (
+	ErrAuditPurgeMismatch   = errors.New("the audit purge deleted a different number of events than it anchored")
+	ErrAuditAnchorUntrusted = errors.New("the stored audit anchor failed its check, so the purge refuses to extend it")
+)
+
+func anchorOf(row sqlc.GetAuditAnchorRow) (auditanchor.Anchor, auditanchor.Seal) {
+	return auditanchor.Anchor{
+		ChainKey: row.ChainKey, LastSeq: row.LastSeq, LastHash: row.LastHash, PrunedCount: row.PrunedCount, PrunedThrough: row.PrunedThrough,
+	}, auditanchor.Seal{KeyVersion: row.MacKeyVersion, Mac: row.Mac}
+}
+
+func (r *Runner) anchor(ctx context.Context, q *sqlc.Queries, key string, org *uuid.UUID, last sqlc.NextAuditPurgeBatchRow) error {
+	total := last.Pruned
+	existing, err := q.GetAuditAnchor(ctx, key)
+	switch {
+	case err == nil:
+		anchor, seal := anchorOf(existing)
+		if err := auditanchor.Check(ctx, r.anchors, anchor, seal); err != nil {
+			return fmt.Errorf("%w: %w", ErrAuditAnchorUntrusted, err)
+		}
+		total += existing.PrunedCount
+	case !errors.Is(err, pgx.ErrNoRows):
+		return err
+	}
+	next := auditanchor.Anchor{ChainKey: key, LastSeq: last.LastSeq, LastHash: last.LastHash, PrunedCount: total, PrunedThrough: last.LastCreatedAt}
+	seal, err := auditanchor.Sign(ctx, r.anchors, next)
+	if err != nil {
+		return err
+	}
+	return q.UpsertAuditAnchor(ctx, sqlc.UpsertAuditAnchorParams{
+		ChainKey: key, OrganizationID: org, LastSeq: next.LastSeq, LastHash: next.LastHash, PrunedTotal: total,
+		PrunedThrough: next.PrunedThrough, MacKeyVersion: seal.KeyVersion, Mac: seal.Mac,
+	})
+}
 
 func auditChainKey(org *uuid.UUID) string {
 	if org == nil {
@@ -76,10 +110,7 @@ func (r *Runner) purgeAuditBatch(ctx context.Context, conn *pgxpool.Conn, org *u
 		if err != nil {
 			return err
 		}
-		if err := q.UpsertAuditAnchor(ctx, sqlc.UpsertAuditAnchorParams{
-			ChainKey: key, OrganizationID: org, LastSeq: last.LastSeq, LastHash: last.LastHash,
-			Pruned: last.Pruned, PrunedThrough: last.LastCreatedAt,
-		}); err != nil {
+		if err := r.anchor(ctx, q, key, org, last); err != nil {
 			return err
 		}
 		n, err := q.PurgeAuditEvents(ctx, sqlc.PurgeAuditEventsParams{OrganizationID: org, LastSeq: last.LastSeq})

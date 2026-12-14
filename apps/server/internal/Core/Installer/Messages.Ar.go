@@ -82,6 +82,8 @@ var arMessages = map[Key]string{ //nolint:gosec // User-facing text that names s
 	KeyCheckCertificate:        "شهادة TLS",
 	KeyAdviceLiveStream:        "لم يصل المتصفح أول حدث حي للصفحة في وقته، والأرجح أن الوكيل العكسي يحبس البث في ذاكرة مؤقتة. أوقف التخزين المؤقت لمسار /api/v1/organizations/<id>/events ولبث سجل المهمة: proxy_buffering off في nginx، و flush_interval -1 في Caddy. أما Traefik فلا يحتاج تغييرًا ما لم تكن أمامه وسيطة تخزين مؤقت. راجع install/reverse-proxy.md",
 	KeyCheckLiveStream:         "وصول البث الحي إلى المتصفح في وقته",
+	KeyCheckAuditRetention:     "مدة الاحتفاظ بأحداث سجل الأحداث %d يومًا",
+	KeyAdviceAuditRetention:    "توجد أحداث أقدم من %d يومًا ولم يعمل الحذف الأول بعد، فستحذفها مهمة الاحتفاظ حذفًا نهائيًا. للاحتفاظ بها اضبط DHOW_AUDIT_RETENTION_DAYS على قيمة أكبر (حتى 3650) وأعد تشغيل السيرفر قبل أن تعمل المهمة. تعمل المهمة عند بدء السيرفر ثم كل 10 دقائق.",
 	KeyCheckClock:              "ساعة السيرفر مقارنة بساعة قاعدة البيانات",
 	KeyCheckStateDisk:          "المساحة الفارغة لبيانات السيرفر",
 	KeyCheckDisk:               "المساحة الفارغة في %s",

@@ -198,6 +198,7 @@ type Querier interface {
 	GetAttemptStepState(ctx context.Context, arg GetAttemptStepStateParams) (string, error)
 	GetAuditAnchor(ctx context.Context, chainKey string) (GetAuditAnchorRow, error)
 	GetAuditEvent(ctx context.Context, arg GetAuditEventParams) (GetAuditEventRow, error)
+	GetAuditRetentionFacts(ctx context.Context, retentionDays int32) (GetAuditRetentionFactsRow, error)
 	GetCheckoutRepository(ctx context.Context, arg GetCheckoutRepositoryParams) (GetCheckoutRepositoryRow, error)
 	GetConfirmedTotp(ctx context.Context, userID uuid.UUID) (GetConfirmedTotpRow, error)
 	GetDataKey(ctx context.Context, id uuid.UUID) (GetDataKeyRow, error)
@@ -380,6 +381,7 @@ type Querier interface {
 	ListAcceptedInvitations(ctx context.Context, arg ListAcceptedInvitationsParams) ([]ListAcceptedInvitationsRow, error)
 	ListActiveUserSessions(ctx context.Context, arg ListActiveUserSessionsParams) ([]ListActiveUserSessionsRow, error)
 	ListApiTokens(ctx context.Context, arg ListApiTokensParams) ([]ListApiTokensRow, error)
+	ListAuditAnchorsOnOtherKeys(ctx context.Context, activeVersion int32) ([]string, error)
 	ListAuditChainsDue(ctx context.Context, before time.Time) ([]*uuid.UUID, error)
 	ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]ListAuditEventsRow, error)
 	ListBackfills(ctx context.Context) ([]ListBackfillsRow, error)
@@ -759,6 +761,7 @@ type Querier interface {
 	SetUserPassword(ctx context.Context, arg SetUserPasswordParams) error
 	SettleDeployments(ctx context.Context, arg SettleDeploymentsParams) ([]SettleDeploymentsRow, error)
 	ShiftDeployTargetHostPositions(ctx context.Context, arg ShiftDeployTargetHostPositionsParams) error
+	SignAuditAnchor(ctx context.Context, arg SignAuditAnchorParams) (int64, error)
 	SignInProviderActive(ctx context.Context, arg SignInProviderActiveParams) (bool, error)
 	StartAttempt(ctx context.Context, arg StartAttemptParams) (JobAttempt, error)
 	StartRun(ctx context.Context, arg StartRunParams) error

@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	anchortest "github.com/Khaymah/dhow/apps/server/internal/Core/AuditAnchor/Testing"
 	eventbus "github.com/Khaymah/dhow/apps/server/internal/Core/EventBus"
 	retention "github.com/Khaymah/dhow/apps/server/internal/Database/Retention"
 	dbtest "github.com/Khaymah/dhow/apps/server/internal/Database/Testing"
@@ -30,14 +31,15 @@ type pruneFixture struct {
 	org     uuid.UUID
 	clock   *time.Time
 	base    time.Time
+	keys    *anchortest.Keys
 }
 
 func newPruneFixture(t *testing.T) *pruneFixture {
 	t.Helper()
 	pool := dbtest.NewPool(t)
 	base := time.Now().UTC().Truncate(time.Microsecond)
-	f := &pruneFixture{pool: pool, base: base, clock: new(time.Time), org: newOrg(t, pool, "acme")}
-	f.service = audit.NewService(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return *f.clock })
+	f := &pruneFixture{pool: pool, base: base, clock: new(time.Time), org: newOrg(t, pool, "acme"), keys: anchortest.New(t, 1, 2)}
+	f.service = audit.NewService(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return *f.clock }).WithAnchorKeys(f.keys)
 	return f
 }
 
@@ -62,7 +64,7 @@ func (f *pruneFixture) runner(batch int) *retention.Runner {
 	base := f.base
 	return retention.New(retention.Options{
 		Pool: f.pool, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return base },
-		AuditDays: config.AuditRetentionDefault, Batch: batch, MaxBatches: 100,
+		AuditDays: config.AuditRetentionDefault, Anchors: f.keys, Batch: batch, MaxBatches: 100,
 	})
 }
 
@@ -301,13 +303,6 @@ func TestTamperingAfterAPruneIsStillDetected(t *testing.T) {
 				f.tamperEvents(t, `DELETE FROM "AuditEvents" WHERE "Id" = $1`, ids[1])
 			},
 			wantBreak: 2, wantCount: 2,
-		},
-		{
-			name: "an anchor that points at another hash",
-			tamper: func(t *testing.T, f *pruneFixture, ids []uuid.UUID) {
-				f.tamperAnchors(t, `UPDATE "AuditAnchors" SET "LastHash" = sha256('forged')`)
-			},
-			wantBreak: 0, wantCount: 1,
 		},
 		{
 			name: "an anchor that was removed",

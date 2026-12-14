@@ -18,6 +18,8 @@ const (
 	KeyAdviceClock             Key = "advice.clock"
 	KeyAdviceLiveStream        Key = "advice.live.stream"
 	KeyCheckLiveStream         Key = "check.live.stream"
+	KeyAdviceAuditRetention    Key = "advice.audit.retention"
+	KeyCheckAuditRetention     Key = "check.audit.retention"
 	KeyAdviceDisk              Key = "advice.disk"
 	KeyAdviceForwarded         Key = "advice.forwarded"
 	KeyAdviceKeyring           Key = "advice.keyring"

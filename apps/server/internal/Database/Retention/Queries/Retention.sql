@@ -120,12 +120,23 @@ ORDER BY g."Seq" DESC
 LIMIT 1;
 
 -- name: UpsertAuditAnchor :exec
-INSERT INTO "AuditAnchors" ("ChainKey", "OrganizationId", "LastSeq", "LastHash", "PrunedCount", "PrunedThrough")
-VALUES (@chain_key, sqlc.narg(organization_id), @last_seq, @last_hash, @pruned, @pruned_through)
+INSERT INTO "AuditAnchors" ("ChainKey", "OrganizationId", "LastSeq", "LastHash", "PrunedCount", "PrunedThrough", "MacKeyVersion", "Mac")
+VALUES (@chain_key, sqlc.narg(organization_id), @last_seq, @last_hash, @pruned_total, @pruned_through, @mac_key_version, @mac)
 ON CONFLICT ("ChainKey") DO UPDATE
 SET "LastSeq" = EXCLUDED."LastSeq", "LastHash" = EXCLUDED."LastHash",
-    "PrunedCount" = "AuditAnchors"."PrunedCount" + EXCLUDED."PrunedCount",
-    "PrunedThrough" = EXCLUDED."PrunedThrough", "UpdatedAt" = now();
+    "PrunedCount" = EXCLUDED."PrunedCount", "PrunedThrough" = EXCLUDED."PrunedThrough",
+    "MacKeyVersion" = EXCLUDED."MacKeyVersion", "Mac" = EXCLUDED."Mac", "UpdatedAt" = now();
+
+-- name: ListAuditAnchorsOnOtherKeys :many
+SELECT "ChainKey"
+FROM "AuditAnchors"
+WHERE "MacKeyVersion" IS NOT NULL AND "MacKeyVersion" <> @active_version::integer
+ORDER BY "ChainKey";
+
+-- name: SignAuditAnchor :execrows
+UPDATE "AuditAnchors"
+SET "MacKeyVersion" = @mac_key_version, "Mac" = @mac, "UpdatedAt" = now()
+WHERE "ChainKey" = @chain_key AND "LastSeq" = @last_seq AND "LastHash" = @last_hash AND "PrunedCount" = @pruned_total;
 
 -- name: PurgeAuditEvents :execrows
 DELETE FROM "AuditEvents" e

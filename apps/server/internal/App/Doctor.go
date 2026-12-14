@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
 	installer "github.com/Khaymah/dhow/apps/server/internal/Core/Installer"
@@ -42,6 +43,21 @@ func (s settingSources) SettingSources() (installer.SettingSources, bool) {
 	return installer.SettingSources{Values: values, Providers: len(snap.Oidc.Providers), ProvidersFrom: string(snap.Oidc.Source)}, true
 }
 
+type auditReports struct {
+	db   sqlc.DBTX
+	days int
+	log  *slog.Logger
+}
+
+func (a auditReports) AuditFacts(ctx context.Context) (installer.AuditFacts, bool) {
+	row, err := sqlc.New(a.db).GetAuditRetentionFacts(ctx, int32(a.days)) //nolint:gosec // The days are validated to at most 3650 at startup.
+	if err != nil {
+		a.log.WarnContext(ctx, "the audit retention facts could not be read", "error", err)
+		return installer.AuditFacts{}, false
+	}
+	return installer.AuditFacts{Days: a.days, Expired: row.HasExpired, Pruned: row.HasAnchor}, true
+}
+
 func doctorFor(in Infra, updatesService *updates.Service, store *instancesettings.Store) system.DoctorOptions {
 	dir := in.Config.Artifacts.BlobDir
 	if dir == "" {
@@ -49,7 +65,7 @@ func doctorFor(in Infra, updatesService *updates.Service, store *instancesetting
 	}
 	opts := system.DoctorOptions{
 		Host: installer.NewHost(), StateDir: dir, Clock: sqlc.New(in.Pool), Now: in.Now,
-		Hosts: hostReports{service: updatesService}, Sources: settingSources{store: store},
+		Hosts: hostReports{service: updatesService}, Audit: auditReports{db: in.Pool, days: in.Config.Audit.RetentionDays, log: in.Log}, Sources: settingSources{store: store},
 	}
 	if updatesService != nil {
 		opts.Feed = updatesService

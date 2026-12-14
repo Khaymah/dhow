@@ -232,7 +232,7 @@ func Build(ctx context.Context, in Infra) (*Wired, error) {
 	wired := &Wired{
 		Options: opts, Handler: NewRouter(opts), Identity: identityService, Jobs: jobsService, JobQueue: jobsService.Queue(),
 		Projects: opts.Projects, Sources: runs.sources, Pipelines: runs.pipelines, Artifacts: runs.artifacts, Ingest: ingestService, Notifications: notificationsService, LogPool: logPool, Settings: store, Updates: updatesService, Alerts: alertsService, Values: values, Bus: bus,
-		Retention: retention.New(retention.Options{Pool: in.Pool, Log: in.Log, Now: in.Now, NotifyDays: in.Config.Notify.RetentionDays, AuditDays: in.Config.Audit.RetentionDays}),
+		Retention: retentionFor(in),
 	}
 	if in.Config.RunnerPlaneSeparate() {
 		wired.RunnerHandler = RunnerPlaneServer(opts)
