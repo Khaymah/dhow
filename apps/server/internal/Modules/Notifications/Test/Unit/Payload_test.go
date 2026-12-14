@@ -16,7 +16,7 @@ import (
 
 func TestThePayloadHasOnlyTheAllowedFieldsInPascalCase(t *testing.T) {
 	allowed := []string{
-		"Event", "EventId", "Time", "Status", "Reason", "Project", "Environment", "Ref", "Run", "Release", "Runner", "Change", "Browser", "Network", "Url",
+		"Event", "EventId", "Time", "Status", "Reason", "Project", "Environment", "Ref", "Run", "Release", "Runner", "Change", "Browser", "Url",
 	}
 	typ := reflect.TypeOf(notifications.Payload{})
 	var got []string

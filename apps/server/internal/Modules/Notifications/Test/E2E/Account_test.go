@@ -66,11 +66,13 @@ func TestASignInFromANewDeviceMailsTheUserAndReachesTheOrganizationChannelWithou
 	assert.Equal(t, "account.new_device_login", body["Event"])
 	assert.Equal(t, "new_device_login", body["Change"])
 	assert.Equal(t, "Firefox · Linux", body["Browser"])
-	assert.Equal(t, "203.0.113.0/24", body["Network"], "the network part only, never the whole address")
+	assert.NotContains(t, body, "Network", "the external channel never gets the network of the sign-in")
 	raw := string(w.recv.requests()[0].Body)
-	for _, forbidden := range []string{"203.0.113.7", w.password, "Mozilla", "Cookie", "CsrfToken"} {
+	for _, forbidden := range []string{"203.0.113", w.password, "Mozilla", "Cookie", "CsrfToken"} {
 		assert.NotContains(t, raw, forbidden)
 	}
+	assert.Positive(t, w.count(`SELECT count(*) FROM "AuditEvents" WHERE "Action" = 'auth.login' AND "Ip" = '203.0.113.7'`),
+		"the address stays in the audit log of the sign-in")
 
 	mails := w.env.SentMail(w.mail)
 	require.Greater(t, len(mails), before)

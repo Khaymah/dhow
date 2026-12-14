@@ -18,7 +18,7 @@ Dhow tells you when something needs you: a deployment failed, a deployment waits
 
 The account events reach the channels of the **organization** (not the channels of a project). The first sign-in of an account is not announced. A user also gets an email about a sign-in from a new device, in their own language, whatever the channels say. The account events also reach the inbox of the member they concern (see "The notification inbox").
 
-A message carries names and numbers only: the project, the environment, the branch, the run number, the status, a short reason code and a link to the page in Dhow. It never carries log lines, variable values, tokens or a full IP address. For an account event it shows the browser and the system, and the network part of the address (`203.0.113.0/24`).
+A message carries names and numbers only: the project, the environment, the branch, the run number, the status, a short reason code and a link to the page in Dhow. It never carries log lines, variable values, tokens or any part of an IP address. For an account event it shows the browser and the system only. The address stays in the audit log, and in the email that reaches the account owner.
 
 ## Channels
 

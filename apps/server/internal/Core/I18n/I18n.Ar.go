@@ -455,6 +455,5 @@ var arMessages = map[string]string{ //nolint:gosec // This is a message catalog,
 	"notify.field.run":                                 "رقم التنفيذ",
 	"notify.field.runner":                              "جهاز التشغيل",
 	"notify.field.browser":                             "المتصفح",
-	"notify.field.network":                             "الشبكة",
 	"notify.field.time":                                "الوقت",
 }

@@ -70,7 +70,6 @@ type Payload struct {
 	Runner      string `json:"Runner,omitempty"`
 	Change      string `json:"Change,omitempty"`
 	Browser     string `json:"Browser,omitempty"`
-	Network     string `json:"Network,omitempty"`
 	URL         string `json:"Url,omitempty"`
 }
 

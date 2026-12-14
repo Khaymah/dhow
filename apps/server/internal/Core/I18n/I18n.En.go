@@ -455,6 +455,5 @@ var enMessages = map[string]string{ //nolint:gosec // This is a message catalog,
 	"notify.field.run":                                 "Run number",
 	"notify.field.runner":                              "Runner",
 	"notify.field.browser":                             "Browser",
-	"notify.field.network":                             "Network",
 	"notify.field.time":                                "Time",
 }
