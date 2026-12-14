@@ -36,6 +36,8 @@ type Querier interface {
 	ClaimOutbox(ctx context.Context, arg ClaimOutboxParams) (NotificationOutbox, error)
 	ClaimPendingRun(ctx context.Context, arg ClaimPendingRunParams) (PipelineRun, error)
 	ClaimQueuedJob(ctx context.Context, arg ClaimQueuedJobParams) (Job, error)
+	ClaimRollbackRetries(ctx context.Context, arg ClaimRollbackRetriesParams) ([]ClaimRollbackRetriesRow, error)
+	ClaimUnknownReleaseProbes(ctx context.Context, arg ClaimUnknownReleaseProbesParams) ([]ClaimUnknownReleaseProbesRow, error)
 	ClaimUpdateHelperReport(ctx context.Context, requestID string) (int64, error)
 	ClaimUpload(ctx context.Context, arg ClaimUploadParams) (uuid.UUID, error)
 	ClearDataKeyUnreadable(ctx context.Context) (int64, error)

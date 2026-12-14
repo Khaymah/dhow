@@ -46,6 +46,7 @@ const (
 	DeployCleanupBudget  = 30 * time.Second
 	DeployUnlockBudget   = 10 * time.Second
 	DeployConnGrace      = 15 * time.Second
+	DeployLockTTL        = 30 * time.Minute
 )
 
 var (

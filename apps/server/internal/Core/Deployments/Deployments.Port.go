@@ -159,6 +159,7 @@ type SyntheticRequest struct {
 	Kind            string
 	ReleaseID       string
 	HealthInputs    map[string]string
+	Automatic       bool
 }
 
 type SyntheticRun struct {

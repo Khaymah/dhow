@@ -344,6 +344,9 @@ type DeploymentRelease struct {
 	FinishedAt        *time.Time
 	RestoredReleaseId pgtype.Text
 	HealthInputs      []byte
+	ProbeAttempts     int32
+	ProbedAt          *time.Time
+	RollbackRetriedAt *time.Time
 }
 
 type DeploymentReleaseHost struct {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	auth "github.com/Khaymah/dhow/apps/server/internal/Core/Auth"
 	deployments "github.com/Khaymah/dhow/apps/server/internal/Core/Deployments"
 	apperrors "github.com/Khaymah/dhow/apps/server/internal/Core/Errors"
 	eventbus "github.com/Khaymah/dhow/apps/server/internal/Core/EventBus"
@@ -25,6 +26,7 @@ const (
 	syntheticPath      = "synthetic:"
 	syntheticJobKey    = "check"
 	defaultBranchValue = "main"
+	automaticActor     = "dhow"
 )
 
 var _ deployments.Synthetic = (*Service)(nil)
@@ -60,8 +62,15 @@ func (s *Service) syntheticRef(ctx context.Context, q *sqlc.Queries, req deploym
 	return gitref.PrefixBranch + branch, nil
 }
 
+func syntheticPrincipal(ctx context.Context, req deployments.SyntheticRequest) (auth.Principal, error) {
+	if req.Automatic {
+		return auth.Principal{Name: automaticActor}, nil
+	}
+	return principalOf(ctx)
+}
+
 func (s *Service) StartSynthetic(ctx context.Context, req deployments.SyntheticRequest) (deployments.SyntheticRun, error) {
-	p, err := principalOf(ctx)
+	p, err := syntheticPrincipal(ctx, req)
 	if err != nil {
 		return deployments.SyntheticRun{}, err
 	}
@@ -87,8 +96,10 @@ func (s *Service) StartSynthetic(ctx context.Context, req deployments.SyntheticR
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if err := s.chargeCheck(ctx, req.ProjectID, p.UserID); err != nil {
-			return err
+		if !req.Automatic {
+			if err := s.chargeCheck(ctx, req.ProjectID, p.UserID); err != nil {
+				return err
+			}
 		}
 		project, err := q.GetRunProject(ctx, sqlc.GetRunProjectParams{ProjectID: req.ProjectID, OrganizationID: req.OrganizationID})
 		if err != nil {
@@ -104,7 +115,7 @@ func (s *Service) StartSynthetic(ctx context.Context, req deployments.SyntheticR
 		}
 		run, err = q.InsertSyntheticRun(ctx, sqlc.InsertSyntheticRunParams{
 			OrganizationID: req.OrganizationID, ProjectID: project.Id, Number: number, Trigger: trigger, Ref: ref, Actor: text(p.Name),
-			DefinitionPath: syntheticPath + trigger, DefinitionSource: text(string(source)), DefinitionDigest: digest[:], TriggeredByUserID: &p.UserID,
+			DefinitionPath: syntheticPath + trigger, DefinitionSource: text(string(source)), DefinitionDigest: digest[:], TriggeredByUserID: userRef(p.UserID),
 		})
 		return err
 	})

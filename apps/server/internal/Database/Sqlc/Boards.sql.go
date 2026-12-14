@@ -151,7 +151,7 @@ FROM (
            r."BatchSize", r."ArtifactDigest", r."StartedAt", r."FinishedAt"
     FROM "DeployTargets" t
     CROSS JOIN LATERAL (
-        SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs" FROM "DeploymentReleases" x
+        SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs", "ProbeAttempts", "ProbedAt", "RollbackRetriedAt" FROM "DeploymentReleases" x
         WHERE x."TargetId" = t."Id" AND x."OrganizationId" = t."OrganizationId" AND x."State" = 'succeeded' AND NOT x."IsDeleted"
         ORDER BY x."StartedAt" DESC, x."Id" DESC LIMIT 1
     ) r
@@ -161,7 +161,7 @@ FROM (
            r."BatchSize", r."ArtifactDigest", r."StartedAt", r."FinishedAt"
     FROM "DeployTargets" t
     CROSS JOIN LATERAL (
-        SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs" FROM "DeploymentReleases" x
+        SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs", "ProbeAttempts", "ProbedAt", "RollbackRetriedAt" FROM "DeploymentReleases" x
         WHERE x."TargetId" = t."Id" AND x."OrganizationId" = t."OrganizationId" AND x."State" <> 'running' AND NOT x."IsDeleted"
         ORDER BY x."StartedAt" DESC, x."Id" DESC LIMIT 1
     ) r
@@ -171,7 +171,7 @@ FROM (
            r."BatchSize", r."ArtifactDigest", r."StartedAt", r."FinishedAt"
     FROM "DeployTargets" t
     CROSS JOIN LATERAL (
-        SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs" FROM "DeploymentReleases" x
+        SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs", "ProbeAttempts", "ProbedAt", "RollbackRetriedAt" FROM "DeploymentReleases" x
         WHERE x."TargetId" = t."Id" AND x."OrganizationId" = t."OrganizationId" AND x."State" = 'running' AND NOT x."IsDeleted"
         ORDER BY x."StartedAt" DESC, x."Id" DESC LIMIT 1
     ) r

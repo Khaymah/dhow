@@ -30,7 +30,7 @@ const (
 
 	DefaultHookTimeout = 120 * time.Second
 	MaxHookTimeout     = 600 * time.Second
-	LockTTL            = 30 * time.Minute
+	LockTTL            = jobspec.DeployLockTTL
 	RollbackBudget     = jobspec.DeployRollbackBudget
 	CleanupBudget      = jobspec.DeployCleanupBudget
 	DefaultLockTimeout = 10 * time.Second
