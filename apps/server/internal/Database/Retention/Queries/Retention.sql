@@ -89,3 +89,56 @@ WHERE "Id" IN (
     LIMIT @batch
     FOR UPDATE SKIP LOCKED
 );
+
+-- name: ListAuditChainsDue :many
+SELECT c."OrganizationId"
+FROM (SELECT NULL::uuid AS "OrganizationId" UNION ALL SELECT o."Id" FROM "Organizations" o) c
+WHERE (
+    SELECT e."CreatedAt" FROM "AuditEvents" e
+    WHERE e."OrganizationId" = c."OrganizationId" OR (c."OrganizationId" IS NULL AND e."OrganizationId" IS NULL)
+    ORDER BY e."Seq"
+    LIMIT 1
+) < @before::timestamptz;
+
+-- name: EnableAuditPurge :exec
+SELECT set_config('dhow.audit_purge', 'on', true);
+
+-- name: NextAuditPurgeBatch :one
+WITH head AS (
+    SELECT e."Seq", e."Hash", e."CreatedAt" FROM "AuditEvents" e
+    WHERE e."OrganizationId" = sqlc.narg(organization_id)::uuid OR (sqlc.narg(organization_id)::uuid IS NULL AND e."OrganizationId" IS NULL)
+    ORDER BY e."Seq"
+    LIMIT @batch
+), eligible AS (
+    SELECT h."Seq", h."Hash", h."CreatedAt" FROM head h
+    WHERE h."CreatedAt" < @before::timestamptz
+      AND h."Seq" < COALESCE((SELECT min(x."Seq") FROM head x WHERE x."CreatedAt" >= @before::timestamptz), 9223372036854775807)
+)
+SELECT g."Seq" AS "LastSeq", g."Hash" AS "LastHash", g."CreatedAt" AS "LastCreatedAt", g."Pruned"::bigint AS "Pruned"
+FROM (SELECT l."Seq", l."Hash", l."CreatedAt", count(*) OVER () AS "Pruned" FROM eligible l) g
+ORDER BY g."Seq" DESC
+LIMIT 1;
+
+-- name: UpsertAuditAnchor :exec
+INSERT INTO "AuditAnchors" ("ChainKey", "OrganizationId", "LastSeq", "LastHash", "PrunedCount", "PrunedThrough", "MacKeyVersion", "Mac")
+VALUES (@chain_key, sqlc.narg(organization_id), @last_seq, @last_hash, @pruned_total, @pruned_through, @mac_key_version, @mac)
+ON CONFLICT ("ChainKey") DO UPDATE
+SET "LastSeq" = EXCLUDED."LastSeq", "LastHash" = EXCLUDED."LastHash",
+    "PrunedCount" = EXCLUDED."PrunedCount", "PrunedThrough" = EXCLUDED."PrunedThrough",
+    "MacKeyVersion" = EXCLUDED."MacKeyVersion", "Mac" = EXCLUDED."Mac", "UpdatedAt" = now();
+
+-- name: ListAuditAnchorsOnOtherKeys :many
+SELECT "ChainKey"
+FROM "AuditAnchors"
+WHERE "MacKeyVersion" IS NOT NULL AND "MacKeyVersion" <> @active_version::integer
+ORDER BY "ChainKey";
+
+-- name: SignAuditAnchor :execrows
+UPDATE "AuditAnchors"
+SET "MacKeyVersion" = @mac_key_version, "Mac" = @mac, "UpdatedAt" = now()
+WHERE "ChainKey" = @chain_key AND "LastSeq" = @last_seq AND "LastHash" = @last_hash AND "PrunedCount" = @pruned_total;
+
+-- name: PurgeAuditEvents :execrows
+DELETE FROM "AuditEvents" e
+WHERE (e."OrganizationId" = sqlc.narg(organization_id)::uuid OR (sqlc.narg(organization_id)::uuid IS NULL AND e."OrganizationId" IS NULL))
+  AND e."Seq" <= @last_seq;

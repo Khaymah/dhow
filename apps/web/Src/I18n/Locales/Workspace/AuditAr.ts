@@ -140,6 +140,7 @@ export const AuditAr = {
   'audit.action.notification.channel_disabled': 'إيقاف قناة إشعارات',
   'audit.action.notification.rule_updated': 'تغيير قاعدة إشعارات',
   'audit.action.notification.test_sent': 'إرسال رسالة اختبار من قناة',
+  'audit.action.notification.signature_tested': 'فحص توقيع قناة رابط إشعارات',
   'audit.group.auth': 'حدث في الدخول والأمان',
   'audit.group.identity': 'حدث في المؤسسة',
   'audit.group.runner': 'حدث في أجهزة التشغيل',

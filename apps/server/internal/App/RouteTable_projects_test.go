@@ -71,10 +71,10 @@ func projectRequest(rule policy.Rule, org, project uuid.UUID, env *apptest.Env) 
 	return req
 }
 
-func assertOutcome(t *testing.T, res apptest.Response, allowedNow bool) {
+func assertOutcome(t *testing.T, rule policy.Rule, res apptest.Response, allowedNow bool) {
 	t.Helper()
 	if allowedNow {
-		assert.False(t, policyFailure(res), "must pass authorization, got %d %s", res.Status, res.Raw)
+		assert.False(t, deniedBy(rule, res), "must pass authorization, got %d %s", res.Status, res.Raw)
 		assert.Less(t, res.Status, 500, string(res.Raw))
 		return
 	}
@@ -102,14 +102,14 @@ func TestRouteTableProjectBindingsRaiseAndLowerTheRole(t *testing.T) {
 			t.Run(c.name+"/"+rule.Key(), func(t *testing.T) {
 				bound, other := env.SeedProject(org, owner), env.SeedProject(org, owner)
 				client := env.SeedSession(boundMember(env, org, owner, bound, c))
-				assertOutcome(t, client.Do(projectRequest(rule, org, bound, env)), policy.Allows(c.want, rule.Action))
-				assertOutcome(t, client.Do(projectRequest(rule, org, other, env)), policy.Allows(c.org, rule.Action))
+				assertOutcome(t, rule, client.Do(projectRequest(rule, org, bound, env)), policy.Allows(c.want, rule.Action))
+				assertOutcome(t, rule, client.Do(projectRequest(rule, org, other, env)), policy.Allows(c.org, rule.Action))
 			})
 		}
 		for _, rule := range projectRules(policy.ScopeOrganization) {
 			t.Run(c.name+"/"+rule.Key(), func(t *testing.T) {
 				client := env.SeedSession(boundMember(env, org, owner, env.SeedProject(org, owner), c))
-				assertOutcome(t, client.Do(projectRequest(rule, org, uuid.Nil, env)), policy.Allows(c.org, rule.Action))
+				assertOutcome(t, rule, client.Do(projectRequest(rule, org, uuid.Nil, env)), policy.Allows(c.org, rule.Action))
 			})
 		}
 	}
@@ -139,7 +139,7 @@ func TestRouteTableProjectBindingsApplyToAPITokens(t *testing.T) {
 							assert.Equal(t, "SESSION_REQUIRED", res.Error.Code, "a route without tokens needs a session")
 							continue
 						}
-						assertOutcome(t, res, scoped && policy.Allows(role, rule.Action))
+						assertOutcome(t, rule, res, scoped && policy.Allows(role, rule.Action))
 					}
 				})
 			}
@@ -188,9 +188,9 @@ func TestRouteTableOrganizationJobRoutesUseTheRoleOnTheJobsProject(t *testing.T)
 					env.SeedPipelineJob(org, bound, owner):                       c.want,
 					env.SeedPipelineJob(org, env.SeedProject(org, owner), owner): c.org,
 				} {
-					path := strings.NewReplacer("{id}", org.String(), "{jobId}", job.String()).Replace(rule.Path)
+					path := strings.NewReplacer("{id}", org.String(), "{jobId}", job.String(), "{exportId}", missingExportID).Replace(rule.Path)
 					res := client.Do(apptest.Request{Method: rule.Method, Path: path})
-					assertOutcome(t, res, policy.Allows(c.org, rule.Action) && policy.Allows(role, rule.Action))
+					assertOutcome(t, rule, res, policy.Allows(c.org, rule.Action) && policy.Allows(role, rule.Action))
 				}
 			})
 		}
@@ -207,10 +207,10 @@ func TestAMaintainerLoweredToViewerCannotCancelTheProjectsJobsFromTheOrganizatio
 	client := env.SeedSession(maintainer)
 	job := env.SeedPipelineJob(org, project, owner)
 	res := client.Do(apptest.Request{Method: http.MethodPost, Path: apptest.OrgPath(org, "/jobs/"+job.String()+"/cancel")})
-	assertOutcome(t, res, false)
+	assertOutcome(t, policy.Rule{}, res, false)
 	state, _ := env.JobState(job)
 	assert.Equal(t, "queued", state, "the job of the project keeps running")
 	other := env.SeedJob(org, owner)
 	allowed := client.Do(apptest.Request{Method: http.MethodPost, Path: apptest.OrgPath(org, "/jobs/"+other.String()+"/cancel")})
-	assertOutcome(t, allowed, true)
+	assertOutcome(t, policy.Rule{}, allowed, true)
 }

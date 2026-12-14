@@ -22,8 +22,11 @@ Each check has a state shown with a word and an icon, not with color alone: **He
 | Free disk space for the server data | Warning under 5 GiB and failure under 1 GiB |
 | Server clock against the database clock | Warning at a 5 second difference and failure at 30 seconds |
 | Kernel MPTCP | Warning while MPTCP is on (CVE-2026-98432) |
+| Live stream reaches the browser on time | Appears only after a browser has reported. Warning, never failure, when a browser in the last 24 hours did not get the first live event in time, which means the reverse proxy holds the stream in a buffer. The fix line names the proxy setting, and the page links to [Turn off buffering for live streams](../install/reverse-proxy.md#turn-off-buffering-for-live-streams) |
 
 The server also shows where each setting (`DHOW_*`) comes from: the environment, the database, or the default. These are note rows with no fix, with the same sentence `dhow-server doctor` prints. A setting that comes from the environment is locked in the dashboard.
+
+The live stream check has no sentence in `dhow-server doctor`, because only a browser can measure it. Each page load of a signed-in user sends one small report with one word: the first live event came in time, or it did not. The server keeps only the last word and its time, in memory, and forgets it when it restarts. An instance nobody opened yet shows no row, so a quiet instance never gets a false warning.
 
 Checks that need root on the host do not run inside the server, because the server does not run as root. The update helper writes them, as the next section explains.
 

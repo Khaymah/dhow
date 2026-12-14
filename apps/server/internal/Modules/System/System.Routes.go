@@ -32,14 +32,18 @@ func Policies() []policy.Rule {
 		policy.Public(http.MethodGet, "/meta"),
 		policy.Instance(http.MethodGet, keysPath, policy.InstanceSettingsManage),
 		policy.Authenticated(http.MethodGet, doctorPath, policy.SessionManageSelf),
+		policy.Authenticated(http.MethodPost, streamReportPath, policy.SessionManageSelf),
 	}
 }
 
 func Routes(r chi.Router, d Deps) {
 	health := NewHealthService(d.DB, d.Migrations, d.Log, d.Checks...)
+	watch := NewStreamWatch(d.Doctor.Now)
+	d.Doctor.Stream = watch
 	controller := NewController(health, NewMetaService(d.Queries)).
 		WithKeys(d.Keys).
-		WithDoctor(NewDoctorService(health, d.Build, d.Doctor))
+		WithDoctor(NewDoctorService(health, d.Build, d.Doctor)).
+		WithStreamWatch(watch)
 	strict := gen.NewStrictHandlerWithOptions(controller, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  middleware.StrictRequestError,
 		ResponseErrorHandlerFunc: middleware.StrictResponseError(d.Log),

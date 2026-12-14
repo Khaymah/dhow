@@ -81,7 +81,7 @@ func TestRouteTableWithAPITokens(t *testing.T) {
 					res := env.Do(req)
 					want := expectedWithToken(rule, p, v.scopes)
 					if want == allowed {
-						assert.False(t, policyFailure(res), "must pass authorization, got %d %s", res.Status, res.Raw)
+						assert.False(t, deniedBy(rule, res), "must pass authorization, got %d %s", res.Status, res.Raw)
 						assert.Less(t, res.Status, 500, string(res.Raw))
 						return
 					}

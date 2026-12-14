@@ -23,6 +23,7 @@ type KeyProvider interface {
 	Name() string
 	Versions() []int32
 	CheckValue(ctx context.Context, version int32) ([]byte, error)
+	Mac(ctx context.Context, version int32, purpose string, msg []byte) ([]byte, error)
 	Wrap(ctx context.Context, version int32, dek, aad []byte) ([]byte, error)
 	Unwrap(ctx context.Context, version int32, wrapped, aad []byte) ([]byte, error)
 }

@@ -227,3 +227,20 @@ func TestKeyringStatusShowsStateAndNeverAKey(t *testing.T) {
 	}
 	assertNoKeys(t, string(res.Raw)+env.Logs.String(), apptest.TestKeyring(t))
 }
+
+func TestKeyringStatusSaysWhenTheKeysWereRotatedAndNothingMore(t *testing.T) {
+	env := apptest.New(t)
+	owner, _ := env.SetupAndLogin()
+	res := owner.Get("/system/keys")
+	require.Equal(t, http.StatusOK, res.Status, string(res.Raw))
+	assert.NotContains(t, string(res.Raw), `"RotatedAt"`, "a keyring that never rotated has no rotation time")
+
+	_, err := env.Pool.Exec(t.Context(), `INSERT INTO "KeyRekeys" ("DoneAt") VALUES (now())`)
+	require.NoError(t, err)
+	res = owner.Get("/system/keys")
+	require.Equal(t, http.StatusOK, res.Status, string(res.Raw))
+	var st struct{ RotatedAt string }
+	res.Decode(t, &st)
+	assert.NotEmpty(t, st.RotatedAt)
+	assertNoKeys(t, string(res.Raw)+env.Logs.String(), apptest.TestKeyring(t))
+}

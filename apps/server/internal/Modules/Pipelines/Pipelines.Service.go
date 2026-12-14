@@ -177,8 +177,7 @@ func (s *Service) audit(ctx context.Context, e auditEntry) {
 }
 
 func (s *Service) auditByUser(ctx context.Context, name string, run sqlc.PipelineRun, p auth.Principal) {
-	actor := p.UserID
-	s.audit(ctx, auditEntry{name: name, run: run, actor: &actor, ip: auth.RequestMetaFrom(ctx).IPString()})
+	s.audit(ctx, auditEntry{name: name, run: run, actor: userRef(p.UserID), ip: auth.RequestMetaFrom(ctx).IPString()})
 }
 
 func (s *Service) recordStatus(ctx context.Context, q *sqlc.Queries, run sqlc.PipelineRun, state string) error {

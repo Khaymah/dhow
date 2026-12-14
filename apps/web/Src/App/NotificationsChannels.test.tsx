@@ -159,6 +159,54 @@ describe('the test message', () => {
   });
 });
 
+describe('the signature test', () => {
+  it('praises a receiver that refused the wrong signature', async () => {
+    const view = mount();
+    const main = await findPage(PROJECT_NAME);
+    const hook = await channelRow(main, 'ops-hook');
+    await view.user.click(within(hook).getByRole('button', { name: named(Ar['notifications.signature.aria'], 'ops-hook') }));
+    await waitFor(() => {
+      expect(view.state.writes).toHaveLength(1);
+    });
+    expect(view.state.writes[0]).toMatchObject({ Method: 'POST', Path: `${API}/notification-channels/${CHANNEL_ID}/signature-test` });
+    expect(await within(hook).findByText(named(Ar['notifications.signature.rejected.title'], 'ops-hook'))).toBeInTheDocument();
+    expect(within(hook).queryByText(Ar['notifications.signature.accepted.body'])).not.toBeInTheDocument();
+  });
+
+  it('warns when the receiver accepted the wrong signature', async () => {
+    const state = newNotificationsState();
+    state.signatureOutcome = 'accepted';
+    const view = mount(PAGE_URL, 'owner', state);
+    const main = await findPage(PROJECT_NAME);
+    const hook = await channelRow(main, 'ops-hook');
+    await view.user.click(within(hook).getByRole('button', { name: named(Ar['notifications.signature.aria'], 'ops-hook') }));
+    expect(await within(hook).findByText(named(Ar['notifications.signature.accepted.title'], 'ops-hook'))).toBeInTheDocument();
+    expect(within(hook).getByText(Ar['notifications.signature.accepted.body'])).toBeInTheDocument();
+  });
+
+  it('says so when the receiver could not be reached, and is only offered for a webhook', async () => {
+    const state = newNotificationsState();
+    state.signatureOutcome = 'unreachable';
+    const view = mount(PAGE_URL, 'owner', state);
+    const main = await findPage(PROJECT_NAME);
+    const hook = await channelRow(main, 'ops-hook');
+    await view.user.click(within(hook).getByRole('button', { name: named(Ar['notifications.signature.aria'], 'ops-hook') }));
+    expect(await within(hook).findByText(named(Ar['notifications.signature.unreachable.title'], 'ops-hook'))).toBeInTheDocument();
+    const mail = await channelRow(main, 'team-mail');
+    expect(within(mail).queryByRole('button', { name: named(Ar['notifications.signature.aria'], 'team-mail') })).not.toBeInTheDocument();
+  });
+
+  it('waits when the limit is reached', async () => {
+    const state = newNotificationsState();
+    state.rateLimited = true;
+    const view = mount(PAGE_URL, 'owner', state);
+    const main = await findPage(PROJECT_NAME);
+    const hook = await channelRow(main, 'ops-hook');
+    await view.user.click(within(hook).getByRole('button', { name: named(Ar['notifications.signature.aria'], 'ops-hook') }));
+    expect(await within(hook).findByText(named(Ar['notifications.signature.failed'], 'ops-hook'))).toBeInTheDocument();
+  });
+});
+
 describe('the delivery log', () => {
   it('shows the state, the attempts and the last code, and retries only a failed delivery', async () => {
     const view = mount();

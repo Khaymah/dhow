@@ -138,13 +138,6 @@ describe('the log viewer links, steps and safety', () => {
     expect(new URL(await navigator.clipboard.readText()).searchParams.get('line')).toBe(id);
   });
 
-  it('points the download at the raw log of the attempt', () => {
-    mount(bigBuffer(100));
-    const link = screen.getByRole('link', { name: Ar['jobs.log.download'] });
-    expect(link).toHaveAttribute('href', `/api/v1/organizations/${ORG_ID}/jobs/${JOB_ID}/logs/raw?Attempt=1`);
-    expect(link).toHaveAttribute('download');
-  });
-
   it('collapses and expands a step', () => {
     const buffer = appendChunks(EMPTY_LOG, [chunk(1, 'a\nb\n'), chunk(2, 'c\n', { StepIndex: 1 })]);
     mount(buffer);

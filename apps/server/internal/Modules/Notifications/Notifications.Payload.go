@@ -21,6 +21,7 @@ const (
 	EventMemberRemoved      = "member.removed"
 	EventRoleChanged        = "member.role_changed"
 	EventTest               = "notification.test"
+	EventSignatureTest      = "notification.signature_test"
 
 	StatusSucceeded       = "succeeded"
 	StatusFailed          = "failed"
@@ -69,7 +70,6 @@ type Payload struct {
 	Runner      string `json:"Runner,omitempty"`
 	Change      string `json:"Change,omitempty"`
 	Browser     string `json:"Browser,omitempty"`
-	Network     string `json:"Network,omitempty"`
 	URL         string `json:"Url,omitempty"`
 }
 

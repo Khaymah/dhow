@@ -11,7 +11,7 @@ usage() {
   printf 'every channel got the message in its own language with the mentions made harmless and the webhook signature valid, that a\n' >&2
   printf 'release that works sends nothing, that the organization event stream carried the deploys, that a log of 50,000 lines\n' >&2
   printf 'downloads whole, that a server killed in the middle of a send delivers the message after it starts again, and that a dead\n' >&2
-  printf 'delivery is sent after a retry. It ends with the leak sweep, widened to the Slack address, the Telegram token and the\n' >&2
+  printf 'delivery is sent after a retry, and that a deploy waiting for the approval of a reviewer reaches every channel before the reviewer approves it with a second step. It ends with the leak sweep, widened to the Slack address, the Telegram token and the\n' >&2
   printf 'webhook secret, with the API answers (the secrets, keys and tokens routes too), the event stream and the inbox swept as well. Needs Docker with Compose v2 and cgroup v2.\n' >&2
   printf 'Settings: DHOW_M7_PORT (8710), DHOW_M7_DB_PORT (55710), DHOW_M7_REGISTRY_PORT (55711), DHOW_M7_SUBNET (10.231.130.0/24),\n' >&2
   printf 'DHOW_DEMO_KEEP=1 keeps the stack.\n' >&2
@@ -144,6 +144,20 @@ check "the message reaches the receiver once or twice with the same key, signed,
 say "A delivery that dies and is sent again"
 need "the receiver refuses with 400, the delivery goes dead with its code, and Retry sends it" dead_then_retried
 check "every delivery is settled" deliveries_settled 120
+
+say "A deploy that waits for approval, and the approval by a second step"
+need "the owner invites a second user as a Developer and the invitation is accepted" invite_reviewer
+need "the reviewer turns on TOTP and signs in with the second step" reviewer_ready
+need "production names the reviewer, so every deploy to it waits for approval" reviewer_required
+need "the push of release five starts a run" approval_release
+need "the deploy job waits at the approval gate with one pending approval" wait_gate "$current_run" approval
+need "the run has one pending approval request" pending_approval "$current_run"
+check "Slack and Telegram got the waiting deploy in Arabic, Discord in English, and the webhook got it signed" approval_notified "$approval_number"
+need "the reviewer approves with an authenticator code" approved_by_reviewer "$current_run"
+need "the run succeeds after the approval" run_ends "$current_run"
+check "the sshd serves release five" served /current/site/index.html 'release five'
+check "every delivery is settled and none is dead" deliveries_settled 120
+check "no delivery is dead" no_dead_deliveries
 
 say "The credential leak sweep, widened to channel secrets"
 need "the answers, the event stream and the inbox are kept for the sweep" capture_all

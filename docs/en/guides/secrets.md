@@ -80,7 +80,7 @@ POST /api/v1/organizations/{id}/projects/{projectId}/registry-credentials
 
 - **Registry:** a name only, like `ghcr.io` or `registry.example.com:5000`, without `https` or a path. IP addresses are refused. `docker.io` is stored as `registry-1.docker.io`, because images are pulled from there.
 - **Place:** the organization for all its projects, or a project. A project credential wins over an organization one for the same registry. One credential per registry, and 20 in each place.
-- **Password:** never shown after it is saved. An update (`PUT .../registry-credentials/{credentialId}`) changes the username and the password together.
+- **Password:** at least 4 bytes, or the server answers `REGISTRY_CREDENTIAL_TOO_SHORT`, because a shorter one cannot be hidden from the log. Never shown after it is saved. An update (`PUT .../registry-credentials/{credentialId}`) changes the username and the password together.
 
 The server uses the credential when it pins an image to its digest. It sends it to the registry itself only, and to the token service when it is on the same registry over `https` (or `auth.docker.io` for Docker Hub). Runs of pull requests (from the same repository or a fork) use no credential, neither to pin nor to pull.
 

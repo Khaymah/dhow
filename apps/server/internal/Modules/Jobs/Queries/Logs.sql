@@ -37,7 +37,7 @@ SELECT EXISTS (SELECT 1
                WHERE "Id" = @id AND "OrganizationId" = @organization_id AND NOT "IsDeleted")::boolean;
 
 -- name: GetLogAttempt :one
-SELECT "Id", "Number", "State", "LastSeq", ("LogTruncatedAt" IS NOT NULL)::boolean AS "Truncated", "LeasedAt",
+SELECT "Id", "Number", "State", "LastSeq", "LogBytes", ("LogTruncatedAt" IS NOT NULL)::boolean AS "Truncated", "LeasedAt",
        (SELECT o."LogRetentionDays" FROM "Organizations" o WHERE o."Id" = @organization_id) AS "OrgRetentionDays"
 FROM "JobAttempts"
 WHERE "JobId" = @job_id AND "OrganizationId" = @organization_id AND NOT "IsDeleted"

@@ -177,5 +177,8 @@ func checkRegistryInput(in models.RegistryInput, withHost bool) (string, error) 
 	if len(details) > 0 {
 		return "", apperrors.ValidationFailed(details...)
 	}
+	if len(in.Password) < config.RegistryPasswordMin {
+		return "", apperrors.RegistryCredentialTooShort()
+	}
 	return host, nil
 }

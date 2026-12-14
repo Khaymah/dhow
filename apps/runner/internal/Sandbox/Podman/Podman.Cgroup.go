@@ -79,6 +79,7 @@ func verifyCgroup(root, path string, spec sandbox.PrepareSpec) error {
 	if millis, err := cpuMillis(dir); err != nil || millis != spec.Resources.CPUMillis {
 		bad = append(bad, fmt.Sprintf("cpu.max allows %d millicores, not %d", millis, spec.Resources.CPUMillis))
 	}
+	bad = append(bad, verifyIOMax(dir, spec.IO)...)
 	if len(bad) > 0 {
 		return fmt.Errorf("%w: the kernel does not enforce the limits in %s: %s", ErrPolicyMismatch, dir, strings.Join(bad, "; "))
 	}

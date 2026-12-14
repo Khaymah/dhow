@@ -62,10 +62,10 @@ func withSecondFactor(base outcome, rule policy.Rule, p principal, v secondFacto
 	return base
 }
 
-func checkOutcome(t *testing.T, want outcome, res apptest.Response) {
+func checkOutcome(t *testing.T, rule policy.Rule, want outcome, res apptest.Response) {
 	t.Helper()
 	if want == allowed {
-		assert.False(t, policyFailure(res) || (res.Error != nil && res.Error.Code == "SECOND_FACTOR_REQUIRED"),
+		assert.False(t, deniedBy(rule, res) || (res.Error != nil && res.Error.Code == "SECOND_FACTOR_REQUIRED"),
 			"must pass authorization, got %d %s", res.Status, res.Raw)
 		assert.Less(t, res.Status, 500, string(res.Raw))
 		return
@@ -89,7 +89,7 @@ func TestRouteTableWithARequiredSecondFactor(t *testing.T) {
 							c = env.SeedSession(env.SeedUser(mustUUID(fx.orgA), randomEmail(t), "a long password for leaving", string(p.role)))
 						}
 						dropSeededFactors(env, v)
-						checkOutcome(t, withSecondFactor(expected(rule, p), rule, p, v), c.Do(requestFor(rule, fx, c)))
+						checkOutcome(t, rule, withSecondFactor(expected(rule, p), rule, p, v), c.Do(requestFor(rule, fx, c)))
 					})
 				}
 			}
@@ -111,7 +111,7 @@ func TestRouteTableWithAPITokensAndARequiredSecondFactor(t *testing.T) {
 						req := requestFor(rule, fx, &apptest.Client{Env: env})
 						req.Headers = map[string]string{"Origin": "", "Authorization": "Bearer " + token.Value}
 						want := withSecondFactor(expectedWithToken(rule, p, allScopes()), rule, p, v)
-						checkOutcome(t, want, env.Do(req))
+						checkOutcome(t, rule, want, env.Do(req))
 					})
 				}
 			}

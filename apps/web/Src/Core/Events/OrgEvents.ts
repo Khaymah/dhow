@@ -7,6 +7,7 @@ export interface IOrgEvent {
   TargetId?: string;
   SubjectId?: string;
   At: string;
+  Overview?: unknown;
 }
 
 export type TOrgSignal = { Kind: 'event'; Event: IOrgEvent } | { Kind: 'reset' } | { Kind: 'poll' } | { Kind: 'auth' };

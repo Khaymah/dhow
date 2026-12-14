@@ -18,8 +18,11 @@ import (
 )
 
 const (
-	LogStreamPath = "/organizations/{id}/jobs/{jobId}/logs/stream"
-	LogRawPath    = "/organizations/{id}/jobs/{jobId}/logs/raw"
+	LogStreamPath     = "/organizations/{id}/jobs/{jobId}/logs/stream"
+	LogRawPath        = "/organizations/{id}/jobs/{jobId}/logs/raw"
+	LogExportsPath    = "/organizations/{id}/jobs/{jobId}/logs/exports"
+	LogExportPath     = LogExportsPath + "/{exportId}"
+	LogExportFilePath = LogExportPath + "/file"
 )
 
 type Deps struct {
@@ -38,6 +41,9 @@ func Policies() []policy.Rule {
 		policy.Organization(http.MethodGet, "/organizations/{id}/jobs/{jobId}/logs", policy.LogRead, "id"),
 		policy.Organization(http.MethodGet, LogStreamPath, policy.LogRead, "id"),
 		policy.Organization(http.MethodGet, LogRawPath, policy.LogRead, "id"),
+		policy.Organization(http.MethodPost, LogExportsPath, policy.LogRead, "id"),
+		policy.Organization(http.MethodGet, LogExportPath, policy.LogRead, "id"),
+		policy.Organization(http.MethodGet, LogExportFilePath, policy.LogRead, "id"),
 	}
 }
 
@@ -75,7 +81,7 @@ func RouteTimeout(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if rc := chi.RouteContext(r.Context()); rc != nil {
 			switch rc.RoutePattern() {
-			case config.APIPrefix + LogStreamPath, config.APIPrefix + LogRawPath:
+			case config.APIPrefix + LogStreamPath, config.APIPrefix + LogRawPath, config.APIPrefix + LogExportFilePath:
 				next.ServeHTTP(w, r)
 				return
 			}

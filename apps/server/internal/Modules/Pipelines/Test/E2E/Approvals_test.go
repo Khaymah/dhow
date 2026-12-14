@@ -33,6 +33,8 @@ func (w world) reviewer(t *testing.T, env uuid.UUID, email, role string) *review
 	id := w.env.SeedUser(w.org, email, reviewerPassword, role)
 	c := w.env.SeedSession(id)
 	codes := c.EnableTotp(apptest.PasswordFactor(reviewerPassword)).RecoveryCodes
+	w.exec(t, `INSERT INTO "UserIdentities" ("UserId", "Provider", "Issuer", "Subject", "Login") VALUES ($1, 'git', $2, $3, $4)`,
+		id, "https://git.example.com", id.String(), "login-"+id.String())
 	if env != uuid.Nil {
 		w.exec(t, `INSERT INTO "EnvironmentReviewers" ("OrganizationId", "EnvironmentId", "UserId") VALUES ($1, $2, $3)`, w.org, env, id)
 	}
@@ -114,7 +116,7 @@ func TestTheUserWhoPushedOrStartedTheRunCannotApproveIt(t *testing.T) {
 	w := newWorld(t)
 	env := w.production(t)
 	rev := w.reviewer(t, env, "sara@example.com", "developer")
-	w.exec(t, `INSERT INTO "UserIdentities" ("UserId", "Provider", "Issuer", "Subject", "Login") VALUES ($1, 'git', 'https://git.example.com', '42', 'Sara')`, rev.id)
+	w.exec(t, `UPDATE "UserIdentities" SET "Login" = 'Sara' WHERE "UserId" = $1`, rev.id)
 	w.defs.Put(shaA, pipeline(envPipeline))
 	run, a := w.gatedDeploy(t, shaA)
 	requireCode(t, w.decide(rev.c, run, a.Id, "approve", map[string]any{"CurrentFactor": rev.factor()}), http.StatusForbidden, "SELF_REVIEW_NOT_ALLOWED")
@@ -124,6 +126,45 @@ func TestTheUserWhoPushedOrStartedTheRunCannotApproveIt(t *testing.T) {
 	requireCode(t, w.decide(rev.c, run, a.Id, "approve", map[string]any{"CurrentFactor": rev.factor()}), http.StatusForbidden, "SELF_REVIEW_NOT_ALLOWED")
 
 	w.exec(t, `UPDATE "Environments" SET "AllowSelfApproval" = true WHERE "Id" = $1`, env)
+	res := w.decide(rev.c, run, a.Id, "approve", map[string]any{"CurrentFactor": rev.factor()})
+	require.Equal(t, http.StatusOK, res.Status, string(res.Raw))
+}
+
+func TestAReviewerWithoutAGitAccountOnTheRepositoryHostCannotDecideAGenericPush(t *testing.T) {
+	w := newWorld(t)
+	env := w.production(t)
+	rev := w.reviewer(t, env, "reviewer@example.com", "developer")
+	w.defs.Put(shaA, pipeline(envPipeline))
+	run, a := w.gatedDeploy(t, shaA)
+
+	cases := map[string]string{
+		"no identity at all":          `UPDATE "UserIdentities" SET "IsDeleted" = true WHERE "UserId" = $1`,
+		"an identity on another host": `UPDATE "UserIdentities" SET "Issuer" = 'https://other.example.org' WHERE "UserId" = $1`,
+		"an identity without a login": `UPDATE "UserIdentities" SET "Login" = NULL WHERE "UserId" = $1`,
+	}
+	for name, stmt := range cases {
+		w.exec(t, stmt, rev.id)
+		for _, action := range []string{"approve", "reject"} {
+			res := w.decide(rev.c, run, a.Id, action, map[string]any{"CurrentFactor": rev.factor()})
+			requireCode(t, res, http.StatusForbidden, "GIT_IDENTITY_NOT_LINKED")
+			assert.Contains(t, string(res.Raw), "Git", name)
+		}
+		w.exec(t, `UPDATE "UserIdentities" SET "IsDeleted" = false, "Issuer" = 'https://git.example.com', "Login" = $2 WHERE "UserId" = $1`, rev.id, "login-"+rev.id.String())
+	}
+	assert.Equal(t, "pending", w.approvals(t, run)[0].State)
+
+	res := w.decide(rev.c, run, a.Id, "approve", map[string]any{"CurrentFactor": rev.factor()})
+	require.Equal(t, http.StatusOK, res.Status, string(res.Raw))
+}
+
+func TestSelfApprovalAllowedNeedsNoGitAccountAndABypassNeedsNone(t *testing.T) {
+	w := newWorld(t)
+	env := w.production(t)
+	rev := w.reviewer(t, env, "reviewer@example.com", "developer")
+	w.exec(t, `UPDATE "UserIdentities" SET "IsDeleted" = true WHERE "UserId" = $1`, rev.id)
+	w.exec(t, `UPDATE "Environments" SET "AllowSelfApproval" = true WHERE "Id" = $1`, env)
+	w.defs.Put(shaA, pipeline(envPipeline))
+	run, a := w.gatedDeploy(t, shaA)
 	res := w.decide(rev.c, run, a.Id, "approve", map[string]any{"CurrentFactor": rev.factor()})
 	require.Equal(t, http.StatusOK, res.Status, string(res.Raw))
 }

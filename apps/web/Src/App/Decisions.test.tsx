@@ -188,6 +188,7 @@ describe('what the second step and the comment must be', () => {
 
   it.each([
     ['SELF_REVIEW_NOT_ALLOWED', 'لا يمكنك الموافقة على تنفيذ بدأته.', 403],
+    ['GIT_IDENTITY_NOT_LINKED', 'اربط حسابك على خادم Git بحسابك في داو من صفحة حسابك.', 403],
     ['REVIEWER_NOT_ELIGIBLE', 'لست مراجعًا على هذه البيئة.', 403],
     ['APPROVAL_NOT_PENDING', 'لم يعد الطلب ينتظر قرارًا.', 409],
     ['REVIEWER_NEEDS_SECOND_FACTOR', 'فعّل خطوتك الثانية أولًا.', 403],

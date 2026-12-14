@@ -20,6 +20,7 @@ type Controller struct {
 	meta   *MetaService
 	keys   KeyringReader
 	doctor *DoctorService
+	stream *StreamWatch
 }
 
 var _ gen.StrictServerInterface = (*Controller)(nil)

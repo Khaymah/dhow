@@ -63,6 +63,21 @@ type AttemptStep struct {
 	FailureReason string
 }
 
+type AuditAnchor struct {
+	Id             uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	IsDeleted      bool
+	ChainKey       string
+	OrganizationId *uuid.UUID
+	LastSeq        int64
+	LastHash       []byte
+	PrunedCount    int64
+	PrunedThrough  time.Time
+	MacKeyVersion  *int32
+	Mac            []byte
+}
+
 type AuditEvent struct {
 	Id             uuid.UUID
 	CreatedAt      time.Time
@@ -331,6 +346,9 @@ type DeploymentRelease struct {
 	FinishedAt        *time.Time
 	RestoredReleaseId pgtype.Text
 	HealthInputs      []byte
+	ProbeAttempts     int32
+	ProbedAt          *time.Time
+	RollbackRetriedAt *time.Time
 }
 
 type DeploymentReleaseHost struct {
@@ -584,6 +602,21 @@ type JobAttempt struct {
 	LogTruncatedAt     *time.Time
 	LateResultLoggedAt *time.Time
 	LogMaxBytes        pgtype.Int8
+}
+
+type JobLogExport struct {
+	Id             uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	IsDeleted      bool
+	OrganizationId uuid.UUID
+	JobId          uuid.UUID
+	AttemptId      uuid.UUID
+	UserId         uuid.UUID
+	State          string
+	LastSeq        int64
+	Bytes          pgtype.Int8
+	ExpiresAt      *time.Time
 }
 
 type KeyEncryptionKey struct {

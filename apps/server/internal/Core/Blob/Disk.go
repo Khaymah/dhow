@@ -61,7 +61,7 @@ func NewDisk(o DiskOptions) (*Disk, error) {
 	}
 	d := &Disk{dir: o.Dir, reserve: o.Reserve, checkEvery: o.CheckEvery, free: o.FreeSpace}
 	if d.free == nil {
-		d.free = freeBytes
+		d.free = FreeBytes
 	}
 	if d.checkEvery <= 0 {
 		d.checkEvery = 64 << 20
@@ -89,7 +89,7 @@ func checkPrivateDir(dir string) error {
 	return nil
 }
 
-func freeBytes(dir string) (int64, error) {
+func FreeBytes(dir string) (int64, error) {
 	var st unix.Statfs_t
 	if err := unix.Statfs(dir, &st); err != nil {
 		return 0, err

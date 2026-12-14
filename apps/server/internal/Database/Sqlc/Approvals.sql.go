@@ -15,10 +15,9 @@ import (
 
 const approvalRun = `-- name: ApprovalRun :one
 SELECT r."TriggeredByUserId", r."Actor", r."Trigger", r."State", r."ProjectId",
-       COALESCE((SELECT repo."CloneUrl"
-                 FROM "Repositories" repo
-                 WHERE repo."Id" = r."RepositoryId" AND repo."OrganizationId" = r."OrganizationId"), '')::text AS "CloneUrl"
+       COALESCE(repo."CloneUrl", '')::text AS "CloneUrl", COALESCE(repo."Provider", '')::text AS "RepoProvider"
 FROM "PipelineRuns" r
+LEFT JOIN "Repositories" repo ON repo."Id" = r."RepositoryId" AND repo."OrganizationId" = r."OrganizationId"
 WHERE r."Id" = $1 AND r."OrganizationId" = $2 AND NOT r."IsDeleted"
 `
 
@@ -34,6 +33,7 @@ type ApprovalRunRow struct {
 	State             string
 	ProjectId         uuid.UUID
 	CloneUrl          string
+	RepoProvider      string
 }
 
 func (q *Queries) ApprovalRun(ctx context.Context, arg ApprovalRunParams) (ApprovalRunRow, error) {
@@ -46,6 +46,7 @@ func (q *Queries) ApprovalRun(ctx context.Context, arg ApprovalRunParams) (Appro
 		&i.State,
 		&i.ProjectId,
 		&i.CloneUrl,
+		&i.RepoProvider,
 	)
 	return i, err
 }

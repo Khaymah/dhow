@@ -1,3 +1,4 @@
+import { browserReport, type TLiveStreamReport } from '@/Core/Events/LiveStreamReport';
 import {
   orgEventsUrl,
   parseOrgEvent,
@@ -8,6 +9,7 @@ import {
 
 export const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000] as const;
 export const OPEN_WATCHDOG_MS = 10_000;
+export const READY_WAIT_MS = 5000;
 export const FALLBACK_AFTER_FAILURES = 3;
 export const POLL_MS = 5000;
 export const RETRY_STREAM_MS = 60_000;
@@ -37,13 +39,18 @@ export class OrgEventsConnection {
   private failures = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private watchdog: ReturnType<typeof setTimeout> | null = null;
+  private readyTimer: ReturnType<typeof setTimeout> | null = null;
+  private reported = false;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private running = false;
+  private ended = false;
+  private cut = false;
 
   constructor(
     private readonly organizationId: string,
     private readonly create: TSourceFactory = browserSource,
     private readonly probe: TProbe = browserProbe,
+    private readonly report: TLiveStreamReport = browserReport,
   ) {}
 
   readonly GetMode = (): TOrgEventsMode => this.mode;
@@ -66,6 +73,8 @@ export class OrgEventsConnection {
     if (this.running) return;
     this.running = true;
     this.failures = 0;
+    this.cut = false;
+    this.ended = false;
     this.setMode('connecting');
     document.addEventListener('visibilitychange', this.HandleVisibility);
     this.connect();
@@ -95,6 +104,7 @@ export class OrgEventsConnection {
   private clearTimers(): void {
     if (this.retryTimer !== null) clearTimeout(this.retryTimer);
     if (this.watchdog !== null) clearTimeout(this.watchdog);
+    this.disarmReady();
     if (this.pollTimer !== null) clearInterval(this.pollTimer);
     this.retryTimer = null;
     this.watchdog = null;
@@ -102,6 +112,7 @@ export class OrgEventsConnection {
   }
 
   private closeSource(): void {
+    this.disarmReady();
     this.source?.close();
     this.source = null;
   }
@@ -119,6 +130,20 @@ export class OrgEventsConnection {
     this.watchdog = null;
   }
 
+  private armReady(): void {
+    if (this.reported || this.readyTimer !== null) return;
+    this.readyTimer = setTimeout(() => {
+      this.readyTimer = null;
+      this.reported = true;
+      this.report('Delayed');
+    }, READY_WAIT_MS);
+  }
+
+  private disarmReady(): void {
+    if (this.readyTimer !== null) clearTimeout(this.readyTimer);
+    this.readyTimer = null;
+  }
+
   private connect(): void {
     this.retryTimer = null;
     if (!this.running) return;
@@ -132,23 +157,41 @@ export class OrgEventsConnection {
     this.source = source;
     source.addEventListener('change', this.HandleChange);
     source.addEventListener('reset', this.HandleReset);
+    source.addEventListener('ready', this.HandleReady);
+    source.addEventListener('end', this.HandleEnd);
     source.onopen = this.HandleOpen;
     source.onerror = this.HandleError;
     this.armWatchdog();
   }
 
+  private readonly HandleReady = (): void => {
+    if (this.readyTimer === null) return;
+    this.disarmReady();
+    this.reported = true;
+    this.report('Reached');
+  };
+
   private readonly HandleOpen = (): void => {
     this.disarmWatchdog();
+    this.armReady();
     const wasPolling = this.mode === 'polling';
     this.failures = 0;
     if (this.pollTimer !== null) clearInterval(this.pollTimer);
     this.pollTimer = null;
     this.setMode('live');
-    if (wasPolling) this.emit({ Kind: 'reset' });
+    const wasCut = this.cut;
+    this.cut = false;
+    this.ended = false;
+    if (wasPolling || wasCut) this.emit({ Kind: 'reset' });
+  };
+
+  private readonly HandleEnd = (): void => {
+    this.ended = true;
   };
 
   private readonly HandleError = (): void => {
     if (this.source === null) return;
+    if (this.mode === 'live' && !this.ended) this.cut = true;
     if (this.source.readyState === SOURCE_CLOSED) {
       this.failStream();
       this.checkTerminal();
@@ -177,6 +220,7 @@ export class OrgEventsConnection {
   }
 
   private failStream(): void {
+    this.cut = true;
     this.closeSource();
     this.disarmWatchdog();
     this.failures += 1;

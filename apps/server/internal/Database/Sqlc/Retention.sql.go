@@ -8,7 +8,18 @@ package sqlc
 import (
 	"context"
 	"time"
+
+	"github.com/google/uuid"
 )
+
+const enableAuditPurge = `-- name: EnableAuditPurge :exec
+SELECT set_config('dhow.audit_purge', 'on', true)
+`
+
+func (q *Queries) EnableAuditPurge(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, enableAuditPurge)
+	return err
+}
 
 const eraseExpiredSecretVersions = `-- name: EraseExpiredSecretVersions :execrows
 UPDATE "SecretVersions"
@@ -29,6 +40,125 @@ type EraseExpiredSecretVersionsParams struct {
 
 func (q *Queries) EraseExpiredSecretVersions(ctx context.Context, arg EraseExpiredSecretVersionsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, eraseExpiredSecretVersions, arg.Before, arg.Batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const listAuditAnchorsOnOtherKeys = `-- name: ListAuditAnchorsOnOtherKeys :many
+SELECT "ChainKey"
+FROM "AuditAnchors"
+WHERE "MacKeyVersion" IS NOT NULL AND "MacKeyVersion" <> $1::integer
+ORDER BY "ChainKey"
+`
+
+func (q *Queries) ListAuditAnchorsOnOtherKeys(ctx context.Context, activeVersion int32) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAuditAnchorsOnOtherKeys, activeVersion)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var ChainKey string
+		if err := rows.Scan(&ChainKey); err != nil {
+			return nil, err
+		}
+		items = append(items, ChainKey)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAuditChainsDue = `-- name: ListAuditChainsDue :many
+SELECT c."OrganizationId"
+FROM (SELECT NULL::uuid AS "OrganizationId" UNION ALL SELECT o."Id" FROM "Organizations" o) c
+WHERE (
+    SELECT e."CreatedAt" FROM "AuditEvents" e
+    WHERE e."OrganizationId" = c."OrganizationId" OR (c."OrganizationId" IS NULL AND e."OrganizationId" IS NULL)
+    ORDER BY e."Seq"
+    LIMIT 1
+) < $1::timestamptz
+`
+
+func (q *Queries) ListAuditChainsDue(ctx context.Context, before time.Time) ([]*uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listAuditChainsDue, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*uuid.UUID{}
+	for rows.Next() {
+		var OrganizationId *uuid.UUID
+		if err := rows.Scan(&OrganizationId); err != nil {
+			return nil, err
+		}
+		items = append(items, OrganizationId)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const nextAuditPurgeBatch = `-- name: NextAuditPurgeBatch :one
+WITH head AS (
+    SELECT e."Seq", e."Hash", e."CreatedAt" FROM "AuditEvents" e
+    WHERE e."OrganizationId" = $1::uuid OR ($1::uuid IS NULL AND e."OrganizationId" IS NULL)
+    ORDER BY e."Seq"
+    LIMIT $2
+), eligible AS (
+    SELECT h."Seq", h."Hash", h."CreatedAt" FROM head h
+    WHERE h."CreatedAt" < $3::timestamptz
+      AND h."Seq" < COALESCE((SELECT min(x."Seq") FROM head x WHERE x."CreatedAt" >= $3::timestamptz), 9223372036854775807)
+)
+SELECT g."Seq" AS "LastSeq", g."Hash" AS "LastHash", g."CreatedAt" AS "LastCreatedAt", g."Pruned"::bigint AS "Pruned"
+FROM (SELECT l."Seq", l."Hash", l."CreatedAt", count(*) OVER () AS "Pruned" FROM eligible l) g
+ORDER BY g."Seq" DESC
+LIMIT 1
+`
+
+type NextAuditPurgeBatchParams struct {
+	OrganizationID *uuid.UUID
+	Batch          int32
+	Before         time.Time
+}
+
+type NextAuditPurgeBatchRow struct {
+	LastSeq       int64
+	LastHash      []byte
+	LastCreatedAt time.Time
+	Pruned        int64
+}
+
+func (q *Queries) NextAuditPurgeBatch(ctx context.Context, arg NextAuditPurgeBatchParams) (NextAuditPurgeBatchRow, error) {
+	row := q.db.QueryRow(ctx, nextAuditPurgeBatch, arg.OrganizationID, arg.Batch, arg.Before)
+	var i NextAuditPurgeBatchRow
+	err := row.Scan(
+		&i.LastSeq,
+		&i.LastHash,
+		&i.LastCreatedAt,
+		&i.Pruned,
+	)
+	return i, err
+}
+
+const purgeAuditEvents = `-- name: PurgeAuditEvents :execrows
+DELETE FROM "AuditEvents" e
+WHERE (e."OrganizationId" = $1::uuid OR ($1::uuid IS NULL AND e."OrganizationId" IS NULL))
+  AND e."Seq" <= $2
+`
+
+type PurgeAuditEventsParams struct {
+	OrganizationID *uuid.UUID
+	LastSeq        int64
+}
+
+func (q *Queries) PurgeAuditEvents(ctx context.Context, arg PurgeAuditEventsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeAuditEvents, arg.OrganizationID, arg.LastSeq)
 	if err != nil {
 		return 0, err
 	}
@@ -241,6 +371,36 @@ func (q *Queries) RetentionClock(ctx context.Context) (time.Time, error) {
 	return Now, err
 }
 
+const signAuditAnchor = `-- name: SignAuditAnchor :execrows
+UPDATE "AuditAnchors"
+SET "MacKeyVersion" = $1, "Mac" = $2, "UpdatedAt" = now()
+WHERE "ChainKey" = $3 AND "LastSeq" = $4 AND "LastHash" = $5 AND "PrunedCount" = $6
+`
+
+type SignAuditAnchorParams struct {
+	MacKeyVersion *int32
+	Mac           []byte
+	ChainKey      string
+	LastSeq       int64
+	LastHash      []byte
+	PrunedTotal   int64
+}
+
+func (q *Queries) SignAuditAnchor(ctx context.Context, arg SignAuditAnchorParams) (int64, error) {
+	result, err := q.db.Exec(ctx, signAuditAnchor,
+		arg.MacKeyVersion,
+		arg.Mac,
+		arg.ChainKey,
+		arg.LastSeq,
+		arg.LastHash,
+		arg.PrunedTotal,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const tryRetentionLock = `-- name: TryRetentionLock :one
 SELECT pg_try_advisory_lock($1::bigint) AS "Locked"
 `
@@ -250,4 +410,38 @@ func (q *Queries) TryRetentionLock(ctx context.Context, lockKey int64) (bool, er
 	var Locked bool
 	err := row.Scan(&Locked)
 	return Locked, err
+}
+
+const upsertAuditAnchor = `-- name: UpsertAuditAnchor :exec
+INSERT INTO "AuditAnchors" ("ChainKey", "OrganizationId", "LastSeq", "LastHash", "PrunedCount", "PrunedThrough", "MacKeyVersion", "Mac")
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT ("ChainKey") DO UPDATE
+SET "LastSeq" = EXCLUDED."LastSeq", "LastHash" = EXCLUDED."LastHash",
+    "PrunedCount" = EXCLUDED."PrunedCount", "PrunedThrough" = EXCLUDED."PrunedThrough",
+    "MacKeyVersion" = EXCLUDED."MacKeyVersion", "Mac" = EXCLUDED."Mac", "UpdatedAt" = now()
+`
+
+type UpsertAuditAnchorParams struct {
+	ChainKey       string
+	OrganizationID *uuid.UUID
+	LastSeq        int64
+	LastHash       []byte
+	PrunedTotal    int64
+	PrunedThrough  time.Time
+	MacKeyVersion  *int32
+	Mac            []byte
+}
+
+func (q *Queries) UpsertAuditAnchor(ctx context.Context, arg UpsertAuditAnchorParams) error {
+	_, err := q.db.Exec(ctx, upsertAuditAnchor,
+		arg.ChainKey,
+		arg.OrganizationID,
+		arg.LastSeq,
+		arg.LastHash,
+		arg.PrunedTotal,
+		arg.PrunedThrough,
+		arg.MacKeyVersion,
+		arg.Mac,
+	)
+	return err
 }

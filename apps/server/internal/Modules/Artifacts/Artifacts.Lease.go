@@ -103,7 +103,11 @@ func (l scope) writeScope() (string, bool) {
 	if l.fork() || !l.atHead() {
 		return "", false
 	}
-	return l.ownScope()
+	own, ok := l.ownScope()
+	if !ok || own != l.defaultScope() {
+		return "", false
+	}
+	return own, true
 }
 
 func (l scope) defaultScope() string {
@@ -123,20 +127,11 @@ func (l scope) hadSecrets() bool {
 }
 
 func (l scope) restoreScopes() []string {
-	if l.fork() {
-		if def := l.defaultScope(); def != "" && l.row.ForkCacheRestore == forkCacheDefault {
-			return []string{def}
-		}
+	def := l.defaultScope()
+	if def == "" || (l.fork() && l.row.ForkCacheRestore != forkCacheDefault) {
 		return nil
 	}
-	var out []string
-	if own, ok := l.ownScope(); ok && !l.fork() {
-		out = append(out, own)
-	}
-	if def := l.defaultScope(); def != "" && (len(out) == 0 || out[0] != def) {
-		out = append(out, def)
-	}
-	return out
+	return []string{def}
 }
 
 func lockLease(ctx context.Context, q *sqlc.Queries, ref leaseRef) (scope, error) {

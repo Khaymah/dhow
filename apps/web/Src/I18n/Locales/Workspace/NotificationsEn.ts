@@ -95,6 +95,16 @@ export const NotificationsEn = {
   'notifications.test.send': 'Send a test message',
   'notifications.test.queued': 'A test message was sent to {name}. Look for it in the delivery log.',
   'notifications.test.failed': 'We did not send the test message to {name}',
+  'notifications.signature.button': 'Test the signature',
+  'notifications.signature.aria': 'Test the signature of channel {name}',
+  'notifications.signature.accepted.title': '{name} accepted a request with a wrong signature',
+  'notifications.signature.accepted.body':
+    'The receiver does not check the signature, so anyone who knows the address can send it fake messages. Make it verify the Dhow-Signature header and refuse what does not match.',
+  'notifications.signature.rejected.title': '{name} refused a request with a wrong signature',
+  'notifications.signature.rejected.body': 'The receiver checks the signature. Nothing else is needed.',
+  'notifications.signature.unreachable.title': 'We could not check the signature of {name}',
+  'notifications.signature.unreachable.body': 'No answer came: the address is blocked, the receiver is down, or it redirected the request. Check the address, then try again.',
+  'notifications.signature.failed': 'We did not test the signature of {name}',
 
   'notifications.remove.button': 'Delete',
   'notifications.remove.aria': 'Delete channel {name}',

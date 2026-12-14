@@ -94,7 +94,7 @@ func TestARegistryPasswordNeverComesBack(t *testing.T) {
 		assertNoValue(t, raw, planted)
 	}
 	requireError(t, post(w.owner, w.projectPath("/registry-credentials"), map[string]string{
-		"Host": "registry.example.com:5000", "Username": "x", "Password": "y",
+		"Host": "registry.example.com:5000", "Username": "x", "Password": "yyyy",
 	}), http.StatusConflict, "REGISTRY_CREDENTIAL_EXISTS")
 
 	login, ok, err := w.service().RegistryLogin(context.Background(), w.org, w.project, "registry.example.com:5000")
@@ -121,7 +121,7 @@ func TestRegistryHosts(t *testing.T) {
 		"docker.io": true, "ghcr.io": true, "https://ghcr.io": false, "ghcr.io/team": false, "10.0.0.5": false,
 		"localhost": false, "*.example.com": false, "registry.example.com:99999": false, "user@ghcr.io": false,
 	} {
-		res := post(w.owner, w.orgPath("/registry-credentials"), map[string]string{"Host": host, "Username": "robot", "Password": "pw"})
+		res := post(w.owner, w.orgPath("/registry-credentials"), map[string]string{"Host": host, "Username": "robot", "Password": "pass"})
 		if ok {
 			assert.Equal(t, http.StatusCreated, res.Status, "%s: %s", host, res.Raw)
 			continue

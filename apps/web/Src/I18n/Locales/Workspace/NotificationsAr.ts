@@ -95,6 +95,16 @@ export const NotificationsAr = {
   'notifications.test.send': 'أرسل رسالة اختبار',
   'notifications.test.queued': 'أُرسلت رسالة اختبار إلى {name}. ستجدها في سجل التسليم.',
   'notifications.test.failed': 'لم نرسل رسالة الاختبار إلى {name}',
+  'notifications.signature.button': 'اختبر التوقيع',
+  'notifications.signature.aria': 'اختبر توقيع القناة {name}',
+  'notifications.signature.accepted.title': 'قبلت {name} طلبًا بتوقيع خاطئ',
+  'notifications.signature.accepted.body':
+    'المستقبل لا يتحقق من التوقيع، فيستطيع أي شخص يعرف العنوان أن يرسل إليه رسائل مزيفة. اجعل المستقبل يتحقق من توقيع كل طلب ويرفض ما لا يطابقه.',
+  'notifications.signature.rejected.title': 'رفضت {name} طلبًا بتوقيع خاطئ',
+  'notifications.signature.rejected.body': 'المستقبل يتحقق من التوقيع. لا يلزم شيء آخر.',
+  'notifications.signature.unreachable.title': 'لم نستطع فحص توقيع {name}',
+  'notifications.signature.unreachable.body': 'لم يصل رد: العنوان محجوب، أو المستقبل متوقف، أو حوّل الطلب إلى عنوان آخر. تحقق من العنوان ثم أعد المحاولة.',
+  'notifications.signature.failed': 'لم نختبر توقيع {name}',
 
   'notifications.remove.button': 'احذف',
   'notifications.remove.aria': 'احذف القناة {name}',

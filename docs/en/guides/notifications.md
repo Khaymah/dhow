@@ -18,7 +18,7 @@ Dhow tells you when something needs you: a deployment failed, a deployment waits
 
 The account events reach the channels of the **organization** (not the channels of a project). The first sign-in of an account is not announced. A user also gets an email about a sign-in from a new device, in their own language, whatever the channels say. The account events also reach the inbox of the member they concern (see "The notification inbox").
 
-A message carries names and numbers only: the project, the environment, the branch, the run number, the status, a short reason code and a link to the page in Dhow. It never carries log lines, variable values, tokens or a full IP address. For an account event it shows the browser and the system, and the network part of the address (`203.0.113.0/24`).
+A message carries names and numbers only: the project, the environment, the branch, the run number, the status, a short reason code and a link to the page in Dhow. It never carries log lines, variable values, tokens or any part of an IP address. For an account event it shows the browser and the system only. The address stays in the audit log, and in the email that reaches the account owner.
 
 ## Channels
 
@@ -78,6 +78,7 @@ The notification inbox is a page in Dhow (`/notifications`) that gathers your no
 - **The signing secret** shows once after you create the webhook, or after "New secret". Copy it before you press "I am done". After that it stays nowhere: not in the page, not in the address, not in the memory of the browser.
 - **The rules.** The button "Rules" in the row of a channel: the events, the statuses and the environments, and the member roles for the email and inbox channels.
 - **A test message.** The button "Send a test message" queues it, and it shows in the delivery log. After 5 messages in a minute the page shows the limit and a countdown.
+- **Signature test.** The button "Test the signature" shows only in the row of a webhook channel. Dhow sends one request with a signature that is wrong on purpose: the event is `notification.signature_test`, the status is `test`, and it holds no project or run data. The address goes through the same checks as any delivery. If the receiver answers `2xx`, a warning appears: the receiver does not verify the signature, so anyone who knows the address can send it fake messages. If it refuses the request with any answer that is not `2xx`, that is the good result. If no answer comes (a blocked address, a timeout, a refused connection or a redirect), a message says the check did not happen. The button shares the limit of the test message, and the audit log records it as `notification.signature_tested` with its result only.
 - **The delivery log.** The state of each message, how many times it tried and the last code, and a button "Try again" for the messages that failed for good. Only whoever manages channels sees it.
 - **The personal mute.** In the preferences page: "Stop channel emails to my address".
 - **Read only.** Whoever does not manage channels (a Developer or a Viewer) reads the channels and their rules and does not see the buttons that create, test or delete.
@@ -162,7 +163,7 @@ Dhow checks the address of a webhook when you save it **and again at every send*
 | `422 CHANNEL_HOST_NOT_ALLOWED` | The address is not `https`, has a user name, or writes the host as a number. For Slack and Discord: the address is not an address of the service itself |
 | `409 CHANNEL_VERSION_CONFLICT` | Someone changed the channel after you opened it. Reload and try again |
 | `409 CHANNEL_DISABLED` | The channel stopped. Check `DisabledReason`, fix the cause and turn it on again |
-| `429 TEST_RATE_LIMITED` | More than 5 test messages in a minute for one channel, 10 for one user, or 20 for the organization |
+| `429 TEST_RATE_LIMITED` | More than 5 test messages in a minute for one channel, 10 for one user, or 20 for the organization. "Test the signature" counts toward the limits of the user and the organization |
 | A delivery `dead` with `blocked` | The address was refused at send time. The name now points to a private address |
 | A delivery `dead` with `http_status` | The receiver answered with an error. `LastStatus` shows which one. For chat channels: `404` means a deleted webhook or a wrong token, and `401` a revoked bot token |
 | A delivery `dead` with `mail_disabled` | The server has no SMTP settings, so it cannot send email |

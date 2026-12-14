@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	streams "github.com/Khaymah/dhow/apps/server/internal/Core/Streams"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 	models "github.com/Khaymah/dhow/apps/server/internal/Modules/Jobs/Models"
 )
@@ -145,6 +146,8 @@ func (ls *LogStream) Serve(w http.ResponseWriter) error {
 	s := ls.service
 	wake, unsubscribe := s.hub.subscribeLog(ls.attempt.Id)
 	defer unsubscribe()
+	revoked := s.revoke.Watch(ls.req.Organization)
+	defer revoked.Stop()
 	out := &eventWriter{w: w, rc: http.NewResponseController(w), wait: s.wait}
 	if err := out.start(); err != nil {
 		return nil
@@ -154,7 +157,10 @@ func (ls *LogStream) Serve(w http.ResponseWriter) error {
 	last := ls.after
 	var sent *models.LogStatus
 	for {
-		done, err := ls.pump(out, &last, &sent)
+		done, err := ls.pump(out, revoked, &last, &sent)
+		if errors.Is(err, errAccessLost) {
+			return nil
+		}
 		if err != nil {
 			ls.closed(err)
 			return nil
@@ -167,6 +173,10 @@ func (ls *LogStream) Serve(w http.ResponseWriter) error {
 			return nil
 		case <-s.stop:
 			return nil
+		case <-revoked.Changed():
+			if err := ls.req.Reauthorize(ls.ctx); err != nil {
+				return nil
+			}
 		case <-wake:
 		case <-tick.C:
 			if err := ls.req.Reauthorize(ls.ctx); err != nil {
@@ -188,7 +198,23 @@ func (ls *LogStream) closed(err error) {
 		"attempt_id", ls.attempt.Id.String(), "slow_client", errors.Is(err, os.ErrDeadlineExceeded), "error", err)
 }
 
-func (ls *LogStream) pump(out *eventWriter, last *int64, sent **models.LogStatus) (bool, error) {
+var errAccessLost = errors.New("the member lost access to the log")
+
+func (ls *LogStream) checkRevoked(revoked *streams.Watch) error {
+	select {
+	case <-revoked.Changed():
+		if err := ls.req.Reauthorize(ls.ctx); err != nil {
+			return errAccessLost
+		}
+	default:
+	}
+	return nil
+}
+
+func (ls *LogStream) pump(out *eventWriter, revoked *streams.Watch, last *int64, sent **models.LogStatus) (bool, error) {
+	if err := ls.checkRevoked(revoked); err != nil {
+		return false, err
+	}
 	st, err := ls.service.attemptState(ls.ctx, ls.req.Organization, ls.attempt.Id)
 	if err != nil {
 		return false, err
@@ -201,6 +227,9 @@ func (ls *LogStream) pump(out *eventWriter, last *int64, sent **models.LogStatus
 		*sent = &status
 	}
 	for {
+		if err := ls.checkRevoked(revoked); err != nil {
+			return false, err
+		}
 		chunks, err := ls.service.readChunks(ls.ctx, ls.req.Organization, ls.attempt, *last+1, config.LogStreamBatchRows, config.LogStreamBatchBytes)
 		if err != nil {
 			return false, err

@@ -7,14 +7,21 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
+
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	auth "github.com/Khaymah/dhow/apps/server/internal/Core/Auth"
 	apperrors "github.com/Khaymah/dhow/apps/server/internal/Core/Errors"
 	policy "github.com/Khaymah/dhow/apps/server/internal/Core/Policy"
 	gen "github.com/Khaymah/dhow/apps/server/internal/Modules/Jobs/Gen"
 	models "github.com/Khaymah/dhow/apps/server/internal/Modules/Jobs/Models"
 )
 
-const messageLogsLoaded = "jobs.logs.loaded"
+const (
+	messageLogsLoaded    = "jobs.logs.loaded"
+	messageExportStarted = "jobs.logs.exportStarted"
+	messageExportLoaded  = "jobs.logs.exportLoaded"
+)
 
 func attemptParam(v *int) (*int, error) {
 	if v != nil && (*v < 1 || *v > math.MaxInt32) {
@@ -79,15 +86,32 @@ func (c *Controller) GetJobLogs(ctx context.Context, req gen.GetJobLogsRequestOb
 	return gen.GetJobLogs200JSONResponse{Success: true, Message: ptrOf(messageLogsLoaded), Data: &data}, nil
 }
 
-func (c *Controller) DownloadJobLog(ctx context.Context, req gen.DownloadJobLogRequestObject) (gen.DownloadJobLogResponseObject, error) {
+func (c *Controller) logReauthorizer(org, job uuid.UUID) func(ctx context.Context) error {
+	return func(ctx context.Context) error {
+		if err := c.guard.Reauthorize(ctx, policy.LogRead, org); err != nil {
+			return err
+		}
+		return c.authorizeJob(ctx, policy.LogRead, org, job)
+	}
+}
+
+func (c *Controller) authorizeLogRead(ctx context.Context, org, job uuid.UUID) (auth.Principal, error) {
 	p, err := principalOf(ctx)
 	if err != nil {
-		return nil, err
+		return auth.Principal{}, err
 	}
 	if err := c.service.AllowLogRead(p.UserID); err != nil {
-		return nil, err
+		return auth.Principal{}, err
 	}
-	if err := c.authorizeJob(ctx, policy.LogRead, req.Id, req.JobId); err != nil {
+	if err := c.authorizeJob(ctx, policy.LogRead, org, job); err != nil {
+		return auth.Principal{}, err
+	}
+	return p, nil
+}
+
+func (c *Controller) DownloadJobLog(ctx context.Context, req gen.DownloadJobLogRequestObject) (gen.DownloadJobLogResponseObject, error) {
+	p, err := c.authorizeLogRead(ctx, req.Id, req.JobId)
+	if err != nil {
 		return nil, err
 	}
 	attempt, err := attemptParam(req.Params.Attempt)
@@ -98,15 +122,64 @@ func (c *Controller) DownloadJobLog(ctx context.Context, req gen.DownloadJobLogR
 	if err != nil {
 		return nil, err
 	}
-	return rawLogResponse{raw: raw}, nil
+	return downloadResponse{download: raw, reauthorize: c.logReauthorizer(req.Id, req.JobId)}, nil
 }
 
-type rawLogResponse struct {
-	raw *RawLog
+type downloadResponse struct {
+	download    *Download
+	reauthorize func(ctx context.Context) error
 }
 
-func (r rawLogResponse) VisitDownloadJobLogResponse(w http.ResponseWriter) error {
-	return r.raw.Serve(w)
+func (r downloadResponse) VisitDownloadJobLogResponse(w http.ResponseWriter) error {
+	return r.download.Serve(w, r.reauthorize)
+}
+
+func (r downloadResponse) VisitDownloadJobLogExportResponse(w http.ResponseWriter) error {
+	return r.download.Serve(w, r.reauthorize)
+}
+
+func exportToGen(e models.LogExport) *gen.JobLogExport {
+	return &gen.JobLogExport{Id: e.ID, Attempt: e.Attempt, State: gen.JobLogExportState(e.State), Bytes: e.Bytes, ExpiresAt: e.ExpiresAt}
+}
+
+func (c *Controller) CreateJobLogExport(ctx context.Context, req gen.CreateJobLogExportRequestObject) (gen.CreateJobLogExportResponseObject, error) {
+	p, err := c.authorizeLogRead(ctx, req.Id, req.JobId)
+	if err != nil {
+		return nil, err
+	}
+	attempt, err := attemptParam(req.Params.Attempt)
+	if err != nil {
+		return nil, err
+	}
+	export, err := c.service.StartExport(ctx, p.UserID, req.Id, req.JobId, attempt)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateJobLogExport202JSONResponse{Success: true, Message: ptrOf(messageExportStarted), Data: exportToGen(export)}, nil
+}
+
+func (c *Controller) GetJobLogExport(ctx context.Context, req gen.GetJobLogExportRequestObject) (gen.GetJobLogExportResponseObject, error) {
+	p, err := c.authorizeLogRead(ctx, req.Id, req.JobId)
+	if err != nil {
+		return nil, err
+	}
+	export, err := c.service.GetExport(ctx, p.UserID, req.Id, req.JobId, req.ExportId)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetJobLogExport200JSONResponse{Success: true, Message: ptrOf(messageExportLoaded), Data: exportToGen(export)}, nil
+}
+
+func (c *Controller) DownloadJobLogExport(ctx context.Context, req gen.DownloadJobLogExportRequestObject) (gen.DownloadJobLogExportResponseObject, error) {
+	p, err := c.authorizeLogRead(ctx, req.Id, req.JobId)
+	if err != nil {
+		return nil, err
+	}
+	file, err := c.service.OpenExport(ctx, p.UserID, req.Id, req.JobId, req.ExportId)
+	if err != nil {
+		return nil, err
+	}
+	return downloadResponse{download: file, reauthorize: c.logReauthorizer(req.Id, req.JobId)}, nil
 }
 
 func (c *Controller) StreamJobLogs(ctx context.Context, req gen.StreamJobLogsRequestObject) (gen.StreamJobLogsResponseObject, error) {

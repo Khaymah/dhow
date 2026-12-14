@@ -194,6 +194,13 @@ func expected(rule policy.Rule, p principal) outcome {
 	return forbidden
 }
 
+func deniedBy(rule policy.Rule, res apptest.Response) bool {
+	if strings.Contains(rule.Path, "{exportId}") && res.Error != nil && res.Error.Code == "NOT_FOUND" {
+		return false
+	}
+	return policyFailure(res)
+}
+
 func policyFailure(res apptest.Response) bool {
 	if res.Error == nil {
 		return false
@@ -206,9 +213,11 @@ func policyFailure(res apptest.Response) bool {
 	}
 }
 
+const missingExportID = "00000000-0000-7000-8000-0000000000e1"
+
 func requestFor(rule policy.Rule, fx fixture, c *apptest.Client) apptest.Request {
 	path := strings.NewReplacer(
-		"{id}", fx.orgA, "{runnerId}", fx.runnerID, "{tokenId}", fx.tokenID, "{jobId}", fx.jobID, "{providerId}", "corp", "{applicationId}", "00000000-0000-7000-8000-000000000009",
+		"{id}", fx.orgA, "{runnerId}", fx.runnerID, "{tokenId}", fx.tokenID, "{jobId}", fx.jobID, "{exportId}", missingExportID, "{providerId}", "corp", "{applicationId}", "00000000-0000-7000-8000-000000000009",
 	).Replace(rule.Path)
 	if strings.HasPrefix(rule.Path, "/organizations/{id}/") && !strings.Contains(rule.Path, "{runnerId}") && !strings.Contains(rule.Path, "{tokenId}") &&
 		!strings.Contains(rule.Path, "{jobId}") {
@@ -247,6 +256,8 @@ func requestFor(rule policy.Rule, fx fixture, c *apptest.Client) apptest.Request
 		req.Body = map[string]string{"SetupToken": "x", "OwnerName": "x", "Email": "x@example.com", "Password": "x", "OrganizationName": "x", "OrganizationSlug": "x"}
 	case rule.Method == http.MethodPut && rule.Path == "/me/password":
 		req.Body = map[string]string{"CurrentPassword": "not the current one", "NewPassword": "a brand new passphrase"}
+	case rule.Method == http.MethodPost && rule.Path == "/system/live-stream-report":
+		req.Body = map[string]string{"Verdict": "Reached"}
 	case rule.Method == http.MethodPut && rule.Path == "/me/release-notes-seen":
 		req.Body = map[string]string{"Version": "1.0.0"}
 	case rule.Method == http.MethodPost && rule.Path == "/organizations/{id}/runner-registration-tokens":
@@ -280,7 +291,7 @@ func TestRouteTable(t *testing.T) {
 				res := c.Do(requestFor(rule, fx, c))
 				want := expected(rule, p)
 				if want == allowed {
-					assert.False(t, policyFailure(res), "must pass authorization, got %d %s", res.Status, res.Raw)
+					assert.False(t, deniedBy(rule, res), "must pass authorization, got %d %s", res.Status, res.Raw)
 					assert.Less(t, res.Status, 500, string(res.Raw))
 					return
 				}

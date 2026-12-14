@@ -240,7 +240,7 @@ func TestARowInUseIsSkipped(t *testing.T) {
 }
 
 func TestRetentionCoversTheFixedTableList(t *testing.T) {
-	assert.Equal(t, []string{"LoginThrottles", "RunnerThrottles", "AuthChallenges", "OidcFlows", "Invitations", "SetupTokens", "RateLimits", "NotificationOutbox", "SecretVersions"}, retention.Tables())
+	assert.Equal(t, []string{"LoginThrottles", "RunnerThrottles", "AuthChallenges", "OidcFlows", "Invitations", "SetupTokens", "RateLimits", "NotificationOutbox", "SecretVersions", "AuditEvents"}, retention.Tables())
 }
 
 func TestWithoutAClockRetentionUsesTheDatabaseTime(t *testing.T) {

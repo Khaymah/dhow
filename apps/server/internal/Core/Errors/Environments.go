@@ -11,10 +11,12 @@ const (
 	KeyReviewerNotEligible         = "errors.reviewerNotEligible"
 
 	CodeSelfReviewNotAllowed      = "SELF_REVIEW_NOT_ALLOWED"
+	CodeGitIdentityNotLinked      = "GIT_IDENTITY_NOT_LINKED"
 	CodeReviewerNeedsSecondFactor = "REVIEWER_NEEDS_SECOND_FACTOR"
 	CodeApprovalNotPending        = "APPROVAL_NOT_PENDING"
 	CodeBypassNotAllowed          = "BYPASS_NOT_ALLOWED"
 	KeySelfReviewNotAllowed       = "errors.selfReviewNotAllowed"
+	KeyGitIdentityNotLinked       = "errors.gitIdentityNotLinked"
 	KeyReviewerNeedsSecondFactor  = "errors.reviewerNeedsSecondFactor"
 	KeyApprovalNotPending         = "errors.approvalNotPending"
 	KeyBypassNotAllowed           = "errors.bypassNotAllowed"
@@ -22,6 +24,10 @@ const (
 
 func SelfReviewNotAllowed() *AppError {
 	return New(http.StatusForbidden, CodeSelfReviewNotAllowed, KeySelfReviewNotAllowed)
+}
+
+func GitIdentityNotLinked() *AppError {
+	return New(http.StatusForbidden, CodeGitIdentityNotLinked, KeyGitIdentityNotLinked)
 }
 
 func ReviewerNeedsSecondFactor() *AppError {

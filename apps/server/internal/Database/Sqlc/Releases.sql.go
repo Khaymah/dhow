@@ -92,7 +92,7 @@ func (q *Queries) FinishRelease(ctx context.Context, arg FinishReleaseParams) er
 }
 
 const getRelease = `-- name: GetRelease :one
-SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs"
+SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs", "ProbeAttempts", "ProbedAt", "RollbackRetriedAt"
 FROM "DeploymentReleases"
 WHERE "TargetId" = $1 AND "ReleaseId" = $2 AND "OrganizationId" = $3 AND NOT "IsDeleted"
 `
@@ -131,12 +131,15 @@ func (q *Queries) GetRelease(ctx context.Context, arg GetReleaseParams) (Deploym
 		&i.FinishedAt,
 		&i.RestoredReleaseId,
 		&i.HealthInputs,
+		&i.ProbeAttempts,
+		&i.ProbedAt,
+		&i.RollbackRetriedAt,
 	)
 	return i, err
 }
 
 const getReleaseForUpdate = `-- name: GetReleaseForUpdate :one
-SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs"
+SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs", "ProbeAttempts", "ProbedAt", "RollbackRetriedAt"
 FROM "DeploymentReleases"
 WHERE "TargetId" = $1 AND "ReleaseId" = $2 AND "OrganizationId" = $3 AND NOT "IsDeleted"
 FOR UPDATE
@@ -176,12 +179,15 @@ func (q *Queries) GetReleaseForUpdate(ctx context.Context, arg GetReleaseForUpda
 		&i.FinishedAt,
 		&i.RestoredReleaseId,
 		&i.HealthInputs,
+		&i.ProbeAttempts,
+		&i.ProbedAt,
+		&i.RollbackRetriedAt,
 	)
 	return i, err
 }
 
 const getRunningReleaseOfTarget = `-- name: GetRunningReleaseOfTarget :one
-SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."DeploymentId", r."RunJobId", r."JobId", r."LeaseId", r."TargetId", r."StepIndex", r."Kind", r."ReleaseId", r."PreviousReleaseId", r."ArtifactDigest", r."BatchSize", r."State", r."FailedHostId", r."RollbackReason", r."Message", r."StartedAt", r."FinishedAt", r."RestoredReleaseId", r."HealthInputs"
+SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."DeploymentId", r."RunJobId", r."JobId", r."LeaseId", r."TargetId", r."StepIndex", r."Kind", r."ReleaseId", r."PreviousReleaseId", r."ArtifactDigest", r."BatchSize", r."State", r."FailedHostId", r."RollbackReason", r."Message", r."StartedAt", r."FinishedAt", r."RestoredReleaseId", r."HealthInputs", r."ProbeAttempts", r."ProbedAt", r."RollbackRetriedAt"
 FROM "DeploymentReleases" r
 WHERE r."TargetId" = $1 AND r."OrganizationId" = $2 AND r."State" = 'running' AND NOT r."IsDeleted"
 FOR UPDATE OF r
@@ -220,6 +226,9 @@ func (q *Queries) GetRunningReleaseOfTarget(ctx context.Context, arg GetRunningR
 		&i.FinishedAt,
 		&i.RestoredReleaseId,
 		&i.HealthInputs,
+		&i.ProbeAttempts,
+		&i.ProbedAt,
+		&i.RollbackRetriedAt,
 	)
 	return i, err
 }
@@ -234,7 +243,7 @@ VALUES (
     $10::text, $11::bytea, $12, $13::text,
     $14, $15, $15, $15
 )
-RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs"
+RETURNING "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs", "ProbeAttempts", "ProbedAt", "RollbackRetriedAt"
 `
 
 type InsertReleaseParams struct {
@@ -299,6 +308,9 @@ func (q *Queries) InsertRelease(ctx context.Context, arg InsertReleaseParams) (D
 		&i.FinishedAt,
 		&i.RestoredReleaseId,
 		&i.HealthInputs,
+		&i.ProbeAttempts,
+		&i.ProbedAt,
+		&i.RollbackRetriedAt,
 	)
 	return i, err
 }
@@ -343,7 +355,7 @@ func (q *Queries) IsLeaseActive(ctx context.Context, leaseID uuid.UUID) (bool, e
 }
 
 const listDeploymentReleases = `-- name: ListDeploymentReleases :many
-SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs"
+SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs", "ProbeAttempts", "ProbedAt", "RollbackRetriedAt"
 FROM "DeploymentReleases"
 WHERE "DeploymentId" = $1 AND "OrganizationId" = $2 AND NOT "IsDeleted"
 ORDER BY "CreatedAt", "Id"
@@ -388,6 +400,9 @@ func (q *Queries) ListDeploymentReleases(ctx context.Context, arg ListDeployment
 			&i.FinishedAt,
 			&i.RestoredReleaseId,
 			&i.HealthInputs,
+			&i.ProbeAttempts,
+			&i.ProbedAt,
+			&i.RollbackRetriedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -506,7 +521,7 @@ func (q *Queries) ListTargetReleaseHosts(ctx context.Context, arg ListTargetRele
 }
 
 const listTargetReleases = `-- name: ListTargetReleases :many
-SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs"
+SELECT "Id", "CreatedAt", "UpdatedAt", "IsDeleted", "OrganizationId", "DeploymentId", "RunJobId", "JobId", "LeaseId", "TargetId", "StepIndex", "Kind", "ReleaseId", "PreviousReleaseId", "ArtifactDigest", "BatchSize", "State", "FailedHostId", "RollbackReason", "Message", "StartedAt", "FinishedAt", "RestoredReleaseId", "HealthInputs", "ProbeAttempts", "ProbedAt", "RollbackRetriedAt"
 FROM "DeploymentReleases"
 WHERE "TargetId" = $1 AND "OrganizationId" = $2 AND NOT "IsDeleted"
 ORDER BY "StartedAt" DESC, "Id" DESC
@@ -553,6 +568,9 @@ func (q *Queries) ListTargetReleases(ctx context.Context, arg ListTargetReleases
 			&i.FinishedAt,
 			&i.RestoredReleaseId,
 			&i.HealthInputs,
+			&i.ProbeAttempts,
+			&i.ProbedAt,
+			&i.RollbackRetriedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -566,7 +584,7 @@ func (q *Queries) ListTargetReleases(ctx context.Context, arg ListTargetReleases
 
 const lockReleaseLease = `-- name: LockReleaseLease :one
 SELECT l."Id" AS "LeaseId", l."JobId", l."OrganizationId", j."Spec", rj."Id" AS "RunJobId", d."Id" AS "DeploymentId",
-       l."RunnerId", pr."TriggeredByUserId", pr."Actor" AS "RunActor"
+       l."RunnerId", pr."TriggeredByUserId"
 FROM "Leases" l
 JOIN "Jobs" j ON j."Id" = l."JobId"
 LEFT JOIN "RunJobs" rj ON rj."Id" = j."OriginId" AND rj."OrganizationId" = j."OrganizationId" AND j."OriginKind" = 'pipeline'
@@ -592,7 +610,6 @@ type LockReleaseLeaseRow struct {
 	DeploymentId      *uuid.UUID
 	RunnerId          uuid.UUID
 	TriggeredByUserId *uuid.UUID
-	RunActor          pgtype.Text
 }
 
 func (q *Queries) LockReleaseLease(ctx context.Context, arg LockReleaseLeaseParams) (LockReleaseLeaseRow, error) {
@@ -607,13 +624,12 @@ func (q *Queries) LockReleaseLease(ctx context.Context, arg LockReleaseLeasePara
 		&i.DeploymentId,
 		&i.RunnerId,
 		&i.TriggeredByUserId,
-		&i.RunActor,
 	)
 	return i, err
 }
 
 const lockRunningReleasesOfRun = `-- name: LockRunningReleasesOfRun :many
-SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."DeploymentId", r."RunJobId", r."JobId", r."LeaseId", r."TargetId", r."StepIndex", r."Kind", r."ReleaseId", r."PreviousReleaseId", r."ArtifactDigest", r."BatchSize", r."State", r."FailedHostId", r."RollbackReason", r."Message", r."StartedAt", r."FinishedAt", r."RestoredReleaseId", r."HealthInputs"
+SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."DeploymentId", r."RunJobId", r."JobId", r."LeaseId", r."TargetId", r."StepIndex", r."Kind", r."ReleaseId", r."PreviousReleaseId", r."ArtifactDigest", r."BatchSize", r."State", r."FailedHostId", r."RollbackReason", r."Message", r."StartedAt", r."FinishedAt", r."RestoredReleaseId", r."HealthInputs", r."ProbeAttempts", r."ProbedAt", r."RollbackRetriedAt"
 FROM "DeploymentReleases" r
 JOIN "Deployments" d ON d."Id" = r."DeploymentId"
 JOIN "RunJobs" rj ON rj."Id" = r."RunJobId"
@@ -662,6 +678,9 @@ func (q *Queries) LockRunningReleasesOfRun(ctx context.Context, arg LockRunningR
 			&i.FinishedAt,
 			&i.RestoredReleaseId,
 			&i.HealthInputs,
+			&i.ProbeAttempts,
+			&i.ProbedAt,
+			&i.RollbackRetriedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -674,7 +693,7 @@ func (q *Queries) LockRunningReleasesOfRun(ctx context.Context, arg LockRunningR
 }
 
 const lockStaleRunningReleases = `-- name: LockStaleRunningReleases :many
-SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."DeploymentId", r."RunJobId", r."JobId", r."LeaseId", r."TargetId", r."StepIndex", r."Kind", r."ReleaseId", r."PreviousReleaseId", r."ArtifactDigest", r."BatchSize", r."State", r."FailedHostId", r."RollbackReason", r."Message", r."StartedAt", r."FinishedAt", r."RestoredReleaseId", r."HealthInputs"
+SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."DeploymentId", r."RunJobId", r."JobId", r."LeaseId", r."TargetId", r."StepIndex", r."Kind", r."ReleaseId", r."PreviousReleaseId", r."ArtifactDigest", r."BatchSize", r."State", r."FailedHostId", r."RollbackReason", r."Message", r."StartedAt", r."FinishedAt", r."RestoredReleaseId", r."HealthInputs", r."ProbeAttempts", r."ProbedAt", r."RollbackRetriedAt"
 FROM "DeploymentReleases" r
 WHERE r."State" = 'running' AND NOT r."IsDeleted"
   AND NOT EXISTS (SELECT 1
@@ -719,6 +738,9 @@ func (q *Queries) LockStaleRunningReleases(ctx context.Context) ([]DeploymentRel
 			&i.FinishedAt,
 			&i.RestoredReleaseId,
 			&i.HealthInputs,
+			&i.ProbeAttempts,
+			&i.ProbedAt,
+			&i.RollbackRetriedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -731,7 +753,7 @@ func (q *Queries) LockStaleRunningReleases(ctx context.Context) ([]DeploymentRel
 }
 
 const lockSucceededReleasesOfFailedJobs = `-- name: LockSucceededReleasesOfFailedJobs :many
-SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."DeploymentId", r."RunJobId", r."JobId", r."LeaseId", r."TargetId", r."StepIndex", r."Kind", r."ReleaseId", r."PreviousReleaseId", r."ArtifactDigest", r."BatchSize", r."State", r."FailedHostId", r."RollbackReason", r."Message", r."StartedAt", r."FinishedAt", r."RestoredReleaseId", r."HealthInputs"
+SELECT r."Id", r."CreatedAt", r."UpdatedAt", r."IsDeleted", r."OrganizationId", r."DeploymentId", r."RunJobId", r."JobId", r."LeaseId", r."TargetId", r."StepIndex", r."Kind", r."ReleaseId", r."PreviousReleaseId", r."ArtifactDigest", r."BatchSize", r."State", r."FailedHostId", r."RollbackReason", r."Message", r."StartedAt", r."FinishedAt", r."RestoredReleaseId", r."HealthInputs", r."ProbeAttempts", r."ProbedAt", r."RollbackRetriedAt"
 FROM "DeploymentReleases" r
 JOIN "Deployments" d ON d."Id" = r."DeploymentId"
 JOIN "RunJobs" rj ON rj."Id" = r."RunJobId"
@@ -780,6 +802,9 @@ func (q *Queries) LockSucceededReleasesOfFailedJobs(ctx context.Context, arg Loc
 			&i.FinishedAt,
 			&i.RestoredReleaseId,
 			&i.HealthInputs,
+			&i.ProbeAttempts,
+			&i.ProbedAt,
+			&i.RollbackRetriedAt,
 		); err != nil {
 			return nil, err
 		}

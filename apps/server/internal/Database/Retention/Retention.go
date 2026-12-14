@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	auditanchor "github.com/Khaymah/dhow/apps/server/internal/Core/AuditAnchor"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 )
 
@@ -54,12 +55,14 @@ func Tables() []string {
 	for _, p := range purges {
 		out = append(out, p.table)
 	}
-	return out
+	return append(out, auditTable)
 }
 
 type Options struct {
 	Pool       *pgxpool.Pool
 	NotifyDays int
+	AuditDays  int
+	Anchors    auditanchor.Keys
 	Log        *slog.Logger
 	Now        func() time.Time
 	Batch      int
@@ -69,6 +72,8 @@ type Options struct {
 type Runner struct {
 	pool       *pgxpool.Pool
 	notifyDays int
+	auditDays  int
+	anchors    auditanchor.Keys
 	log        *slog.Logger
 	now        func() time.Time
 	batch      int32
@@ -91,7 +96,7 @@ func New(o Options) *Runner {
 		maxBatches = config.RetentionMaxBatches
 	}
 	return &Runner{
-		pool: o.Pool, log: o.Log, now: o.Now, maxBatches: maxBatches, notifyDays: o.NotifyDays,
+		pool: o.Pool, log: o.Log, now: o.Now, maxBatches: maxBatches, notifyDays: o.NotifyDays, auditDays: o.AuditDays, anchors: o.Anchors,
 		batch: int32(batch),
 	}
 }
@@ -123,6 +128,12 @@ func (r *Runner) Run(ctx context.Context) (report Report, err error) {
 		if err := r.purgeTable(ctx, q, p, now.Add(-r.periodOf(p)), &report); err != nil {
 			return report, err
 		}
+	}
+	if err := r.purgeAudit(ctx, conn, now, &report); err != nil {
+		return report, err
+	}
+	if _, err := r.resignAudit(ctx, conn); err != nil {
+		return report, err
 	}
 	return report, nil
 }

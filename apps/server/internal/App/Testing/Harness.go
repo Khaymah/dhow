@@ -143,34 +143,34 @@ func NewWithPool(t *testing.T, pool *pgxpool.Pool) *Env {
 }
 
 type Options struct {
-	Pool           *pgxpool.Pool
-	UpdateFeed     *updatefeed.Client
-	UpdateHelper   updates.Helper
-	Version        string
-	Params         *auth.Params
-	Mailer         mailer.Sender
-	Profile        func(*config.Config)
-	Clock          *Clock
-	OidcTransport  http.RoundTripper
-	Secrets        *FakeSecrets
-	Triggers       triggers.Sink
-	GitLookup      netguard.Lookup
-	GitDial        netguard.DialFunc
-	NotifyLookup   netguard.Lookup
-	NotifyDial     netguard.DialFunc
-	NotifyTLS      *tls.Config
-	Definitions    pipelines.Definitions
-	Images         pipelines.ImageResolver
-	CheckoutImage  string
-	DeploySSHImage string
-	RegistryTLS    *tls.Config
-	GitHubTLS      *tls.Config
-	GitLabTLS      *tls.Config
-	NoManualJobs   bool
-	PinBudget      time.Duration
-
+	Pool               *pgxpool.Pool
+	UpdateFeed         *updatefeed.Client
+	UpdateHelper       updates.Helper
+	Version            string
+	Params             *auth.Params
+	Mailer             mailer.Sender
+	Profile            func(*config.Config)
+	Clock              *Clock
+	OidcTransport      http.RoundTripper
+	Secrets            *FakeSecrets
+	Triggers           triggers.Sink
+	GitLookup          netguard.Lookup
+	GitDial            netguard.DialFunc
+	NotifyLookup       netguard.Lookup
+	NotifyDial         netguard.DialFunc
+	NotifyTLS          *tls.Config
+	Definitions        pipelines.Definitions
+	Images             pipelines.ImageResolver
+	CheckoutImage      string
+	DeploySSHImage     string
+	RegistryTLS        *tls.Config
+	GitHubTLS          *tls.Config
+	GitLabTLS          *tls.Config
+	NoManualJobs       bool
+	PinBudget          time.Duration
 	LogStreamWriteWait time.Duration
 	LogReadWait        time.Duration
+	Export             app.ExportSettings
 }
 
 func NewWithPoolAndParams(t *testing.T, pool *pgxpool.Pool, params auth.Params) *Env {
@@ -225,7 +225,7 @@ func NewWithOptions(t *testing.T, o Options) *Env {
 	infra := app.Infra{
 		Config: cfg, Log: log, Pool: pool, Migrations: fakeMigrations{}, Build: buildinfo.Info{Version: cmp.Or(o.Version, "test"), Commit: "test"},
 		Breach: breach, HashParams: &params, Now: clock.Now, Mailer: o.Mailer, OidcTransport: o.OidcTransport,
-		LogStreamWriteWait: o.LogStreamWriteWait, LogReadWait: o.LogReadWait, Triggers: o.Triggers, GitLookup: o.GitLookup, GitDial: o.GitDial,
+		LogStreamWriteWait: o.LogStreamWriteWait, LogReadWait: o.LogReadWait, Export: o.Export, Triggers: o.Triggers, GitLookup: o.GitLookup, GitDial: o.GitDial,
 		NotifyLookup: o.NotifyLookup, NotifyDial: o.NotifyDial, NotifyTLS: o.NotifyTLS,
 		Definitions: o.Definitions, Images: o.Images, CheckoutImage: o.CheckoutImage, DeploySSHImage: cmp.Or(o.DeploySSHImage, TestDeploySSHImage), RegistryTLS: o.RegistryTLS, GitHubTLS: o.GitHubTLS, GitLabTLS: o.GitLabTLS, ManualJobs: !o.NoManualJobs,
 		PinBudget: o.PinBudget, UpdateFeed: o.UpdateFeed,

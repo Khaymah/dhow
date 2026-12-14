@@ -174,7 +174,7 @@ func TestEveryValueWorksAfterTheServerSecretKeyChanges(t *testing.T) {
 }
 
 var notSealed = map[string]string{
-	"ApiTokens.TokenHash": "hash", "AuditEvents.Hash": "hash", "AuditEvents.PrevHash": "hash", "AuthChallenges.DeviceHash": "hash",
+	"ApiTokens.TokenHash": "hash", "AuditAnchors.LastHash": "hash", "AuditAnchors.Mac": "an HMAC of the anchor", "AuditEvents.Hash": "hash", "AuditEvents.PrevHash": "hash", "AuthChallenges.DeviceHash": "hash",
 	"AuthChallenges.TokenHash": "hash", "GitSetupFlows.StateHash": "hash", "Invitations.TokenHash": "hash", "OidcFlows.DeviceHash": "hash",
 	"OidcFlows.StateHash": "hash", "OidcFlows.TokenHash": "hash", "RecoveryCodes.CodeHash": "hash", "RunnerRegistrationTokens.TokenHash": "hash",
 	"RunnerSessions.TokenHash": "hash", "Sessions.CsrfHash": "hash", "Sessions.TokenHash": "hash", "SetupTokens.TokenHash": "hash",

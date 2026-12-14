@@ -37,10 +37,16 @@ type SourceReader interface {
 	SettingSources() (installer.SettingSources, bool)
 }
 
+type AuditReader interface {
+	AuditFacts(ctx context.Context) (installer.AuditFacts, bool)
+}
+
 type DoctorOptions struct {
+	Audit    AuditReader
 	Feed     FeedReader
 	Hosts    HostReader
 	Sources  SourceReader
+	Stream   StreamReader
 	Host     installer.System
 	StateDir string
 	Clock    ClockSource
@@ -120,6 +126,16 @@ func (s *DoctorService) checks(ctx context.Context, health models.HealthStatus) 
 	if s.opts.Sources != nil {
 		if sources, known := s.opts.Sources.SettingSources(); known {
 			in.Sources = &sources
+		}
+	}
+	if s.opts.Stream != nil {
+		if facts, known := s.opts.Stream.StreamFacts(); known {
+			in.Stream = &facts
+		}
+	}
+	if s.opts.Audit != nil {
+		if facts, known := s.opts.Audit.AuditFacts(ctx); known {
+			in.Audit = &facts
 		}
 	}
 	locale := i18n.LocaleFrom(ctx)

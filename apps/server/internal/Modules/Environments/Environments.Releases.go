@@ -236,9 +236,6 @@ func (sc *reportScope) audit(ctx context.Context, name string, data map[string]s
 	if digest := sc.auditDigest(); digest != "" {
 		data["Digest"] = digest
 	}
-	if sc.lease.RunActor.Valid {
-		data["Actor"] = sc.lease.RunActor.String
-	}
 	return sc.s.bus.Publish(ctx, eventbus.Event{Name: name, Payload: eventbus.Audited{
 		OrganizationIDs: []uuid.UUID{sc.lease.OrganizationId}, ActorUserID: sc.lease.TriggeredByUserId,
 		TargetType: targetRelease, TargetID: sc.rel.Id.String(), Data: data, Tx: sc.q,

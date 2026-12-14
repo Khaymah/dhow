@@ -15,6 +15,8 @@ export const LogViewerEn = {
   'jobs.log.step.collapsed': 'Step collapsed',
   'jobs.log.step.expanded': 'Step expanded',
   'jobs.log.download': 'Download the log',
+  'jobs.log.download.preparing': 'Preparing the file',
+  'jobs.log.download.failed': 'We could not prepare the file. Try again.',
   'jobs.log.link.copy': 'Copy the link of the selected line',
   'jobs.log.link.copied': 'We copied the line link.',
   'jobs.log.link.failed': 'We could not copy the link.',

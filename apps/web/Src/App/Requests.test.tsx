@@ -153,7 +153,7 @@ describe('API requests per page', () => {
     const client = createQueryClient({ retry: false });
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/system/settings'] }))} queryClient={client} />);
     await screen.findByRole('heading', { level: 1, name: Ar['shell.nav.systemSettings'] });
-    const expected = [...SHELL, 'GET /api/v1/instance/settings', 'GET /api/v1/instance/settings/oidc'];
+    const expected = [...SHELL, 'GET /api/v1/instance/settings', 'GET /api/v1/instance/settings/oidc', 'GET /api/v1/system/keys'];
     await settle(client, backend.calls, expected);
 
     expect(repeated(backend.calls)).toEqual([]);

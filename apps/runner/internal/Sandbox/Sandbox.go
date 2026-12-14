@@ -49,6 +49,13 @@ type Resources struct {
 	DiskBytes   int64
 }
 
+type IOLimit struct {
+	Device string
+	MajMin string
+	Bps    int64
+	Iops   int64
+}
+
 type WorkspaceSpec struct {
 	RunnerID  string
 	AttemptID string
@@ -70,6 +77,7 @@ type PrepareSpec struct {
 	Image     string
 	Isolation runnerv1.Isolation
 	Resources Resources
+	IO        IOLimit
 	Dir       string
 	DiskMode  string
 	Egress    []string

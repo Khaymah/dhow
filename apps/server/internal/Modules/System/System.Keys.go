@@ -52,7 +52,7 @@ func keyringToGen(st keys.Status) gen.KeyringStatus {
 	}
 	return gen.KeyringStatus{
 		Provider: st.Provider, ActiveVersion: st.Active, Versions: versions, ToRewrap: st.ToRewrap, LoadedVersions: loaded,
-		LastRotatedAt: st.LastRotatedAt, LastExportedAt: st.LastExportedAt,
+		LastRotatedAt: st.LastRotatedAt, RotatedAt: st.RotatedAt, LastExportedAt: st.LastExportedAt,
 	}
 }
 

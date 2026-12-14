@@ -1447,6 +1447,44 @@ export const HelpContentEn: IHelpContent = {
                     "Type": "text",
                     "Text": "."
                   }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "Old audit events are deleted."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " Events older than "
+                  },
+                  {
+                    "Type": "code",
+                    "Text": "DHOW_AUDIT_RETENTION_DAYS"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " (90 days by default) are deleted for good after the upgrade, and only a backup can bring them back. To keep more, set the variable to a larger value (up to 3650) before upgrading. See "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "install/configuration.md",
+                    "Kind": "doc",
+                    "Text": "Configuration"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " and the "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "security-model.md#9-audit",
+                    "Kind": "doc",
+                    "Text": "security model"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "."
+                  }
                 ]
               ]
             },

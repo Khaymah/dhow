@@ -36,6 +36,8 @@ type Querier interface {
 	ClaimOutbox(ctx context.Context, arg ClaimOutboxParams) (NotificationOutbox, error)
 	ClaimPendingRun(ctx context.Context, arg ClaimPendingRunParams) (PipelineRun, error)
 	ClaimQueuedJob(ctx context.Context, arg ClaimQueuedJobParams) (Job, error)
+	ClaimRollbackRetries(ctx context.Context, arg ClaimRollbackRetriesParams) ([]ClaimRollbackRetriesRow, error)
+	ClaimUnknownReleaseProbes(ctx context.Context, arg ClaimUnknownReleaseProbesParams) ([]ClaimUnknownReleaseProbesRow, error)
 	ClaimUpdateHelperReport(ctx context.Context, requestID string) (int64, error)
 	ClaimUpload(ctx context.Context, arg ClaimUploadParams) (uuid.UUID, error)
 	ClearDataKeyUnreadable(ctx context.Context) (int64, error)
@@ -69,6 +71,7 @@ type Querier interface {
 	CountIngestedArtifacts(ctx context.Context, arg CountIngestedArtifactsParams) (int64, error)
 	CountInstanceSettingSecretsUnder(ctx context.Context, dataKeys [][]byte) (int64, error)
 	CountJobs(ctx context.Context, arg CountJobsParams) (int64, error)
+	CountLiveLogExports(ctx context.Context, arg CountLiveLogExportsParams) (int64, error)
 	CountMatchingRunners(ctx context.Context, arg CountMatchingRunnersParams) (int64, error)
 	CountMembers(ctx context.Context, organizationID uuid.UUID) (int64, error)
 	CountNotificationChannels(ctx context.Context, arg CountNotificationChannelsParams) (int64, error)
@@ -113,6 +116,7 @@ type Querier interface {
 	CountUsersOnlyOnProvider(ctx context.Context, arg CountUsersOnlyOnProviderParams) (int64, error)
 	CountUsersOutsideDomains(ctx context.Context, arg CountUsersOutsideDomainsParams) (int64, error)
 	CountVariablesInScope(ctx context.Context, arg CountVariablesInScopeParams) (int64, error)
+	CreateLogExport(ctx context.Context, arg CreateLogExportParams) (CreateLogExportRow, error)
 	CurrentProviderIssuer(ctx context.Context, provider string) (string, error)
 	DecideApproval(ctx context.Context, arg DecideApprovalParams) (int64, error)
 	DeleteTeam(ctx context.Context, arg DeleteTeamParams) (int64, error)
@@ -131,6 +135,7 @@ type Querier interface {
 	DropOldestPendingAlerts(ctx context.Context, arg DropOldestPendingAlertsParams) (int64, error)
 	DropUpdateHelperRequest(ctx context.Context, requestID string) error
 	DropWebhookPartitions(ctx context.Context, retentionDays int32) (int32, error)
+	EnableAuditPurge(ctx context.Context) error
 	EnableNotificationChannel(ctx context.Context, arg EnableNotificationChannelParams) (NotificationChannel, error)
 	EndAttemptStep(ctx context.Context, arg EndAttemptStepParams) (int64, error)
 	EndBackfillPass(ctx context.Context, arg EndBackfillPassParams) error
@@ -155,10 +160,12 @@ type Querier interface {
 	ExpireArtifacts(ctx context.Context, arg ExpireArtifactsParams) (int64, error)
 	ExpireGitLabFlows(ctx context.Context, arg ExpireGitLabFlowsParams) (int64, error)
 	ExpireIngestedArtifacts(ctx context.Context, batch int32) (int64, error)
+	ExpireLogExports(ctx context.Context, arg ExpireLogExportsParams) ([]uuid.UUID, error)
 	ExpirePreviousDeployKeys(ctx context.Context, now time.Time) (int64, error)
 	ExpireUserAuthChallenges(ctx context.Context, arg ExpireUserAuthChallengesParams) error
 	ExtendLease(ctx context.Context, arg ExtendLeaseParams) (time.Time, error)
 	FailMfaChallenge(ctx context.Context, arg FailMfaChallengeParams) error
+	FailStaleLogExports(ctx context.Context, before time.Time) ([]uuid.UUID, error)
 	FailTimedOutQueuedJobs(ctx context.Context, batch int32) ([]Job, error)
 	FindActiveCheckRun(ctx context.Context, arg FindActiveCheckRunParams) (PipelineRun, error)
 	FindActiveRollbackRun(ctx context.Context, arg FindActiveRollbackRunParams) (PipelineRun, error)
@@ -168,6 +175,8 @@ type Querier interface {
 	FindIngestTokenByHash(ctx context.Context, tokenHash []byte) (FindIngestTokenByHashRow, error)
 	FindIngestedArtifact(ctx context.Context, arg FindIngestedArtifactParams) (IngestedArtifact, error)
 	FindMfaChallenge(ctx context.Context, arg FindMfaChallengeParams) (FindMfaChallengeRow, error)
+	FindPreparingLogExport(ctx context.Context, arg FindPreparingLogExportParams) (FindPreparingLogExportRow, error)
+	FindReadyLogExport(ctx context.Context, arg FindReadyLogExportParams) (FindReadyLogExportRow, error)
 	FindRollbackArtifact(ctx context.Context, arg FindRollbackArtifactParams) (FindRollbackArtifactRow, error)
 	FindRollbackIngested(ctx context.Context, arg FindRollbackIngestedParams) (FindRollbackIngestedRow, error)
 	FindUsableInvitation(ctx context.Context, arg FindUsableInvitationParams) (FindUsableInvitationRow, error)
@@ -187,7 +196,9 @@ type Querier interface {
 	GetAlertRecipient(ctx context.Context, id uuid.UUID) (GetAlertRecipientRow, error)
 	GetArtifact(ctx context.Context, arg GetArtifactParams) (Artifact, error)
 	GetAttemptStepState(ctx context.Context, arg GetAttemptStepStateParams) (string, error)
+	GetAuditAnchor(ctx context.Context, chainKey string) (GetAuditAnchorRow, error)
 	GetAuditEvent(ctx context.Context, arg GetAuditEventParams) (GetAuditEventRow, error)
+	GetAuditRetentionFacts(ctx context.Context, retentionDays int32) (GetAuditRetentionFactsRow, error)
 	GetCheckoutRepository(ctx context.Context, arg GetCheckoutRepositoryParams) (GetCheckoutRepositoryRow, error)
 	GetConfirmedTotp(ctx context.Context, userID uuid.UUID) (GetConfirmedTotpRow, error)
 	GetDataKey(ctx context.Context, id uuid.UUID) (GetDataKeyRow, error)
@@ -208,6 +219,7 @@ type Querier interface {
 	GetLeaseAttempt(ctx context.Context, id uuid.UUID) (GetLeaseAttemptRow, error)
 	GetLogAttempt(ctx context.Context, arg GetLogAttemptParams) (GetLogAttemptRow, error)
 	GetLogAttemptState(ctx context.Context, arg GetLogAttemptStateParams) (GetLogAttemptStateRow, error)
+	GetLogExport(ctx context.Context, arg GetLogExportParams) (GetLogExportRow, error)
 	GetManualDefinition(ctx context.Context, arg GetManualDefinitionParams) (GetManualDefinitionRow, error)
 	GetMember(ctx context.Context, arg GetMemberParams) (GetMemberRow, error)
 	GetMfaFactors(ctx context.Context, userID uuid.UUID) (GetMfaFactorsRow, error)
@@ -232,6 +244,7 @@ type Querier interface {
 	GetReleaseForUpdate(ctx context.Context, arg GetReleaseForUpdateParams) (DeploymentRelease, error)
 	GetRepositoryByHook(ctx context.Context, arg GetRepositoryByHookParams) (GetRepositoryByHookRow, error)
 	GetRepositoryByProject(ctx context.Context, arg GetRepositoryByProjectParams) (Repository, error)
+	GetRollbackActor(ctx context.Context, arg GetRollbackActorParams) (GetRollbackActorRow, error)
 	GetRun(ctx context.Context, arg GetRunParams) (PipelineRun, error)
 	GetRunJob(ctx context.Context, arg GetRunJobParams) (RunJob, error)
 	GetRunProject(ctx context.Context, arg GetRunProjectParams) (GetRunProjectRow, error)
@@ -368,6 +381,8 @@ type Querier interface {
 	ListAcceptedInvitations(ctx context.Context, arg ListAcceptedInvitationsParams) ([]ListAcceptedInvitationsRow, error)
 	ListActiveUserSessions(ctx context.Context, arg ListActiveUserSessionsParams) ([]ListActiveUserSessionsRow, error)
 	ListApiTokens(ctx context.Context, arg ListApiTokensParams) ([]ListApiTokensRow, error)
+	ListAuditAnchorsOnOtherKeys(ctx context.Context, activeVersion int32) ([]string, error)
+	ListAuditChainsDue(ctx context.Context, before time.Time) ([]*uuid.UUID, error)
 	ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]ListAuditEventsRow, error)
 	ListBackfills(ctx context.Context) ([]ListBackfillsRow, error)
 	ListBoardEnvironments(ctx context.Context, arg ListBoardEnvironmentsParams) ([]ListBoardEnvironmentsRow, error)
@@ -531,6 +546,8 @@ type Querier interface {
 	MarkJobRunning(ctx context.Context, arg MarkJobRunningParams) (Job, error)
 	MarkKeyringExported(ctx context.Context, versions []int32) (int64, error)
 	MarkLateResultLogged(ctx context.Context, arg MarkLateResultLoggedParams) error
+	MarkLogExportFailed(ctx context.Context, arg MarkLogExportFailedParams) error
+	MarkLogExportReady(ctx context.Context, arg MarkLogExportReadyParams) (int64, error)
 	MarkMfaReset(ctx context.Context, arg MarkMfaResetParams) error
 	MarkMutationStarted(ctx context.Context, arg MarkMutationStartedParams) error
 	MarkNotificationInboxRead(ctx context.Context, arg MarkNotificationInboxReadParams) (MarkNotificationInboxReadRow, error)
@@ -543,6 +560,7 @@ type Querier interface {
 	MarkUpdateStateReset(ctx context.Context, resetAt *time.Time) error
 	MarkUpdateVersionNotified(ctx context.Context, version string) error
 	NextAuditId(ctx context.Context) (uuid.UUID, error)
+	NextAuditPurgeBatch(ctx context.Context, arg NextAuditPurgeBatchParams) (NextAuditPurgeBatchRow, error)
 	NextFencingToken(ctx context.Context) (int64, error)
 	NextRunNumber(ctx context.Context, projectID uuid.UUID) (int64, error)
 	NotificationChannelNameTaken(ctx context.Context, arg NotificationChannelNameTakenParams) (bool, error)
@@ -577,6 +595,7 @@ type Querier interface {
 	ProjectUntrustedArtifactBytes(ctx context.Context, projectID uuid.UUID) (int64, error)
 	PromoteKeyEncryptionKey(ctx context.Context, version int32) (int64, error)
 	ProviderIdentityIssuers(ctx context.Context, arg ProviderIdentityIssuersParams) (ProviderIdentityIssuersRow, error)
+	PurgeAuditEvents(ctx context.Context, arg PurgeAuditEventsParams) (int64, error)
 	PurgeAuthChallenges(ctx context.Context, arg PurgeAuthChallengesParams) (int64, error)
 	PurgeInvitations(ctx context.Context, arg PurgeInvitationsParams) (int64, error)
 	PurgeLoginThrottles(ctx context.Context, arg PurgeLoginThrottlesParams) (int64, error)
@@ -742,9 +761,11 @@ type Querier interface {
 	SetUserPassword(ctx context.Context, arg SetUserPasswordParams) error
 	SettleDeployments(ctx context.Context, arg SettleDeploymentsParams) ([]SettleDeploymentsRow, error)
 	ShiftDeployTargetHostPositions(ctx context.Context, arg ShiftDeployTargetHostPositionsParams) error
+	SignAuditAnchor(ctx context.Context, arg SignAuditAnchorParams) (int64, error)
 	SignInProviderActive(ctx context.Context, arg SignInProviderActiveParams) (bool, error)
 	StartAttempt(ctx context.Context, arg StartAttemptParams) (JobAttempt, error)
 	StartRun(ctx context.Context, arg StartRunParams) error
+	SumLiveLogExportBytes(ctx context.Context, now *time.Time) (int64, error)
 	SupersedeDataKey(ctx context.Context, id uuid.UUID) (int64, error)
 	SupersedeDecidedApproval(ctx context.Context, arg SupersedeDecidedApprovalParams) (int64, error)
 	SupersedeOlderHostChecks(ctx context.Context, arg SupersedeOlderHostChecksParams) error
@@ -803,6 +824,7 @@ type Querier interface {
 	UpdateTeam(ctx context.Context, arg UpdateTeamParams) (UpdateTeamRow, error)
 	UpdateThrottle(ctx context.Context, arg UpdateThrottleParams) error
 	UpdateVariable(ctx context.Context, arg UpdateVariableParams) (Variable, error)
+	UpsertAuditAnchor(ctx context.Context, arg UpsertAuditAnchorParams) error
 	UpsertBlob(ctx context.Context, arg UpsertBlobParams) (Blob, error)
 	UpsertBlobOwner(ctx context.Context, arg UpsertBlobOwnerParams) error
 	UpsertCommitStatus(ctx context.Context, arg UpsertCommitStatusParams) (CommitStatusReport, error)

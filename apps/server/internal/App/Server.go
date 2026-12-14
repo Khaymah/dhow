@@ -92,6 +92,8 @@ func Run(ctx context.Context) error {
 		return err
 	}
 	defer stopPipelines()
+	stopRecovery := StartRecovery(ctx, wired.Options.Envs, log)
+	defer stopRecovery()
 	stopArtifacts := StartArtifacts(ctx, wired.Artifacts, log)
 	defer stopArtifacts()
 	stopMaintenance := StartMaintenance(ctx, wired.Retention, config.RetentionEvery)

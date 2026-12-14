@@ -17,7 +17,7 @@ const (
 var allowedDataKeys = map[string]struct{}{
 	"Arch": {}, "Disabled": {}, "Email": {}, "EmailDigest": {}, "EmailStatus": {}, "ExpiresAt": {}, "ExpiresInDays": {},
 	"DefaultBranch": {}, "Fields": {}, "Fingerprint": {}, "SetupMode": {}, "FirstMethod": {}, "ForkPolicy": {}, "From": {}, "Group": {}, "Host": {}, "Image": {}, "KeyVersion": {}, "Labels": {}, "LogRetentionDays": {}, "MaxUses": {},
-	"Method": {}, "Name": {}, "NewAccount": {}, "Number": {}, "ProjectId": {}, "Ref": {}, "Sha": {}, "Trigger": {}, "Operation": {}, "OrganizationSlug": {}, "Os": {}, "Owner": {}, "Passkeys": {}, "PipelinePath": {}, "Priority": {},
+	"Method": {}, "Name": {}, "NewAccount": {}, "Number": {}, "ProjectId": {}, "Ref": {}, "Sha": {}, "Trigger": {}, "Operation": {}, "Outcome": {}, "OrganizationSlug": {}, "Os": {}, "Owner": {}, "Passkeys": {}, "PipelinePath": {}, "Priority": {},
 	"Provider": {}, "Purpose": {}, "Reason": {}, "RecoveryCodes": {}, "RegisteredWith": {}, "Remaining": {}, "Replaced": {},
 	"Revoked": {}, "RevokedPats": {}, "RevokedSessions": {}, "Role": {}, "Scope": {}, "Scopes": {}, eventbus.SeverityKey: {},
 	"Slug": {}, "SpecDigest": {}, "State": {}, "Steps": {}, "SubjectDigest": {}, "Switches": {}, "To": {}, "Totp": {}, "Transport": {},
@@ -32,7 +32,7 @@ var allowedDataKeys = map[string]struct{}{
 	"AllowExtraDeployEgress": {}, "Kind": {}, "Username": {}, "DeployPath": {}, "Hosts": {}, "KeyName": {}, "PreviousKeyName": {},
 	"HostId": {}, "Address": {}, "Position": {}, "DroppedFingerprint": {}, "Source": {}, "PinnedFingerprint": {},
 	"PreviousFingerprint": {}, "Environment": {}, "DeploymentId": {}, "ReleaseId": {}, "Step": {}, "TargetId": {},
-	"Patterns": {}, "Environments": {}, "RejectCode": {}, "Digest": {}, "SizeBytes": {}, "Uploader": {}, "UploaderId": {}, "Triggered": {}, "RunNumber": {}, "RunnerId": {}, "Actor": {}, "RequestId": {}, "DatabaseRestored": {},
+	"Patterns": {}, "Environments": {}, "RejectCode": {}, "Digest": {}, "SizeBytes": {}, "Uploader": {}, "UploaderId": {}, "Triggered": {}, "RunNumber": {}, "RunnerId": {}, "RequestId": {}, "DatabaseRestored": {},
 }
 
 var credentialMarkers = []string{config.APITokenPrefix, config.RunnerAccessTokenPrefix, config.RunnerRegistrationTokenPrefix, config.IngestTokenPrefix}

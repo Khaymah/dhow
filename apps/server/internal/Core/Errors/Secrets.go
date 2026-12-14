@@ -4,6 +4,7 @@ import "net/http"
 
 const (
 	CodeSecretTooShort                 = "SECRET_TOO_SHORT"
+	CodeRegistryCredentialTooShort     = "REGISTRY_CREDENTIAL_TOO_SHORT" //nolint:gosec // An error code, not a credential.
 	CodeSecretTooLarge                 = "SECRET_TOO_LARGE"
 	CodeSecretNameReserved             = "SECRET_NAME_RESERVED"
 	CodeSecretLimitReached             = "SECRET_LIMIT_REACHED"
@@ -12,6 +13,7 @@ const (
 	CodeRegistryCredentialExists       = "REGISTRY_CREDENTIAL_EXISTS"        //nolint:gosec // An error code, not a credential.
 	CodeRegistryCredentialLimitReached = "REGISTRY_CREDENTIAL_LIMIT_REACHED" //nolint:gosec // An error code, not a credential.
 	KeySecretTooShort                  = "errors.secretTooShort"
+	KeyRegistryCredentialTooShort      = "errors.registryCredentialTooShort"
 	KeySecretTooLarge                  = "errors.secretTooLarge"
 	KeySecretNameReserved              = "errors.secretNameReserved"
 	KeySecretLimitReached              = "errors.secretLimitReached"
@@ -23,6 +25,10 @@ const (
 
 func SecretTooShort() *AppError {
 	return New(http.StatusUnprocessableEntity, CodeSecretTooShort, KeySecretTooShort)
+}
+
+func RegistryCredentialTooShort() *AppError {
+	return New(http.StatusUnprocessableEntity, CodeRegistryCredentialTooShort, KeyRegistryCredentialTooShort)
 }
 
 func SecretTooLarge() *AppError {

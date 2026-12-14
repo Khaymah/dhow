@@ -93,6 +93,7 @@ func createArgs(spec sandbox.PrepareSpec, l layout, seccompFile, imageID string)
 		"--mount", tmpfsMount(tmpPath, r.DiskBytes, "tmpfs-mode=1777,nosuid,nodev"),
 		"--mount", tmpfsMount(secretsMount, secretsTmpfs, "tmpfs-mode=0700,noexec,nosuid,nodev,U"),
 	}
+	args = append(args, ioArgs(spec.IO)...)
 	args = append(args, helperMounts(l)...)
 	return append(args, "--workdir="+workspacePath, "--entrypoint="+entrypoint, "--", imageID)
 }

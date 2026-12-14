@@ -1,3 +1,4 @@
+import type { TLiveStreamReport } from '@/Core/Events/LiveStreamReport';
 import { OrgEventsConnection, type TProbe, type TSourceFactory } from '@/Core/Events/OrgEventsConnection';
 
 export const CLOSE_GRACE_MS = 1000;
@@ -14,12 +15,13 @@ export class OrgEventsRegistry {
   constructor(
     private readonly create?: TSourceFactory,
     private readonly probe?: TProbe,
+    private readonly report?: TLiveStreamReport,
   ) {}
 
   readonly Acquire = (organizationId: string): { Connection: OrgEventsConnection; Release: () => void } => {
     let entry = this.entries.get(organizationId);
     if (entry === undefined) {
-      entry = { Connection: new OrgEventsConnection(organizationId, this.create, this.probe), Users: 0, CloseTimer: null };
+      entry = { Connection: new OrgEventsConnection(organizationId, this.create, this.probe, this.report), Users: 0, CloseTimer: null };
       this.entries.set(organizationId, entry);
     }
     if (entry.CloseTimer !== null) clearTimeout(entry.CloseTimer);

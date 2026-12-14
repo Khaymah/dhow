@@ -3,6 +3,9 @@ package overview
 import (
 	"context"
 
+	"github.com/google/uuid"
+
+	policy "github.com/Khaymah/dhow/apps/server/internal/Core/Policy"
 	response "github.com/Khaymah/dhow/apps/server/internal/Core/Response"
 	gen "github.com/Khaymah/dhow/apps/server/internal/Modules/Overview/Gen"
 	models "github.com/Khaymah/dhow/apps/server/internal/Modules/Overview/Models"
@@ -37,6 +40,14 @@ func (c *Controller) GetOrganizationOverview(ctx context.Context, req gen.GetOrg
 		Body:    gen.OrganizationOverviewResponse{Success: true, Message: ptr(messageLoaded), Data: data},
 		Headers: gen.GetOrganizationOverview200ResponseHeaders{ETag: &etag},
 	}, nil
+}
+
+func (s *Service) Snapshot(ctx context.Context, org uuid.UUID, subject policy.Subject) (any, error) {
+	o, err := s.For(ctx, org, subject)
+	if err != nil {
+		return nil, err
+	}
+	return toGen(o), nil
 }
 
 func toGen(o models.Overview) *gen.OrganizationOverview {

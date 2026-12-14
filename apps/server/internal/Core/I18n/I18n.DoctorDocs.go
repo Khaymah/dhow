@@ -1,9 +1,15 @@
 package i18n
 
-const pageAboutDoctor = "guides/about-and-doctor.md"
+const (
+	pageAboutDoctor   = "guides/about-and-doctor.md"
+	pageReverseProxy  = "install/reverse-proxy.md"
+	pageConfiguration = "install/configuration.md"
+)
 
 var (
 	refDoctorBackup = docsRef{pageBackup, "نسخة-يومية", "a-daily-backup"}
+	refDoctorProxy  = docsRef{pageReverseProxy, "إيقاف-التخزين-المؤقت-للبث-المباشر", "turn-off-buffering-for-live-streams"}
+	refDoctorAudit  = docsRef{pageConfiguration, "متغيرات-السيرفر", "server-variables"}
 	refDoctorHost   = docsRef{pageAboutDoctor, "فحوصات-الجهاز-التي-يكتبها-المساعد", "host-checks-the-update-helper-writes"}
 )
 
@@ -14,6 +20,8 @@ var doctorDocs = map[string]docsRef{
 	"updateAttention": refUpdateButton,
 	"unit":            refDoctorHost,
 	"permissions":     refDoctorHost,
+	"liveStream":      refDoctorProxy,
+	"auditRetention":  refDoctorAudit,
 }
 
 func DoctorDocsPath(locale Locale, code string) string {

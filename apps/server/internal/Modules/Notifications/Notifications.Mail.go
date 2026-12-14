@@ -52,7 +52,6 @@ func Parts(locale i18n.Locale, p Payload) (string, []Line) {
 		{"run", run},
 		{"runner", p.Runner},
 		{"browser", p.Browser},
-		{"network", p.Network},
 		{"time", p.Time},
 	} {
 		if f[1] != "" {

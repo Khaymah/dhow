@@ -62,6 +62,18 @@ func rules() map[string]rule {
 		eventbus.IdentityInvitationRevoked:       {typ: models.TypeOverviewChanged},
 		eventbus.NotificationChannelDisabled:     {typ: models.TypeOverviewChanged},
 		eventbus.NotificationInboxChanged:        {typ: models.TypeInboxChanged, scope: scopeUser},
+		eventbus.IdentityMemberLeft:              {typ: models.TypeAccessChanged},
+		eventbus.IdentityMemberRemoved:           {typ: models.TypeAccessChanged},
+		eventbus.IdentityMemberRoleChanged:       {typ: models.TypeAccessChanged},
+		eventbus.IdentityMemberMfaReset:          {typ: models.TypeAccessChanged},
+		eventbus.IdentityOwnershipTransferred:    {typ: models.TypeAccessChanged},
+		eventbus.IdentitySecondFactorChanged:     {typ: models.TypeAccessChanged},
+		eventbus.IdentityTeamDeleted:             {typ: models.TypeAccessChanged},
+		eventbus.IdentityTeamMemberAdded:         {typ: models.TypeAccessChanged},
+		eventbus.IdentityTeamMemberRemoved:       {typ: models.TypeAccessChanged},
+		eventbus.IdentityRoleBindingAdded:        {typ: models.TypeAccessChanged},
+		eventbus.IdentityRoleBindingChanged:      {typ: models.TypeAccessChanged},
+		eventbus.IdentityRoleBindingRemoved:      {typ: models.TypeAccessChanged},
 	}
 }
 

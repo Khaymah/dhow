@@ -93,11 +93,31 @@ export interface paths {
         };
         /**
          * Server version, health and the checks that run inside the server
-         * @description Any signed-in user gets `ServerBuild` and `Health`. The instance owner (`instance.settings.manage`) also gets `Checks`: the database, the schema, the settings reload, the keyring, the log partitions, the free disk space of the data folder, the clock against the database, and the kernel MPTCP setting. Each check has a `Status` and, when it is not `ok`, the same `Fix` sentence that `dhow-server doctor` prints, in the language of `Accept-Language`. No setting value, secret or file path comes back. Checks that need root on the host (the update timer, file ownership) stay in the command line tool.
+         * @description Any signed-in user gets `ServerBuild` and `Health`. The instance owner (`instance.settings.manage`) also gets `Checks`: the database, the schema, the settings reload, the keyring, the log partitions, the free disk space of the data folder, the clock against the database, the kernel MPTCP setting, and, once a browser has reported, whether the live stream reaches it on time (`liveStream`). Each check has a `Status` and, when it is not `ok`, the same `Fix` sentence that `dhow-server doctor` prints, in the language of `Accept-Language`. No setting value, secret or file path comes back. Checks that need root on the host (the update timer, file ownership) stay in the command line tool.
          */
         get: operations["getDoctor"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/live-stream-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tell the server whether the live stream of an organization reached the browser on time
+         * @description The browser sends one report per page load after it opens the organization stream: `Reached` when the first event the server writes at once (`ready`) arrived within a few seconds of the connection opening, `Delayed` when it did not. The server keeps only the last verdict and its time, in memory, and the instance owner sees it as the `liveStream` check of `GET /system/doctor`: a `Delayed` verdict younger than 24 hours is a `warn` that names the proxy setting to change, never a `fail`. Any signed-in user may report; a user is limited to a few reports a minute (`429 RATE_LIMITED`). Nothing but the verdict is stored.
+         */
+        post: operations["reportLiveStream"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1642,10 +1662,70 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Download the whole log of a job attempt as plain text
-         * @description Needs `log.read`, with the caller's role on the run's project for a job that a pipeline run made, the same as reading a page of the log. Streams the text of every chunk of one attempt (the latest without `Attempt`) in order, as `text/plain; charset=utf-8` with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. Every invalid byte is replaced by U+FFFD, as in a page. The answer has no `Content-Length`, because the log may still grow while it is sent; it ends at the last chunk that existed when the download began. A job without that attempt answers 404 `ATTEMPT_NOT_FOUND`, and a job of another organization 404 `NOT_FOUND`. More than about 5 downloads a second from one user answers 429 `RATE_LIMITED` with `Retry-After`.
+         * Download the whole log of a small job attempt as plain text
+         * @description Needs `log.read`, with the caller's role on the run's project for a job that a pipeline run made, the same as reading a page of the log. For an attempt whose log is at most 4 MiB. The server reads the log first and answers from memory, so no database connection is held while the client downloads. The text of every chunk of one attempt (the latest without `Attempt`) comes in order, as `text/plain; charset=utf-8` with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` and a `Content-Length`. Every invalid byte is replaced by U+FFFD, as in a page. It ends at the last chunk that existed when the download began. The `Content-Length` is what tells a complete download from a cut one: when access to the organization or the project is lost during the download, or the session ends, the server stops writing at once and the connection ends short of it, under HTTP/1.1 and under direct HTTP/2 alike. A larger log answers 413 `PAYLOAD_TOO_LARGE`; use `POST .../logs/exports`. A job without that attempt answers 404 `ATTEMPT_NOT_FOUND`, and a job of another organization 404 `NOT_FOUND`. More than about 5 downloads a second from one user answers 429 `RATE_LIMITED` with `Retry-After`.
          */
         get: operations["downloadJobLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/jobs/{jobId}/logs/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare the whole log of a job attempt as a file for download
+         * @description Needs `log.read`, with the caller's role on the run's project for a job that a pipeline run made. The server reads the log in the background into a file, never longer than `DHOW_JOB_LOG_MAX_BYTES` allows, and answers 202 at once with the export in the `preparing` state; no connection stays open while it works. Poll `GET .../logs/exports/{exportId}` until `State` is `ready`, then download the file from `GET .../logs/exports/{exportId}/file`. The log ends at the last chunk that existed when this request was made. A second request by the same user for the same attempt while one is preparing, or while a ready export of the same log end has not expired, answers that export and writes nothing new. One user may hold 5 exports at once and all exports on one server instance may hold 20 GiB at most; more answer 429 `LOG_EXPORT_LIMIT` with `Retry-After`. The server keeps its free-space reserve (the same one artifacts keep) and answers 507 `STORAGE_FULL` when the file would not fit. More than 3 new exports in a short time from one user answer 429 `RATE_LIMITED` with `Retry-After`. An export belongs to the user who asked and to the organization, is ready for 10 minutes, and the file is removed with its record after that. The export counts against the stream budget while it is prepared (429 `TOO_MANY_STREAMS`), and 2 exports at most are prepared at once on one server instance. A job without that attempt answers 404 `ATTEMPT_NOT_FOUND`.
+         */
+        post: operations["createJobLogExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/jobs/{jobId}/logs/exports/{exportId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * See whether a log export is ready
+         * @description Needs `log.read`, and only the user who asked for the export sees it: anyone else, another organization and an export that expired all answer 404 `NOT_FOUND`. `State` is `preparing`, `ready` or `failed`. A ready export has its `Bytes` and the time its link stops working (`ExpiresAt`).
+         */
+        get: operations["getJobLogExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/jobs/{jobId}/logs/exports/{exportId}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a prepared log file
+         * @description Needs `log.read`, checked again when the download starts and during it, and only the user who asked for the export may download it, within the 10 minutes it is ready. The file is served from disk, not from the database, as `text/plain; charset=utf-8` with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a `Content-Length`. When access to the organization or the project is lost, or the session ends, while the file is sent, the server stops writing at once and the connection ends short of the `Content-Length`: the client sees a failed download, never a file that looks whole. An export that is still being prepared answers 409 `CONFLICT`, one that failed 503 `SERVICE_UNAVAILABLE`, and one that is gone, expired or not the caller's 404 `NOT_FOUND`. The file counts against the stream budget while it is sent.
+         */
+        get: operations["downloadJobLogExport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1663,7 +1743,7 @@ export interface paths {
         };
         /**
          * Follow the log of a job attempt as server-sent events
-         * @description Needs `log.read`, with the caller's role on the run's project for a job that a pipeline run made. Streams the chunks of one attempt (the latest without `Attempt`) after `Last-Event-ID`, or from `FromSeq`, or from the start. Events: `chunk` (its `id` is `<attempt>:<seq>` and its data a `JobLogChunk`), `status` (data `JobLogStatus`, sent first and on every change of the attempt) and `end` (data `JobLogStatus`, after the last chunk of a finished attempt; the stream then closes). A comment arrives every 15 seconds, and the session is checked again each time, so a signed-out or revoked session ends the stream within 15 seconds; the check never extends the session. One user may hold 10 streams, one organization a tenth of `DHOW_SSE_MAX_STREAMS` (at least 20) and one server instance `DHOW_SSE_MAX_STREAMS`; more answer 429 `TOO_MANY_STREAMS` with `Retry-After`. Opening streams quickly one after another answers 429 `RATE_LIMITED`. A client that cannot keep up is disconnected and resumes with `Last-Event-ID`.
+         * @description Needs `log.read`, with the caller's role on the run's project for a job that a pipeline run made. Streams the chunks of one attempt (the latest without `Attempt`) after `Last-Event-ID`, or from `FromSeq`, or from the start. Events: `chunk` (its `id` is `<attempt>:<seq>` and its data a `JobLogChunk`), `status` (data `JobLogStatus`, sent first and on every change of the attempt) and `end` (data `JobLogStatus`, after the last chunk of a finished attempt; the stream then closes). A comment arrives every 15 seconds, and the session is checked again each time, and at once when access in the organization changes (a member removed, a role or team binding changed), so a signed-out or revoked session ends the stream within 15 seconds at most; the check never extends the session. A stream that closes without `end` was cut and is not complete. One user may hold 10 streams, one organization a tenth of `DHOW_SSE_MAX_STREAMS` (at least 20) and one server instance `DHOW_SSE_MAX_STREAMS`; more answer 429 `TOO_MANY_STREAMS` with `Retry-After`. Opening streams quickly one after another answers 429 `RATE_LIMITED`. A client that cannot keep up is disconnected and resumes with `Last-Event-ID`.
          */
         get: operations["streamJobLogs"];
         put?: never;
@@ -2201,7 +2281,7 @@ export interface paths {
         put?: never;
         /**
          * Approve a deploy
-         * @description Needs `deployment.approve` on the project, a reviewer of the environment with the Developer role or above, and a second factor in `CurrentFactor` (an app code, a recovery code or a passkey; a password answers 403 `REVIEWER_NEEDS_SECOND_FACTOR`). Unless the environment allows self-approval, the user who started the run, or whose linked GitHub or GitLab login pushed it, answers 403 `SELF_REVIEW_NOT_ALLOWED`. A request that is not pending, has expired or was made under older rules answers 409 `APPROVAL_NOT_PENDING`.
+         * @description Needs `deployment.approve` on the project, a reviewer of the environment with the Developer role or above, and a second factor in `CurrentFactor` (an app code, a recovery code or a passkey; a password answers 403 `REVIEWER_NEEDS_SECOND_FACTOR`). Unless the environment allows self-approval, the user who started the run, or whose linked GitHub or GitLab login pushed it, answers 403 `SELF_REVIEW_NOT_ALLOWED`. When the run comes from a generic Git repository, the name of whoever pushed is plain text, so a reviewer who has not linked an account on that Git server answers 403 `GIT_IDENTITY_NOT_LINKED`. A request that is not pending, has expired or was made under older rules answers 409 `APPROVAL_NOT_PENDING`.
          */
         post: operations["approveDeployment"];
         delete?: never;
@@ -2425,7 +2505,7 @@ export interface paths {
         put?: never;
         /**
          * Add a registry credential to the organization
-         * @description Needs `org.secret.manage`. One per host in the scope (409 `REGISTRY_CREDENTIAL_EXISTS`). The host is a DNS name with an optional port, never an IP address. The server sends it only to that host, and to a token realm on the same host over https.
+         * @description Needs `org.secret.manage`. One per host in the scope (409 `REGISTRY_CREDENTIAL_EXISTS`). The host is a DNS name with an optional port, never an IP address. The server sends it only to that host, and to a token realm on the same host over https. The password is at least 4 bytes (422 `REGISTRY_CREDENTIAL_TOO_SHORT`).
          */
         post: operations["createOrganizationRegistryCredential"];
         delete?: never;
@@ -2444,7 +2524,7 @@ export interface paths {
         get?: never;
         /**
          * Change a registry credential of the organization
-         * @description Needs `org.secret.manage`. Changes the username and the password. The host never changes.
+         * @description Needs `org.secret.manage`. Changes the username and the password. The host never changes. The password is at least 4 bytes (422 `REGISTRY_CREDENTIAL_TOO_SHORT`).
          */
         put: operations["updateOrganizationRegistryCredential"];
         post?: never;
@@ -2629,7 +2709,7 @@ export interface paths {
         put?: never;
         /**
          * Add a registry credential to a project
-         * @description Needs `secret.manage`. One per host in the scope (409 `REGISTRY_CREDENTIAL_EXISTS`). The host is a DNS name with an optional port, never an IP address. The server sends it only to that host, and to a token realm on the same host over https.
+         * @description Needs `secret.manage`. One per host in the scope (409 `REGISTRY_CREDENTIAL_EXISTS`). The host is a DNS name with an optional port, never an IP address. The server sends it only to that host, and to a token realm on the same host over https. The password is at least 4 bytes (422 `REGISTRY_CREDENTIAL_TOO_SHORT`).
          */
         post: operations["createProjectRegistryCredential"];
         delete?: never;
@@ -2648,7 +2728,7 @@ export interface paths {
         get?: never;
         /**
          * Change a registry credential of a project
-         * @description Needs `secret.manage`. Changes the username and the password. The host never changes.
+         * @description Needs `secret.manage`. Changes the username and the password. The host never changes. The password is at least 4 bytes (422 `REGISTRY_CREDENTIAL_TOO_SHORT`).
          */
         put: operations["updateProjectRegistryCredential"];
         post?: never;
@@ -3546,6 +3626,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{id}/projects/{projectId}/notification-channels/{channelId}/signature-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check that a webhook receiver verifies the signature
+         * @description Needs `notification.manage` (Maintainer and above). Sends one request to the webhook with a deliberately wrong signature. The body says it is a test and holds no event data. The address goes through the same checks as a normal delivery. `rejected` is the good answer: the receiver refused the request. `accepted` means the receiver answered 2xx, so it does not verify the signature. `unreachable` means no answer came (blocked address, timeout, refused connection or a redirect). Only a webhook channel can be checked, otherwise 422. A stopped channel is 409 `CHANNEL_DISABLED`. Counts toward the per-user and per-organization limits of the test message, otherwise 429 `TEST_RATE_LIMITED`.
+         */
+        post: operations["testNotificationChannelSignature"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{id}/projects/{projectId}/notification-rules": {
         parameters: {
             query?: never;
@@ -3698,6 +3798,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{id}/notification-channels/{channelId}/signature-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check that a webhook receiver verifies the signature
+         * @description Needs `org.notification.manage` (Owner and Admin). Sends one request to the webhook with a deliberately wrong signature. The body says it is a test and holds no event data. The address goes through the same checks as a normal delivery. `rejected` is the good answer: the receiver refused the request. `accepted` means the receiver answered 2xx, so it does not verify the signature. `unreachable` means no answer came (blocked address, timeout, refused connection or a redirect). Only a webhook channel can be checked, otherwise 422. A stopped channel is 409 `CHANNEL_DISABLED`. Counts toward the per-user and per-organization limits of the test message, otherwise 429 `TEST_RATE_LIMITED`.
+         */
+        post: operations["testOrgNotificationChannelSignature"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{id}/notification-rules": {
         parameters: {
             query?: never;
@@ -3811,7 +3931,7 @@ export interface paths {
         };
         /**
          * Follow what changes in an organization as server-sent events
-         * @description Needs `org.read` and a session; an API token is refused. One stream for every screen of the organization. Each `change` event carries a `Seq`, a `Type`, a `Status` and the ids it is about, never the data: the client fetches again through the normal endpoints. The `id` of an event is `<epoch>-<seq>`. Every event is checked against the caller's role when it is sent, not when the stream opens: an event about a project is sent only to a caller who may read that project's runs (an approval request, only to a caller who may decide it), and the stream ends when the caller stops being a member or the session ends. A comment arrives every 15 seconds and checks the session again. After `Last-Event-ID` the stream resumes from the bounded in-memory ring of the server instance (4096 events); when the id is older than the ring, belongs to another server start or another instance, the stream sends one `reset` event and the client fetches everything again. One user may hold 5 streams, one organization a tenth of `DHOW_SSE_MAX_STREAMS` (at least 10) and one server instance `DHOW_SSE_MAX_STREAMS`; more answer 429 `TOO_MANY_STREAMS` with `Retry-After`. The stream has no request timeout, and a proxy in front must not buffer it (`docs/install/reverse-proxy.md`).
+         * @description Needs `org.read` and a session; an API token is refused. One stream for every screen of the organization. Right after the headers the stream sends one `ready` event with no `id` and the data `{}`, so a browser can tell a proxy that holds the response in a buffer from a stream that is only quiet (`POST /system/live-stream-report`). Each `change` event carries a `Seq`, a `Type`, a `Status` and the ids it is about, never the data: the client fetches again through the normal endpoints. The one exception is `overview.changed`: it also carries `Overview`, the object `GET /organizations/{id}/overview` answers to this caller at that moment, built with the same permission rules and the caller's current role, so a block the caller may not read is left out, never filled in. The client replaces its copy with it and does not fetch. The server builds it once for each batch of events and at most once a second for each stream; an `overview.changed` event inside that second, or one whose snapshot failed, has no `Overview` and the client fetches as before, as it does after `reset`. The `ETag` and `304` of the endpoint stay. The `id` of an event is `<epoch>-<seq>`. Every event is checked against the caller's role when it is sent, not when the stream opens: an event about a project is sent only to a caller who may read that project's runs (an approval request, only to a caller who may decide it), and the stream ends when the caller stops being a member or the session ends. A change of access (a member removed or leaving, a role or team binding changed, ownership transferred or the second factor rule changed) is published to every server instance, and each one checks the open streams of that organization at once, so the stream of a caller who lost access is cut within a second, not at the next heartbeat. A comment arrives every 15 seconds and checks the session again. When the server ends a stream on purpose (a restart), the last event is `end` with `{Reason}`; a stream that closes without `end` was cut, so the client must fetch everything again, and this holds under direct HTTP/2, where a cut cannot be told from a clean close any other way. After `Last-Event-ID` the stream resumes from the bounded in-memory ring of the server instance (4096 events); when the id is older than the ring, belongs to another server start or another instance, the stream sends one `reset` event and the client fetches everything again. One user may hold 5 streams, one organization a tenth of `DHOW_SSE_MAX_STREAMS` (at least 10) and one server instance `DHOW_SSE_MAX_STREAMS`; more answer 429 `TOO_MANY_STREAMS` with `Retry-After`. The stream has no request timeout, and a proxy in front must not buffer it (`docs/install/reverse-proxy.md`).
          */
         get: operations["streamOrganizationEvents"];
         put?: never;
@@ -4437,6 +4557,11 @@ export interface components {
             LastRotatedAt?: string;
             /**
              * Format: date-time
+             * @description When the keys were last rotated: the activation of a version after the first, or a finished `dhow-server keys rekey`. Absent when they never were. Rotation does not protect a copy taken before it, so the console tells the owner to change the secrets themselves and take a new backup.
+             */
+            RotatedAt?: string;
+            /**
+             * Format: date-time
              * @description The last `dhow-server keys export`. Absent when the keyring was never exported.
              */
             LastExportedAt?: string;
@@ -4492,6 +4617,10 @@ export interface components {
             ServerBuild: components["schemas"]["ServerBuild"];
             Health: components["schemas"]["HealthStatus"];
             Checks?: components["schemas"]["DoctorCheck"][];
+        };
+        LiveStreamReportRequest: {
+            /** @enum {string} */
+            Verdict: "Reached" | "Delayed";
         };
         DoctorResponse: components["schemas"]["Envelope"] & {
             Data?: components["schemas"]["DoctorReport"];
@@ -5627,6 +5756,20 @@ export interface components {
             NextSeq?: number;
             Chunks: components["schemas"]["JobLogChunk"][];
         };
+        JobLogExport: {
+            /** Format: uuid */
+            Id: string;
+            Attempt: number;
+            /** @enum {string} */
+            State: "preparing" | "ready" | "failed";
+            /** Format: int64 */
+            Bytes?: number | null;
+            /** Format: date-time */
+            ExpiresAt?: string | null;
+        };
+        JobLogExportResponse: components["schemas"]["Envelope"] & {
+            Data?: components["schemas"]["JobLogExport"];
+        };
         JobLogPageResponse: components["schemas"]["Envelope"] & {
             Data?: components["schemas"]["JobLogPage"];
         };
@@ -6494,6 +6637,14 @@ export interface components {
                 EventId: string;
             };
         };
+        NotificationSignatureTestResponse: components["schemas"]["Envelope"] & {
+            Data?: {
+                /** @enum {string} */
+                Outcome: "accepted" | "rejected" | "unreachable";
+                /** @description The HTTP status the receiver answered with. Missing when `Outcome` is `unreachable`. */
+                Status?: number;
+            };
+        };
         NotificationAckResponse: components["schemas"]["Envelope"] & {
             Data?: {
                 Retried?: boolean;
@@ -7059,6 +7210,7 @@ export interface components {
         /** @description Only events before this time. */
         AuditTo: string;
         JobId: string;
+        ExportId: string;
         /** @description The attempt number. Without it, the latest attempt. */
         LogAttempt: number;
         /** @description The first chunk to return. */
@@ -7213,6 +7365,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DoctorResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reportLiveStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveStreamReportRequest"];
+            };
+        };
+        responses: {
+            /** @description The verdict was recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"];
                 };
             };
             default: components["responses"]["Error"];
@@ -9491,6 +9668,87 @@ export interface operations {
                 headers: {
                     "Content-Disposition"?: string;
                     "X-Content-Type-Options"?: string;
+                    "Content-Length"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createJobLogExport: {
+        parameters: {
+            query?: {
+                /** @description The attempt number. Without it, the latest attempt. */
+                Attempt?: components["parameters"]["LogAttempt"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                jobId: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export, being prepared. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobLogExportResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getJobLogExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                jobId: components["parameters"]["JobId"];
+                exportId: components["parameters"]["ExportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobLogExportResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    downloadJobLogExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                jobId: components["parameters"]["JobId"];
+                exportId: components["parameters"]["ExportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The log as a file. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    "X-Content-Type-Options"?: string;
+                    "Content-Length"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12417,6 +12675,31 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    testNotificationChannelSignature: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                projectId: components["parameters"]["ProjectId"];
+                channelId: components["parameters"]["ChannelId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result of the check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSignatureTestResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getNotificationRules: {
         parameters: {
             query?: never;
@@ -12674,6 +12957,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationTestResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    testOrgNotificationChannelSignature: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                channelId: components["parameters"]["ChannelId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result of the check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSignatureTestResponse"];
                 };
             };
             default: components["responses"]["Error"];

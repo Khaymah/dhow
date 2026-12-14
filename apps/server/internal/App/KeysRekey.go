@@ -5,8 +5,11 @@ import (
 	"errors"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
 	keys "github.com/Khaymah/dhow/apps/server/internal/Core/Keys"
+	retention "github.com/Khaymah/dhow/apps/server/internal/Database/Retention"
 	system "github.com/Khaymah/dhow/apps/server/internal/Modules/System"
 )
 
@@ -52,6 +55,9 @@ func (k KeysRunner) rekey(ctx context.Context) error {
 	}
 	k.say("Done: %d owners have a new data key, %d values were sealed again and %d old data keys were destroyed.",
 		res.Superseded, res.Resealed, res.Destroyed)
+	if err := k.resignAnchors(ctx, pool, manager); err != nil {
+		return err
+	}
 	k.sayKekState(res)
 	k.say("The secret values themselves did not change. To replace a secret that leaked, change it where it is used and save it again.")
 	return nil
@@ -67,4 +73,14 @@ func (k KeysRunner) sayKekState(res keys.RekeyResult) {
 		since = res.KekActivatedAt.UTC().Format(time.RFC3339)
 	}
 	k.say("WARNING: the new data keys are wrapped with KEK version %d, active since %s, long before this rekey. A keyring that leaked with that version still unwraps them. If the keyring leaked, run dhow-server keys generate, copy the keyring to every server, restart them, run dhow-server keys activate, then run this rekey again.", res.KekVersion, since)
+}
+
+func (k KeysRunner) resignAnchors(ctx context.Context, pool *pgxpool.Pool, manager *keys.Manager) error {
+	runner := retention.New(retention.Options{Pool: pool, Log: k.logger(), Anchors: manager.Macs()})
+	report, err := runner.ResignAuditAnchors(ctx)
+	if err != nil {
+		return err
+	}
+	k.say("Audit anchors signed again with the active KEK version: %d. Left as they were because they failed their check: %d.", report.Signed, report.Skipped)
+	return nil
 }

@@ -191,3 +191,30 @@ dead_then_retried() {
   ok_status "$work/retry" "$(api "$work/retry" POST "$(project_path)/notification-deliveries/$id/retry" '' "${session[@]}")" 200 || return 1
   arrives service=webhook signed=1 "key=$dead_event"
 }
+
+approval_number=
+
+reviewer_required() {
+  local version
+  api "$work/environment-read" GET "$(env_path)" '' --header "$(bearer)" >/dev/null || return 1
+  version=$(json_number "$work/environment-read.body" Version)
+  [[ -n $version ]] || return 1
+  ok_status "$work/environment-update" "$(api "$work/environment-update" PUT "$(env_path)" \
+    "$(printf '{"Version":%s,"CurrentFactor":{"Method":"password","Password":"%s"},"Rules":{"Reviewers":{"UserIds":["%s"],"TeamIds":[]}}}' \
+      "$version" "$password" "$reviewer_id")" "${session[@]}")" 200
+}
+
+approval_release() {
+  rm -f -- "$work/repo/noisy"
+  ship_release 'release five' healthy 'Release five, waits for approval' || return 1
+  approval_number=$(run_number "$current_run")
+  [[ -n $approval_number ]]
+}
+
+approval_notified() {
+  local n=$1
+  arrives service=slack 'contains=نشر ينتظر موافقتك' "contains=رقم التنفيذ: $n" 'absent=Project:' || return 1
+  arrives service=discord 'contains=A deployment waits for your approval' "contains=Run number: $n" 'absent=المشروع' || return 1
+  arrives service=telegram 'contains=نشر ينتظر موافقتك' "contains=رقم التنفيذ: $n" 'absent=Project:' || return 1
+  arrives service=webhook signed=1 'contains=deployment.approval.requested' && webhook_for_run "$n"
+}

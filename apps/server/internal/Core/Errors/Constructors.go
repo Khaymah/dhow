@@ -211,6 +211,12 @@ func TooManyStreams(retryAfter time.Duration) *AppError {
 	return e
 }
 
+func LogExportLimit(retryAfter time.Duration) *AppError {
+	e := New(http.StatusTooManyRequests, CodeLogExportLimit, KeyLogExportLimit)
+	e.RetryAfter = retryAfter
+	return e
+}
+
 func RateLimited(retryAfter time.Duration) *AppError {
 	e := New(http.StatusTooManyRequests, CodeRateLimited, KeyRateLimited)
 	e.RetryAfter = retryAfter

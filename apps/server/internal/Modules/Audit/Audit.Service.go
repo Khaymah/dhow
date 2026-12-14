@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	auditanchor "github.com/Khaymah/dhow/apps/server/internal/Core/AuditAnchor"
 	auth "github.com/Khaymah/dhow/apps/server/internal/Core/Auth"
 	eventbus "github.com/Khaymah/dhow/apps/server/internal/Core/EventBus"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
@@ -22,11 +24,10 @@ import (
 )
 
 const (
-	walkBatch        = 500
-	viaKey           = "Via"
-	viaIDKey         = "ViaId"
-	viaAPIToken      = "api_token"
-	instanceChainKey = "instance"
+	walkBatch   = 500
+	viaKey      = "Via"
+	viaIDKey    = "ViaId"
+	viaAPIToken = "api_token"
 )
 
 var ErrEventNotFound = errors.New("audit event not found")
@@ -37,9 +38,15 @@ type DB interface {
 }
 
 type Service struct {
-	db  DB
-	log *slog.Logger
-	now func() time.Time
+	db      DB
+	log     *slog.Logger
+	now     func() time.Time
+	anchors auditanchor.Keys
+}
+
+func (s *Service) WithAnchorKeys(k auditanchor.Keys) *Service {
+	s.anchors = k
+	return s
 }
 
 func NewService(db DB, log *slog.Logger, now func() time.Time) *Service {
@@ -83,9 +90,9 @@ func withCredential(ctx context.Context, data map[string]string) map[string]stri
 
 func chainKey(org *uuid.UUID) string {
 	if org == nil {
-		return instanceChainKey
+		return config.AuditChainInstance
 	}
-	return "org:" + org.String()
+	return config.AuditChainOrgPrefix + org.String()
 }
 
 func (s *Service) append(ctx context.Context, org *uuid.UUID, action string, a eventbus.Audited) error {
@@ -104,7 +111,9 @@ func (s *Service) appendIn(ctx context.Context, q *sqlc.Queries, org *uuid.UUID,
 	prev, err := q.GetLastAuditHash(ctx, org)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		prev = models.GenesisHash()
+		if prev, err = s.chainStart(ctx, q, org); err != nil {
+			return err
+		}
 	case err != nil:
 		return err
 	}
@@ -135,6 +144,17 @@ func (s *Service) appendIn(ctx context.Context, q *sqlc.Queries, org *uuid.UUID,
 		ID: ev.ID, CreatedAt: ev.CreatedAt, OrganizationID: org, ActorUserID: ev.ActorUserID, Action: ev.Action,
 		TargetType: ev.TargetType, TargetID: ev.TargetID, Ip: ev.IP, Data: data, PrevHash: prev, Hash: ev.Hash,
 	})
+}
+
+func (s *Service) chainStart(ctx context.Context, q *sqlc.Queries, org *uuid.UUID) ([]byte, error) {
+	anchor, err := q.GetAuditAnchor(ctx, chainKey(org))
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return models.GenesisHash(), nil
+	case err != nil:
+		return nil, err
+	}
+	return anchor.LastHash, nil
 }
 
 func text(v string) pgtype.Text { return pgtype.Text{String: v, Valid: v != ""} }
@@ -196,11 +216,28 @@ func decodeEvent(r sqlc.GetAuditEventRow) (models.Event, error) {
 	}, nil
 }
 
+func (s *Service) checkAnchor(ctx context.Context, row sqlc.GetAuditAnchorRow) error {
+	return auditanchor.Check(ctx, s.anchors, auditanchor.Anchor{
+		ChainKey: row.ChainKey, LastSeq: row.LastSeq, LastHash: row.LastHash, PrunedCount: row.PrunedCount, PrunedThrough: row.PrunedThrough,
+	}, auditanchor.Seal{KeyVersion: row.MacKeyVersion, Mac: row.Mac})
+}
+
 func (s *Service) Verify(ctx context.Context, org uuid.UUID) (models.VerifyResult, error) {
 	q := sqlc.New(s.db)
 	result := models.VerifyResult{Valid: true}
 	var after int64
 	prev := models.GenesisHash()
+	anchor, err := q.GetAuditAnchor(ctx, chainKey(&org))
+	switch {
+	case err == nil:
+		if err := s.checkAnchor(ctx, anchor); err != nil {
+			s.log.WarnContext(ctx, "the audit anchor failed its check", "chain", anchor.ChainKey, "error", err)
+			return models.VerifyResult{Valid: false}, nil
+		}
+		prev, after = anchor.LastHash, anchor.LastSeq
+	case !errors.Is(err, pgx.ErrNoRows):
+		return models.VerifyResult{}, err
+	}
 	for {
 		rows, err := q.WalkAuditChain(ctx, sqlc.WalkAuditChainParams{OrganizationID: &org, AfterSeq: after, PageLimit: walkBatch})
 		if err != nil {

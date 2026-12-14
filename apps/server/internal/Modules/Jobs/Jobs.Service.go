@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,10 +14,12 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	config "github.com/Khaymah/dhow/apps/server/internal/Config"
+	blob "github.com/Khaymah/dhow/apps/server/internal/Core/Blob"
 	eventbus "github.com/Khaymah/dhow/apps/server/internal/Core/EventBus"
 	jobqueue "github.com/Khaymah/dhow/apps/server/internal/Core/JobQueue"
 	runevents "github.com/Khaymah/dhow/apps/server/internal/Core/RunEvents"
 	runnerauth "github.com/Khaymah/dhow/apps/server/internal/Core/RunnerAuth"
+	streams "github.com/Khaymah/dhow/apps/server/internal/Core/Streams"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 	dbtx "github.com/Khaymah/dhow/apps/server/internal/Database/Tx"
 	models "github.com/Khaymah/dhow/apps/server/internal/Modules/Jobs/Models"
@@ -49,26 +52,39 @@ type Options struct {
 	StreamWriteWait time.Duration
 	Log             *slog.Logger
 	ManualJobs      bool
+	Revocations     *streams.Revocations
+	ExportDir       string
+	ExportFreeSpace func(dir string) (int64, error)
+	ExportTotalMax  int64
 }
 
 type Service struct {
-	db       DB
-	keys     *runnerauth.Keys
-	secrets  SecretResolver
-	bus      Publisher
-	log      *slog.Logger
-	hub      *hub
-	maxPolls int
-	logs     config.Logs
-	limits   func() config.LogSettings
-	streams  *streamLimiter
-	wait     time.Duration
-	reads    sqlc.DBTX
-	readWait time.Duration
-	readRate *rateLimiter
-	openRate *rateLimiter
-	manual   bool
-	runs     runevents.Sink
+	db          DB
+	keys        *runnerauth.Keys
+	secrets     SecretResolver
+	bus         Publisher
+	log         *slog.Logger
+	hub         *hub
+	maxPolls    int
+	logs        config.Logs
+	limits      func() config.LogSettings
+	streams     *streamLimiter
+	wait        time.Duration
+	reads       sqlc.DBTX
+	readWait    time.Duration
+	readRate    *rateLimiter
+	openRate    *rateLimiter
+	manual      bool
+	revoke      *streams.Revocations
+	exportDir   string
+	exportSlots chan struct{}
+	exportRate  *rateLimiter
+	exportMu    sync.Mutex
+	exportHeld  atomic.Int64
+	exportFree  func(dir string) (int64, error)
+	exportTotal int64
+	background  sync.WaitGroup
+	runs        runevents.Sink
 
 	pollMu  sync.Mutex
 	polls   int
@@ -105,13 +121,26 @@ func NewService(o Options) *Service {
 	if o.Reads != nil {
 		reads = o.Reads
 	}
+	revoke := o.Revocations
+	if revoke == nil {
+		revoke = streams.NewRevocations()
+	}
+	exportFree := o.ExportFreeSpace
+	if exportFree == nil {
+		exportFree = blob.FreeBytes
+	}
+	exportTotal := o.ExportTotalMax
+	if exportTotal <= 0 {
+		exportTotal = config.LogExportTotalMaxBytes
+	}
 	return &Service{
 		db: o.DB, keys: o.Keys, secrets: secrets, bus: o.Bus, log: o.Log, maxPolls: maxPolls, logs: logs, limits: limits, wait: wait,
 		reads: reads, readWait: readWait, streams: newStreamLimiter(logs),
 		readRate: newRateLimiter(config.LogReadBurst, config.LogReadRefill),
 		openRate: newRateLimiter(config.LogStreamOpenBurst, config.LogStreamOpenRefill),
 		hub:      newHub(o.Listen, o.Log), pollers: map[uuid.UUID]struct{}{}, buckets: map[uuid.UUID]claimBucket{},
-		stop: make(chan struct{}), manual: o.ManualJobs,
+		stop: make(chan struct{}), manual: o.ManualJobs, revoke: revoke, exportDir: o.ExportDir, exportSlots: make(chan struct{}, config.LogExportSlots),
+		exportRate: newRateLimiter(config.LogExportBurst, config.LogExportRefill), exportFree: exportFree, exportTotal: exportTotal,
 	}
 }
 
@@ -145,6 +174,8 @@ func (s *Service) jobFinished(ctx context.Context, q *sqlc.Queries, job sqlc.Job
 }
 
 func (s *Service) Drain() { s.stopOnce.Do(func() { close(s.stop) }) }
+
+func (s *Service) WaitExports() { s.background.Wait() }
 
 func (s *Service) queries() *sqlc.Queries { return sqlc.New(s.db) }
 

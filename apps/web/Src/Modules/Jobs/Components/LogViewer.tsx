@@ -2,12 +2,12 @@ import { useCallback, useId, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/Core/Ui/Button';
 import { useT } from '@/I18n/useT';
-import { jobLogRawUrl } from '@/Modules/Jobs/Api/JobsApi';
 import { LogViewerList } from '@/Modules/Jobs/Components/LogViewerList';
 import { LogViewerNotices } from '@/Modules/Jobs/Components/LogViewerNotices';
 import { LogViewerToolbar } from '@/Modules/Jobs/Components/LogViewerToolbar';
 import { useCollapsedSteps } from '@/Modules/Jobs/Hooks/useCollapsedSteps';
 import { useLineTarget } from '@/Modules/Jobs/Hooks/useLineTarget';
+import { useLogDownload } from '@/Modules/Jobs/Hooks/useLogDownload';
 import { useLogScroll } from '@/Modules/Jobs/Hooks/useLogScroll';
 import { useLogSearch } from '@/Modules/Jobs/Hooks/useLogSearch';
 import { useNotice } from '@/Modules/Jobs/Hooks/useNotice';
@@ -47,6 +47,7 @@ export const LogViewer = (props: ILogViewerProps) => {
     scrollTo: ScrollTo,
   });
   const search = useLogSearch(lines, target.Goto);
+  const download = useLogDownload(organizationId, jobId, attempt);
   const { Notice, Copy } = useNotice();
   const matchSet = useMemo(() => new Set(search.Matches), [search.Matches]);
   useSlashFocus(rootRef, searchRef);
@@ -77,7 +78,10 @@ export const LogViewer = (props: ILogViewerProps) => {
         hasSteps={collapse.Steps.length > 0}
         allCollapsed={collapse.AllCollapsed}
         canCopy={copyId !== null}
-        downloadUrl={jobLogRawUrl(organizationId, jobId, attempt)}
+        downloadState={download.State}
+        onDownload={() => {
+          void download.Start();
+        }}
         onToggleSteps={collapse.ToggleAll}
         onCopyLink={() => {
           HandleCopy(copyId);

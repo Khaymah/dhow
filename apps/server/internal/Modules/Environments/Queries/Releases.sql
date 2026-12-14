@@ -1,6 +1,6 @@
 -- name: LockReleaseLease :one
 SELECT l."Id" AS "LeaseId", l."JobId", l."OrganizationId", j."Spec", rj."Id" AS "RunJobId", d."Id" AS "DeploymentId",
-       l."RunnerId", pr."TriggeredByUserId", pr."Actor" AS "RunActor"
+       l."RunnerId", pr."TriggeredByUserId"
 FROM "Leases" l
 JOIN "Jobs" j ON j."Id" = l."JobId"
 LEFT JOIN "RunJobs" rj ON rj."Id" = j."OriginId" AND rj."OrganizationId" = j."OrganizationId" AND j."OriginKind" = 'pipeline'

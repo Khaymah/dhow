@@ -21,7 +21,16 @@ const (
 	StateSending = "sending"
 	StateSent    = "sent"
 	StateDead    = "dead"
+
+	OutcomeAccepted    = "accepted"
+	OutcomeRejected    = "rejected"
+	OutcomeUnreachable = "unreachable"
 )
+
+type SignatureTest struct {
+	Outcome string
+	Status  int
+}
 
 func Kinds() []string {
 	return []string{KindEmail, KindWebhook, KindSlack, KindTelegram, KindDiscord, KindInApp}

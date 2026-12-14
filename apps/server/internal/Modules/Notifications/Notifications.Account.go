@@ -78,7 +78,7 @@ func (s *Service) onLogin(ctx context.Context, ev eventbus.Event) error {
 		return s.quiet(ctx, a, ev.Name, err)
 	}
 	n := s.accountNotice(EventNewDeviceLogin, changeNewDevice, s.now())
-	n.Payload.Browser, n.Payload.Network = label, alert.ApproximateIP(a.IP)
+	n.Payload.Browser = label
 	err = s.mailUser(ctx, q, *a.ActorUserID, n.EventID, changeNewDevice, meta.UserAgent, a.IP)
 	if err == nil {
 		err = s.inboxAccount(ctx, q, *a.ActorUserID, n)

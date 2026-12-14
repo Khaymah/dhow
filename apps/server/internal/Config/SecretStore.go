@@ -21,6 +21,7 @@ const (
 	VariablesPerScope         = 256
 	RegistryCredentialsMax    = 20
 	RegistryUsernameMax       = 256
+	RegistryPasswordMin       = 4
 	RegistryPasswordMax       = 4096
 	RegistryPasswordSealedMax = 4352
 	RegistryHostMax           = 259

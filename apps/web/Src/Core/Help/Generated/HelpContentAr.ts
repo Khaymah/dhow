@@ -1447,6 +1447,44 @@ export const HelpContentAr: IHelpContent = {
                     "Type": "text",
                     "Text": "."
                   }
+                ],
+                [
+                  {
+                    "Type": "strong",
+                    "Text": "حذف أحداث سجل الأحداث القديمة."
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " تُحذف الأحداث الأقدم من "
+                  },
+                  {
+                    "Type": "code",
+                    "Text": "DHOW_AUDIT_RETENTION_DAYS"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " (الافتراضي 90 يومًا) حذفًا نهائيًا بعد الترقية، ولا يمكن استرجاعها إلا من نسخة احتياطية. إذا أردت الاحتفاظ بأكثر فاضبط المتغير على قيمة أكبر (حتى 3650) قبل الترقية. راجع "
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "install/configuration.md",
+                    "Kind": "doc",
+                    "Text": "الإعدادات"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": " و"
+                  },
+                  {
+                    "Type": "link",
+                    "Doc": "security-model.md#9-سجل-الأحداث",
+                    "Kind": "doc",
+                    "Text": "نموذج الأمان"
+                  },
+                  {
+                    "Type": "text",
+                    "Text": "."
+                  }
                 ]
               ]
             },

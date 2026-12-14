@@ -1,10 +1,10 @@
 import type { KeyboardEvent, RefObject } from 'react';
 
 import { Button } from '@/Core/Ui/Button';
-import { cx } from '@/Core/Ui/ClassNames';
 import { Icon } from '@/Core/Ui/Icon';
 import { Input } from '@/Core/Ui/Input';
 import { useT } from '@/I18n/useT';
+import type { TLogDownloadState } from '@/Modules/Jobs/Hooks/useLogDownload';
 import type { ILogSearch } from '@/Modules/Jobs/Hooks/useLogSearch';
 
 export interface ILogViewerToolbarProps {
@@ -13,7 +13,8 @@ export interface ILogViewerToolbarProps {
   hasSteps: boolean;
   allCollapsed: boolean;
   canCopy: boolean;
-  downloadUrl: string;
+  downloadState: TLogDownloadState;
+  onDownload: () => void;
   onToggleSteps: () => void;
   onCopyLink: () => void;
 }
@@ -29,18 +30,14 @@ const handleSearchKey = (search: ILogSearch, event: KeyboardEvent<HTMLInputEleme
   }
 };
 
-const LINK_CLASS = cx(
-  'inline-flex h-btn-sm cursor-pointer items-center justify-center gap-2 rounded-btn border border-line-2 bg-transparent px-3',
-  'text-label-sm whitespace-nowrap text-primary no-underline transition-colors duration-140 hover:bg-surface-raised max-md:min-h-11',
-);
-
 export const LogViewerToolbar = ({
   search,
   searchRef,
   hasSteps,
   allCollapsed,
   canCopy,
-  downloadUrl,
+  downloadState,
+  onDownload,
   onToggleSteps,
   onCopyLink,
 }: ILogViewerToolbarProps) => {
@@ -85,10 +82,14 @@ export const LogViewerToolbar = ({
       <Button size="sm" iconStart="copy" disabled={!canCopy} onClick={onCopyLink}>
         {t('jobs.log.link.copy')}
       </Button>
-      <a href={downloadUrl} download className={LINK_CLASS}>
-        <Icon name="download" size={16} />
-        {t('jobs.log.download')}
-      </a>
+      <Button size="sm" iconStart="download" disabled={downloadState === 'preparing'} onClick={onDownload}>
+        {downloadState === 'preparing' ? t('jobs.log.download.preparing') : t('jobs.log.download')}
+      </Button>
+      {downloadState === 'failed' ? (
+        <span role="alert" className="text-body-sm text-secondary">
+          {t('jobs.log.download.failed')}
+        </span>
+      ) : null}
     </div>
   );
 };
