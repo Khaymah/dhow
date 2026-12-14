@@ -266,6 +266,9 @@ type KeyringStatus struct {
 	// Example: file
 	Provider string `json:"Provider"`
 
+	// RotatedAt When the keys were last rotated: the activation of a version after the first, or a finished `dhow-server keys rekey`. Absent when they never were. Rotation does not protect a copy taken before it, so the console tells the owner to change the secrets themselves and take a new backup.
+	RotatedAt *time.Time `json:"RotatedAt,omitempty"`
+
 	// ToRewrap Data keys still wrapped with a version other than the active one. 0 when re-wrapping is done.
 	ToRewrap int64              `json:"ToRewrap"`
 	Versions []KekVersionStatus `json:"Versions"`

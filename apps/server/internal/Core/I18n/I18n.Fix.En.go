@@ -86,6 +86,7 @@ var enFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"SECRET_VERSION_ERASED":                "Write a new value for the secret.",
 	"VARIABLE_LIMIT_REACHED":               "Remove a variable you do not use, then add the new one.",
 	"REGISTRY_CREDENTIAL_EXISTS":           "Open the existing credential for this registry and change it.",
+	"REGISTRY_CREDENTIAL_TOO_SHORT":        "Type a password of at least 4 bytes. Change it at the registry first if needed.",
 	"REGISTRY_CREDENTIAL_LIMIT_REACHED":    "Remove a registry credential you do not use, then add the new one.",
 	"SETTING_LOCKED_BY_ENV":                "Change the environment variable on the server, then restart the server.",
 	"SETTING_CHANGED":                      "Reload the page, check the new values, then make your change again.",

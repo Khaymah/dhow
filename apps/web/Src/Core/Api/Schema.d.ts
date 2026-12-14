@@ -2425,7 +2425,7 @@ export interface paths {
         put?: never;
         /**
          * Add a registry credential to the organization
-         * @description Needs `org.secret.manage`. One per host in the scope (409 `REGISTRY_CREDENTIAL_EXISTS`). The host is a DNS name with an optional port, never an IP address. The server sends it only to that host, and to a token realm on the same host over https.
+         * @description Needs `org.secret.manage`. One per host in the scope (409 `REGISTRY_CREDENTIAL_EXISTS`). The host is a DNS name with an optional port, never an IP address. The server sends it only to that host, and to a token realm on the same host over https. The password is at least 4 bytes (422 `REGISTRY_CREDENTIAL_TOO_SHORT`).
          */
         post: operations["createOrganizationRegistryCredential"];
         delete?: never;
@@ -2444,7 +2444,7 @@ export interface paths {
         get?: never;
         /**
          * Change a registry credential of the organization
-         * @description Needs `org.secret.manage`. Changes the username and the password. The host never changes.
+         * @description Needs `org.secret.manage`. Changes the username and the password. The host never changes. The password is at least 4 bytes (422 `REGISTRY_CREDENTIAL_TOO_SHORT`).
          */
         put: operations["updateOrganizationRegistryCredential"];
         post?: never;
@@ -2629,7 +2629,7 @@ export interface paths {
         put?: never;
         /**
          * Add a registry credential to a project
-         * @description Needs `secret.manage`. One per host in the scope (409 `REGISTRY_CREDENTIAL_EXISTS`). The host is a DNS name with an optional port, never an IP address. The server sends it only to that host, and to a token realm on the same host over https.
+         * @description Needs `secret.manage`. One per host in the scope (409 `REGISTRY_CREDENTIAL_EXISTS`). The host is a DNS name with an optional port, never an IP address. The server sends it only to that host, and to a token realm on the same host over https. The password is at least 4 bytes (422 `REGISTRY_CREDENTIAL_TOO_SHORT`).
          */
         post: operations["createProjectRegistryCredential"];
         delete?: never;
@@ -2648,7 +2648,7 @@ export interface paths {
         get?: never;
         /**
          * Change a registry credential of a project
-         * @description Needs `secret.manage`. Changes the username and the password. The host never changes.
+         * @description Needs `secret.manage`. Changes the username and the password. The host never changes. The password is at least 4 bytes (422 `REGISTRY_CREDENTIAL_TOO_SHORT`).
          */
         put: operations["updateProjectRegistryCredential"];
         post?: never;
@@ -4475,6 +4475,11 @@ export interface components {
             LoadedVersions: number[];
             /** Format: date-time */
             LastRotatedAt?: string;
+            /**
+             * Format: date-time
+             * @description When the keys were last rotated: the activation of a version after the first, or a finished `dhow-server keys rekey`. Absent when they never were. Rotation does not protect a copy taken before it, so the console tells the owner to change the secrets themselves and take a new backup.
+             */
+            RotatedAt?: string;
             /**
              * Format: date-time
              * @description The last `dhow-server keys export`. Absent when the keyring was never exported.

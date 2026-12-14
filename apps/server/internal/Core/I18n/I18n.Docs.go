@@ -159,6 +159,7 @@ var docsRefs = map[string]docsRef{
 	"SECRET_VERSION_ERASED":                refSecretVersions,
 	"VARIABLE_LIMIT_REACHED":               refVariables,
 	"REGISTRY_CREDENTIAL_EXISTS":           refRegistry,
+	"REGISTRY_CREDENTIAL_TOO_SHORT":        refRegistry,
 	"REGISTRY_CREDENTIAL_LIMIT_REACHED":    refRegistry,
 	"SETTING_LOCKED_BY_ENV":                refLocked,
 	"SETTING_CHANGED":                      refSaving,

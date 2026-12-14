@@ -86,6 +86,7 @@ var arFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"SECRET_VERSION_ERASED":                "اكتب قيمة جديدة للسر.",
 	"VARIABLE_LIMIT_REACHED":               "احذف متغيّرًا لا تستخدمه، ثم أضف الجديد.",
 	"REGISTRY_CREDENTIAL_EXISTS":           "افتح الحساب الموجود لهذا السجل وعدّله.",
+	"REGISTRY_CREDENTIAL_TOO_SHORT":        "اكتب كلمة سر لا تقل عن 4 بايت. غيّرها عند السجل أولًا إن لزم.",
 	"REGISTRY_CREDENTIAL_LIMIT_REACHED":    "احذف حساب سجل لا تستخدمه، ثم أضف الجديد.",
 	"SETTING_LOCKED_BY_ENV":                "غيّر متغيّر البيئة على السيرفر، ثم أعد تشغيل السيرفر.",
 	"SETTING_CHANGED":                      "أعد تحميل الصفحة، وراجع القيم الجديدة، ثم كرر تغييرك.",

@@ -2,9 +2,12 @@ package keys
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
 )
@@ -28,6 +31,7 @@ type Status struct {
 	ToRewrap       int64
 	Unreadable     int64
 	LastRotatedAt  *time.Time
+	RotatedAt      *time.Time
 	LastExportedAt *time.Time
 	LocalVersions  []int32
 }
@@ -59,7 +63,11 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 	}
 	local := m.provider.Versions()
 	st := Status{Provider: m.provider.Name(), LocalVersions: local}
+	activations := 0
 	for _, r := range rows {
+		if r.ActivatedAt != nil {
+			activations++
+		}
 		vs := VersionStatus{
 			Version: r.Version, State: r.State, Provider: r.Provider, DataKeys: perVersion[r.Version], Unreadable: unreadable[r.Version], Local: slices.Contains(local, r.Version),
 			ActivatedAt: r.ActivatedAt, RetiredAt: r.RetiredAt, LastExportedAt: r.LastExportedAt,
@@ -76,6 +84,17 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 			st.ToRewrap += vs.DataKeys
 		}
 		st.Unreadable += vs.Unreadable
+	}
+	if activations > 1 {
+		st.RotatedAt = st.LastRotatedAt
+	}
+	last, err := q.GetLastKeyRekey(ctx)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return Status{}, fmt.Errorf("read the last rekey: %w", err)
+	default:
+		st.RotatedAt = latest(st.RotatedAt, last.DoneAt)
 	}
 	return st, nil
 }

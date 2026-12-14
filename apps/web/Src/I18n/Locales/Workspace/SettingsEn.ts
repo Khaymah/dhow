@@ -2,6 +2,9 @@ import type { SettingsAr } from '@/I18n/Locales/Workspace/SettingsAr';
 
 export const SettingsEn: Record<keyof typeof SettingsAr, string> = {
   'settings.lead': 'Settings for the whole server. What you save here works at once, without a restart.',
+  'keys.rotated.title': 'The encryption keys were rotated',
+  'keys.rotated.body': 'Rotation does not protect a copy taken before it. Change the secret values at their source, then take a new backup.',
+  'keys.rotated.dismiss': 'Hide this notice',
   'settings.toc': 'On this page',
   'settings.page.projectNotifications': 'Project notifications',
   'palette.setting': '{section} in {page}',

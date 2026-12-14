@@ -1,5 +1,8 @@
 export const SettingsAr = {
   'settings.lead': 'إعدادات السيرفر كله. ما تحفظه هنا يعمل فورًا بدون إعادة تشغيل.',
+  'keys.rotated.title': 'دُوّرت مفاتيح التشفير',
+  'keys.rotated.body': 'التدوير لا يحمي نسخة أُخذت قبله. غيّر قيم الأسرار عند أصحابها، ثم خذ نسخة احتياطية جديدة.',
+  'keys.rotated.dismiss': 'أخفِ هذا التنبيه',
   'settings.toc': 'في هذه الصفحة',
   'settings.page.projectNotifications': 'إشعارات المشروع',
   'palette.setting': '{section} في {page}',
