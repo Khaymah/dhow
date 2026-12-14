@@ -3,8 +3,10 @@ package e2e_test
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,6 +16,8 @@ import (
 )
 
 const cacheKey = "deps-v1"
+
+var withTags = strings.Replace(buildAndCheck, "  manual: {}\n", "  manual: {}\n  tag:\n    patterns: [\"v*\"]\n", 1)
 
 func (w world) saveCache(t *testing.T, key string, data []byte) bool {
 	t.Helper()
@@ -69,7 +73,17 @@ func TestTheCacheIsRestoredInTheNextRun(t *testing.T) {
 	assert.NotContains(t, w.env.Logs.String(), hit.GetDownloadToken())
 }
 
-func TestABranchFallsBackToTheDefaultBranchAndWritesItsOwnScope(t *testing.T) {
+func (w world) requireCacheRefused(t *testing.T, g *apptest.Grant, key string) {
+	t.Helper()
+	data := []byte("poison for " + key)
+	put := w.runner.PutBlob(g.Ref, "cache", "", data)
+	assert.Equal(t, http.StatusForbidden, put.Status)
+	assert.Equal(t, "CACHE_READ_ONLY", put.Code)
+	_, err := w.runner.CommitCache(g.Ref, key, data)
+	assert.Equal(t, "CACHE_READ_ONLY", reason(err))
+}
+
+func TestABranchOtherThanTheDefaultReadsTheDefaultBranchAndNeverWrites(t *testing.T) {
 	w := newWorld(t)
 	w.push(t, "refs/heads/main", shaA)
 	w.saveCache(t, cacheKey, []byte("main deps"))
@@ -78,24 +92,53 @@ func TestABranchFallsBackToTheDefaultBranchAndWritesItsOwnScope(t *testing.T) {
 	hit, err := w.runner.LookupCache(g.Ref, cacheKey)
 	require.NoError(t, err)
 	assert.True(t, hit.GetHit(), "a branch reads the default branch")
-	require.Equal(t, http.StatusCreated, w.runner.PutBlob(g.Ref, "cache", "", []byte("feature deps")).Status)
-	stored, err := w.runner.CommitCache(g.Ref, "deps-v2", []byte("feature deps"))
-	require.NoError(t, err)
-	assert.True(t, stored)
-	assert.Equal(t, map[string]string{w.scope("branch:main"): cacheKey, w.scope("branch:feature/login"): "deps-v2"}, w.scopes(t))
+	w.requireCacheRefused(t, g, "deps-v2")
+	assert.Equal(t, map[string]string{w.scope("branch:main"): cacheKey}, w.scopes(t))
 }
 
-func TestAPullRequestCannotWriteTheCacheOfMain(t *testing.T) {
+func TestABranchNeverReadsAnEntryItsOwnScopeKeptBeforeTheRule(t *testing.T) {
 	w := newWorld(t)
-	w.pullRequest(t, 5, shaB, triggers.PullOriginSameRepository)
-	assert.True(t, w.saveCache(t, cacheKey, []byte("pr deps")))
-	assert.Equal(t, map[string]string{w.scope("pr:5"): cacheKey}, w.scopes(t), "a pull request writes into its own scope")
-
-	w.push(t, "refs/heads/main", shaC)
+	w.push(t, "refs/heads/main", shaA)
+	w.saveCache(t, cacheKey, []byte("main deps"))
+	_, err := w.env.Pool.Exec(context.Background(), `UPDATE "CacheEntries" SET "Scope" = $1`, w.scope("branch:feature/old"))
+	require.NoError(t, err)
+	w.push(t, "refs/heads/feature/old", shaB)
 	g := w.next(t)
 	hit, err := w.runner.LookupCache(g.Ref, cacheKey)
 	require.NoError(t, err)
-	assert.False(t, hit.GetHit(), "main never reads what a pull request wrote")
+	assert.False(t, hit.GetHit(), "only the default branch is restored")
+}
+
+func TestATagRunReadsTheDefaultBranchAndNeverWrites(t *testing.T) {
+	w := newWorld(t)
+	w.push(t, "refs/heads/main", shaA)
+	w.saveCache(t, cacheKey, []byte("main deps"))
+	w.defs.Put(shaB, pipeline(withTags))
+	got := w.env.Deliver(triggers.Trigger{
+		OrganizationID: w.org, ProjectID: w.project, RepositoryID: w.repo, DeliveryID: uuid.New(), Provider: "generic",
+		Event: triggers.EventTag, Ref: "refs/tags/v1.0.0", Sha: shaB, Actor: "sara",
+	})
+	require.True(t, got.Created)
+	w.env.StartRuns()
+	g := w.next(t)
+	hit, err := w.runner.LookupCache(g.Ref, cacheKey)
+	require.NoError(t, err)
+	assert.True(t, hit.GetHit())
+	w.requireCacheRefused(t, g, "deps-v2")
+	assert.Equal(t, map[string]string{w.scope("branch:main"): cacheKey}, w.scopes(t))
+}
+
+func TestAPullRequestFromTheSameRepositoryReadsTheDefaultBranchAndNeverWrites(t *testing.T) {
+	w := newWorld(t)
+	w.push(t, "refs/heads/main", shaA)
+	w.saveCache(t, cacheKey, []byte("main deps"))
+	w.pullRequest(t, 5, shaB, triggers.PullOriginSameRepository)
+	g := w.next(t)
+	hit, err := w.runner.LookupCache(g.Ref, cacheKey)
+	require.NoError(t, err)
+	assert.True(t, hit.GetHit(), "a pull request reads the default branch")
+	w.requireCacheRefused(t, g, "deps-v2")
+	assert.Equal(t, map[string]string{w.scope("branch:main"): cacheKey}, w.scopes(t), "nothing is written in the scope of the pull request")
 }
 
 func TestAForkNeverWritesTheCache(t *testing.T) {
@@ -175,12 +218,13 @@ func TestTheProjectCapRemovesTheLeastRecentlyUsedEntries(t *testing.T) {
 	assert.Equal(t, "BLOB_TOO_LARGE", res.Code, "one entry larger than the cap is refused at the door")
 }
 
-func TestABranchNeverPushesTheDefaultBranchOutOfTheCache(t *testing.T) {
+func TestABranchCannotPushTheDefaultBranchOutOfTheCache(t *testing.T) {
 	w := newWorldWith(t, func(c *config.Config) { c.Artifacts.CacheMaxBytes = 250 })
 	require.True(t, w.cacheEntry(t, "refs/heads/main", shaA, "main-1", sized(100, 1)))
 	require.True(t, w.cacheEntry(t, "refs/heads/main", shaB, "main-2", sized(100, 2)))
-	stored := w.cacheEntry(t, "refs/heads/feature", shaC, "feature-1", sized(100, 3))
-	assert.False(t, stored, "a branch that does not fit is not kept")
+	w.push(t, "refs/heads/feature", shaC)
+	g := w.next(t)
+	w.requireCacheRefused(t, g, "feature-1")
 	assert.Equal(t, []string{"main-1", "main-2"}, w.liveKeys(t), "the default branch keeps its entries")
 }
 

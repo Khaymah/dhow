@@ -56,6 +56,7 @@ var enFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"ENVIRONMENT_EXISTS":                   "Type another name for the environment.",
 	"ENVIRONMENT_VERSION_CONFLICT":         "Reload the environment, check the new settings, then make your change again.",
 	"REVIEWER_NOT_ELIGIBLE":                "Remove the reviewers who are not members, or give them the Developer role on the project.",
+	"GIT_IDENTITY_NOT_LINKED":              "Link your account on the Git server to your Dhow account from your account page, then try again, or ask the environment admin to allow self-approval.",
 	"SELF_REVIEW_NOT_ALLOWED":              "Ask another reviewer to approve or reject this deploy.",
 	"REVIEWER_NEEDS_SECOND_FACTOR":         "Enter a code from your app, a recovery code or a passkey. A password is not enough.",
 	"APPROVAL_NOT_PENDING":                 "Reload the page to see the current state. Start a new deploy if you still need one.",

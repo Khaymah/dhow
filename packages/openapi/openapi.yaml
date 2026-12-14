@@ -3517,7 +3517,9 @@ paths:
         Needs `deployment.approve` on the project, a reviewer of the environment with the Developer role or above, and a
         second factor in `CurrentFactor` (an app code, a recovery code or a passkey; a password answers 403
         `REVIEWER_NEEDS_SECOND_FACTOR`). Unless the environment allows self-approval, the user who started the run, or
-        whose linked GitHub or GitLab login pushed it, answers 403 `SELF_REVIEW_NOT_ALLOWED`. A request that is not
+        whose linked GitHub or GitLab login pushed it, answers 403 `SELF_REVIEW_NOT_ALLOWED`. When the run comes from a
+        generic Git repository, the name of whoever pushed is plain text, so a reviewer who has not linked an account on
+        that Git server answers 403 `GIT_IDENTITY_NOT_LINKED`. A request that is not
         pending, has expired or was made under older rules answers 409 `APPROVAL_NOT_PENDING`.
       security:
         - SessionCookie: []

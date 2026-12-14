@@ -128,6 +128,7 @@ var docsRefs = map[string]docsRef{
 	"ENVIRONMENT_EXISTS":                   refEnvCreate,
 	"ENVIRONMENT_VERSION_CONFLICT":         refEnvRules,
 	"REVIEWER_NOT_ELIGIBLE":                refEnvApprovals,
+	"GIT_IDENTITY_NOT_LINKED":              refEnvApprovals,
 	"SELF_REVIEW_NOT_ALLOWED":              refEnvApprovals,
 	"REVIEWER_NEEDS_SECOND_FACTOR":         refEnvApprovals,
 	"APPROVAL_NOT_PENDING":                 refEnvApprovals,

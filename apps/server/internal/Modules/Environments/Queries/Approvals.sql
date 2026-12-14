@@ -71,10 +71,9 @@ WHERE "Id" = @id AND "OrganizationId" = @organization_id AND "State" = 'pending'
 
 -- name: ApprovalRun :one
 SELECT r."TriggeredByUserId", r."Actor", r."Trigger", r."State", r."ProjectId",
-       COALESCE((SELECT repo."CloneUrl"
-                 FROM "Repositories" repo
-                 WHERE repo."Id" = r."RepositoryId" AND repo."OrganizationId" = r."OrganizationId"), '')::text AS "CloneUrl"
+       COALESCE(repo."CloneUrl", '')::text AS "CloneUrl", COALESCE(repo."Provider", '')::text AS "RepoProvider"
 FROM "PipelineRuns" r
+LEFT JOIN "Repositories" repo ON repo."Id" = r."RepositoryId" AND repo."OrganizationId" = r."OrganizationId"
 WHERE r."Id" = @run_id AND r."OrganizationId" = @organization_id AND NOT r."IsDeleted";
 
 -- name: UserLogins :many

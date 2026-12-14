@@ -56,6 +56,7 @@ var arFixes = map[string]string{ //nolint:gosec // This is a message catalog, no
 	"ENVIRONMENT_EXISTS":                   "اكتب اسمًا آخر للبيئة.",
 	"ENVIRONMENT_VERSION_CONFLICT":         "أعد تحميل البيئة، وراجع الإعدادات الجديدة، ثم كرر تغييرك.",
 	"REVIEWER_NOT_ELIGIBLE":                "احذف المراجعين الذين ليسوا أعضاء، أو أعطهم دور مطوّر في المشروع.",
+	"GIT_IDENTITY_NOT_LINKED":              "اربط حسابك على خادم Git بحسابك في داو من صفحة حسابك، ثم أعد المحاولة، أو اطلب من مدير البيئة تفعيل الموافقة على النفس.",
 	"SELF_REVIEW_NOT_ALLOWED":              "اطلب من مراجع آخر أن يوافق على هذا النشر أو يرفضه.",
 	"REVIEWER_NEEDS_SECOND_FACTOR":         "أدخل رمزًا من تطبيقك أو كود طوارئ أو مفتاح مرور. كلمة السر لا تكفي.",
 	"APPROVAL_NOT_PENDING":                 "أعد تحميل الصفحة لترى الحالة الحالية. ابدأ نشرًا جديدًا إن كنت ما زلت تحتاجه.",

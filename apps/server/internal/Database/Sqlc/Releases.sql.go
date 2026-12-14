@@ -566,7 +566,7 @@ func (q *Queries) ListTargetReleases(ctx context.Context, arg ListTargetReleases
 
 const lockReleaseLease = `-- name: LockReleaseLease :one
 SELECT l."Id" AS "LeaseId", l."JobId", l."OrganizationId", j."Spec", rj."Id" AS "RunJobId", d."Id" AS "DeploymentId",
-       l."RunnerId", pr."TriggeredByUserId", pr."Actor" AS "RunActor"
+       l."RunnerId", pr."TriggeredByUserId"
 FROM "Leases" l
 JOIN "Jobs" j ON j."Id" = l."JobId"
 LEFT JOIN "RunJobs" rj ON rj."Id" = j."OriginId" AND rj."OrganizationId" = j."OrganizationId" AND j."OriginKind" = 'pipeline'
@@ -592,7 +592,6 @@ type LockReleaseLeaseRow struct {
 	DeploymentId      *uuid.UUID
 	RunnerId          uuid.UUID
 	TriggeredByUserId *uuid.UUID
-	RunActor          pgtype.Text
 }
 
 func (q *Queries) LockReleaseLease(ctx context.Context, arg LockReleaseLeaseParams) (LockReleaseLeaseRow, error) {
@@ -607,7 +606,6 @@ func (q *Queries) LockReleaseLease(ctx context.Context, arg LockReleaseLeasePara
 		&i.DeploymentId,
 		&i.RunnerId,
 		&i.TriggeredByUserId,
-		&i.RunActor,
 	)
 	return i, err
 }

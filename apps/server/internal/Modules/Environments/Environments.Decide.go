@@ -18,9 +18,10 @@ import (
 )
 
 const (
-	targetApproval   = "deployment_approval"
-	maxDecisionBytes = 1024
-	runRunning       = "running"
+	targetApproval      = "deployment_approval"
+	maxDecisionBytes    = 1024
+	runRunning          = "running"
+	repoProviderGeneric = "generic"
 )
 
 type Decision struct {
@@ -55,23 +56,32 @@ func hostOf(raw string) string {
 }
 
 func (s *Service) isSelf(ctx context.Context, q *sqlc.Queries, run sqlc.ApprovalRunRow, user uuid.UUID) (bool, error) {
+	self, _, err := s.pushIdentity(ctx, q, run, user)
+	return self, err
+}
+
+func (s *Service) pushIdentity(ctx context.Context, q *sqlc.Queries, run sqlc.ApprovalRunRow, user uuid.UUID) (self, linked bool, err error) {
 	if run.TriggeredByUserId != nil && *run.TriggeredByUserId == user {
-		return true, nil
+		return true, true, nil
 	}
 	if !run.Actor.Valid || run.Actor.String == "" || run.CloneUrl == "" {
-		return false, nil
+		return false, true, nil
 	}
 	logins, err := q.UserLogins(ctx, user)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	repoHost := hostOf(run.CloneUrl)
 	for _, l := range logins {
-		if l.Login.Valid && strings.EqualFold(l.Login.String, run.Actor.String) && hostOf(l.Issuer) == repoHost {
-			return true, nil
+		if !l.Login.Valid || hostOf(l.Issuer) != repoHost {
+			continue
+		}
+		linked = true
+		if strings.EqualFold(l.Login.String, run.Actor.String) {
+			return true, true, nil
 		}
 	}
-	return false, nil
+	return false, linked || run.RepoProvider != repoProviderGeneric, nil
 }
 
 func (s *Service) decide(ctx context.Context, org, project uuid.UUID, d Decision, state string) (ApprovalView, error) {
@@ -149,12 +159,15 @@ func (s *Service) lockDecision(
 		return a, apperrors.ReviewerNotEligible()
 	}
 	if !a.AllowSelfApproval {
-		self, err := s.isSelf(ctx, q, run, user)
+		self, linked, err := s.pushIdentity(ctx, q, run, user)
 		if err != nil {
 			return a, err
 		}
 		if self {
 			return a, apperrors.SelfReviewNotAllowed()
+		}
+		if !linked {
+			return a, apperrors.GitIdentityNotLinked()
 		}
 	}
 	return a, nil
