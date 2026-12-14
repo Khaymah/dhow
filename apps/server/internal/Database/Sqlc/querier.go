@@ -131,6 +131,7 @@ type Querier interface {
 	DropOldestPendingAlerts(ctx context.Context, arg DropOldestPendingAlertsParams) (int64, error)
 	DropUpdateHelperRequest(ctx context.Context, requestID string) error
 	DropWebhookPartitions(ctx context.Context, retentionDays int32) (int32, error)
+	EnableAuditPurge(ctx context.Context) error
 	EnableNotificationChannel(ctx context.Context, arg EnableNotificationChannelParams) (NotificationChannel, error)
 	EndAttemptStep(ctx context.Context, arg EndAttemptStepParams) (int64, error)
 	EndBackfillPass(ctx context.Context, arg EndBackfillPassParams) error
@@ -187,6 +188,7 @@ type Querier interface {
 	GetAlertRecipient(ctx context.Context, id uuid.UUID) (GetAlertRecipientRow, error)
 	GetArtifact(ctx context.Context, arg GetArtifactParams) (Artifact, error)
 	GetAttemptStepState(ctx context.Context, arg GetAttemptStepStateParams) (string, error)
+	GetAuditAnchor(ctx context.Context, chainKey string) (GetAuditAnchorRow, error)
 	GetAuditEvent(ctx context.Context, arg GetAuditEventParams) (GetAuditEventRow, error)
 	GetCheckoutRepository(ctx context.Context, arg GetCheckoutRepositoryParams) (GetCheckoutRepositoryRow, error)
 	GetConfirmedTotp(ctx context.Context, userID uuid.UUID) (GetConfirmedTotpRow, error)
@@ -368,6 +370,7 @@ type Querier interface {
 	ListAcceptedInvitations(ctx context.Context, arg ListAcceptedInvitationsParams) ([]ListAcceptedInvitationsRow, error)
 	ListActiveUserSessions(ctx context.Context, arg ListActiveUserSessionsParams) ([]ListActiveUserSessionsRow, error)
 	ListApiTokens(ctx context.Context, arg ListApiTokensParams) ([]ListApiTokensRow, error)
+	ListAuditChainsDue(ctx context.Context, before time.Time) ([]*uuid.UUID, error)
 	ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]ListAuditEventsRow, error)
 	ListBackfills(ctx context.Context) ([]ListBackfillsRow, error)
 	ListBoardEnvironments(ctx context.Context, arg ListBoardEnvironmentsParams) ([]ListBoardEnvironmentsRow, error)
@@ -543,6 +546,7 @@ type Querier interface {
 	MarkUpdateStateReset(ctx context.Context, resetAt *time.Time) error
 	MarkUpdateVersionNotified(ctx context.Context, version string) error
 	NextAuditId(ctx context.Context) (uuid.UUID, error)
+	NextAuditPurgeBatch(ctx context.Context, arg NextAuditPurgeBatchParams) (NextAuditPurgeBatchRow, error)
 	NextFencingToken(ctx context.Context) (int64, error)
 	NextRunNumber(ctx context.Context, projectID uuid.UUID) (int64, error)
 	NotificationChannelNameTaken(ctx context.Context, arg NotificationChannelNameTakenParams) (bool, error)
@@ -577,6 +581,7 @@ type Querier interface {
 	ProjectUntrustedArtifactBytes(ctx context.Context, projectID uuid.UUID) (int64, error)
 	PromoteKeyEncryptionKey(ctx context.Context, version int32) (int64, error)
 	ProviderIdentityIssuers(ctx context.Context, arg ProviderIdentityIssuersParams) (ProviderIdentityIssuersRow, error)
+	PurgeAuditEvents(ctx context.Context, arg PurgeAuditEventsParams) (int64, error)
 	PurgeAuthChallenges(ctx context.Context, arg PurgeAuthChallengesParams) (int64, error)
 	PurgeInvitations(ctx context.Context, arg PurgeInvitationsParams) (int64, error)
 	PurgeLoginThrottles(ctx context.Context, arg PurgeLoginThrottlesParams) (int64, error)
@@ -803,6 +808,7 @@ type Querier interface {
 	UpdateTeam(ctx context.Context, arg UpdateTeamParams) (UpdateTeamRow, error)
 	UpdateThrottle(ctx context.Context, arg UpdateThrottleParams) error
 	UpdateVariable(ctx context.Context, arg UpdateVariableParams) (Variable, error)
+	UpsertAuditAnchor(ctx context.Context, arg UpsertAuditAnchorParams) error
 	UpsertBlob(ctx context.Context, arg UpsertBlobParams) (Blob, error)
 	UpsertBlobOwner(ctx context.Context, arg UpsertBlobOwnerParams) error
 	UpsertCommitStatus(ctx context.Context, arg UpsertCommitStatusParams) (CommitStatusReport, error)

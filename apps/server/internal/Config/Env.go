@@ -50,6 +50,8 @@ type Config struct {
 
 	Notify Notify
 
+	Audit Audit
+
 	Updates Updates
 
 	Settings settingspec.Raw
@@ -119,6 +121,10 @@ func Load(getenv func(string) string) (Config, error) {
 	var notifyErrs []error
 	if cfg.Notify, notifyErrs = loadNotify(getenv); len(notifyErrs) > 0 {
 		errs = append(errs, notifyErrs...)
+	}
+	var auditErrs []error
+	if cfg.Audit, auditErrs = loadAudit(getenv); len(auditErrs) > 0 {
+		errs = append(errs, auditErrs...)
 	}
 	var updateErrs []error
 	if cfg.Updates, updateErrs = loadUpdates(getenv, dev); len(updateErrs) > 0 {

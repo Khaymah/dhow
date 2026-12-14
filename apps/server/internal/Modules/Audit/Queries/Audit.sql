@@ -52,3 +52,8 @@ WHERE ("OrganizationId" = sqlc.narg(organization_id)::uuid OR (sqlc.narg(organiz
   AND "Seq" > @after_seq
 ORDER BY "Seq"
 LIMIT @page_limit;
+
+-- name: GetAuditAnchor :one
+SELECT "LastSeq", "LastHash"
+FROM "AuditAnchors"
+WHERE "ChainKey" = @chain_key;

@@ -47,6 +47,24 @@ func (q *Queries) CountAuditEvents(ctx context.Context, arg CountAuditEventsPara
 	return count, err
 }
 
+const getAuditAnchor = `-- name: GetAuditAnchor :one
+SELECT "LastSeq", "LastHash"
+FROM "AuditAnchors"
+WHERE "ChainKey" = $1
+`
+
+type GetAuditAnchorRow struct {
+	LastSeq  int64
+	LastHash []byte
+}
+
+func (q *Queries) GetAuditAnchor(ctx context.Context, chainKey string) (GetAuditAnchorRow, error) {
+	row := q.db.QueryRow(ctx, getAuditAnchor, chainKey)
+	var i GetAuditAnchorRow
+	err := row.Scan(&i.LastSeq, &i.LastHash)
+	return i, err
+}
+
 const getAuditEvent = `-- name: GetAuditEvent :one
 SELECT "Id", "CreatedAt", "OrganizationId", "ActorUserId", "Action", "TargetType", "TargetId", "Ip", "Data"
 FROM "AuditEvents"

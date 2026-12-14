@@ -54,12 +54,13 @@ func Tables() []string {
 	for _, p := range purges {
 		out = append(out, p.table)
 	}
-	return out
+	return append(out, auditTable)
 }
 
 type Options struct {
 	Pool       *pgxpool.Pool
 	NotifyDays int
+	AuditDays  int
 	Log        *slog.Logger
 	Now        func() time.Time
 	Batch      int
@@ -69,6 +70,7 @@ type Options struct {
 type Runner struct {
 	pool       *pgxpool.Pool
 	notifyDays int
+	auditDays  int
 	log        *slog.Logger
 	now        func() time.Time
 	batch      int32
@@ -91,7 +93,7 @@ func New(o Options) *Runner {
 		maxBatches = config.RetentionMaxBatches
 	}
 	return &Runner{
-		pool: o.Pool, log: o.Log, now: o.Now, maxBatches: maxBatches, notifyDays: o.NotifyDays,
+		pool: o.Pool, log: o.Log, now: o.Now, maxBatches: maxBatches, notifyDays: o.NotifyDays, auditDays: o.AuditDays,
 		batch: int32(batch),
 	}
 }
@@ -123,6 +125,9 @@ func (r *Runner) Run(ctx context.Context) (report Report, err error) {
 		if err := r.purgeTable(ctx, q, p, now.Add(-r.periodOf(p)), &report); err != nil {
 			return report, err
 		}
+	}
+	if err := r.purgeAudit(ctx, conn, now, &report); err != nil {
+		return report, err
 	}
 	return report, nil
 }

@@ -63,6 +63,19 @@ type AttemptStep struct {
 	FailureReason string
 }
 
+type AuditAnchor struct {
+	Id             uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	IsDeleted      bool
+	ChainKey       string
+	OrganizationId *uuid.UUID
+	LastSeq        int64
+	LastHash       []byte
+	PrunedCount    int64
+	PrunedThrough  time.Time
+}
+
 type AuditEvent struct {
 	Id             uuid.UUID
 	CreatedAt      time.Time

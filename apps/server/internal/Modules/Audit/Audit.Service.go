@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	config "github.com/Khaymah/dhow/apps/server/internal/Config"
 	auth "github.com/Khaymah/dhow/apps/server/internal/Core/Auth"
 	eventbus "github.com/Khaymah/dhow/apps/server/internal/Core/EventBus"
 	sqlc "github.com/Khaymah/dhow/apps/server/internal/Database/Sqlc"
@@ -22,11 +23,10 @@ import (
 )
 
 const (
-	walkBatch        = 500
-	viaKey           = "Via"
-	viaIDKey         = "ViaId"
-	viaAPIToken      = "api_token"
-	instanceChainKey = "instance"
+	walkBatch   = 500
+	viaKey      = "Via"
+	viaIDKey    = "ViaId"
+	viaAPIToken = "api_token"
 )
 
 var ErrEventNotFound = errors.New("audit event not found")
@@ -83,9 +83,9 @@ func withCredential(ctx context.Context, data map[string]string) map[string]stri
 
 func chainKey(org *uuid.UUID) string {
 	if org == nil {
-		return instanceChainKey
+		return config.AuditChainInstance
 	}
-	return "org:" + org.String()
+	return config.AuditChainOrgPrefix + org.String()
 }
 
 func (s *Service) append(ctx context.Context, org *uuid.UUID, action string, a eventbus.Audited) error {
@@ -104,7 +104,9 @@ func (s *Service) appendIn(ctx context.Context, q *sqlc.Queries, org *uuid.UUID,
 	prev, err := q.GetLastAuditHash(ctx, org)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		prev = models.GenesisHash()
+		if prev, err = s.chainStart(ctx, q, org); err != nil {
+			return err
+		}
 	case err != nil:
 		return err
 	}
@@ -135,6 +137,17 @@ func (s *Service) appendIn(ctx context.Context, q *sqlc.Queries, org *uuid.UUID,
 		ID: ev.ID, CreatedAt: ev.CreatedAt, OrganizationID: org, ActorUserID: ev.ActorUserID, Action: ev.Action,
 		TargetType: ev.TargetType, TargetID: ev.TargetID, Ip: ev.IP, Data: data, PrevHash: prev, Hash: ev.Hash,
 	})
+}
+
+func (s *Service) chainStart(ctx context.Context, q *sqlc.Queries, org *uuid.UUID) ([]byte, error) {
+	anchor, err := q.GetAuditAnchor(ctx, chainKey(org))
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return models.GenesisHash(), nil
+	case err != nil:
+		return nil, err
+	}
+	return anchor.LastHash, nil
 }
 
 func text(v string) pgtype.Text { return pgtype.Text{String: v, Valid: v != ""} }
@@ -201,6 +214,13 @@ func (s *Service) Verify(ctx context.Context, org uuid.UUID) (models.VerifyResul
 	result := models.VerifyResult{Valid: true}
 	var after int64
 	prev := models.GenesisHash()
+	anchor, err := q.GetAuditAnchor(ctx, chainKey(&org))
+	switch {
+	case err == nil:
+		prev, after = anchor.LastHash, anchor.LastSeq
+	case !errors.Is(err, pgx.ErrNoRows):
+		return models.VerifyResult{}, err
+	}
 	for {
 		rows, err := q.WalkAuditChain(ctx, sqlc.WalkAuditChainParams{OrganizationID: &org, AfterSeq: after, PageLimit: walkBatch})
 		if err != nil {
