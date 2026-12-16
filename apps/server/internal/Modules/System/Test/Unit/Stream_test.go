@@ -113,17 +113,19 @@ func TestADelayedReportOlderThanADayIsForgotten(t *testing.T) {
 func TestAUserCannotFloodTheReportsButAnotherUserStillCan(t *testing.T) {
 	f := newStreamFixture()
 	noisy := uuid.New()
-	var refused error
-	for range 20 {
-		if err := f.report(noisy, gen.Delayed); err != nil {
-			refused = err
-			break
-		}
+	for range 4 {
+		require.NoError(t, f.report(noisy, gen.Reached))
 	}
-	var app *apperrors.AppError
-	require.ErrorAs(t, refused, &app)
-	assert.Equal(t, apperrors.RateLimited(time.Second).Code, app.Code)
-	require.NoError(t, f.report(uuid.New(), gen.Reached))
+	for range 20 {
+		require.NoError(t, f.report(noisy, gen.Delayed), "a report over the limit is dropped, not refused, so a reloading page logs no error")
+	}
+	check, found := f.check(t, i18n.En)
+	require.True(t, found)
+	assert.Equal(t, gen.DoctorStatusOk, check.Status, "the dropped reports did not change the verdict")
+	require.NoError(t, f.report(uuid.New(), gen.Delayed))
+	check, found = f.check(t, i18n.En)
+	require.True(t, found)
+	assert.Equal(t, gen.DoctorStatusWarn, check.Status, "another user is still heard")
 }
 
 func TestAReportWithoutASignedInUserIsRefused(t *testing.T) {
