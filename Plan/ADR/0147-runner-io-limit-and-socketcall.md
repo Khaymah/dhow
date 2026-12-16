@@ -49,3 +49,10 @@
 
 - **تغيير سلوك أوسع من الأول:** أي برنامج x86 بـ 32-bit مش هيشتغل جوه الـ sandbox خالص، مش بس الـ sockets.
 - **الاختبار:** `TestThirtyTwoBitX86IsOutOfTheProfileSoSocketcallCannotBypassTheSocketFilter` بدل `TestSocketcallIsDeniedAndNoRuleAllowsIt`، وبيتأكد إن مفيش قاعدة بتسمّي `socketcall` وإن x86 بـ 32-bit مش في الملف.
+
+## تعديل بعد ليالي demo (2026-12-16)
+ليلتين `demo` على `c699103` وقعوا كلهم: الـ runner جوه `deploy/dev/compose.yaml` كان بيرفض يبدأ ويقول `no device node for 252:0: lstat /dev/block`. السبب إن الـ container ده `privileged` فجهاز القرص نفسه موجود في `/dev`، لكن `/dev/block/MAJ:MIN` symlinks بيعملها udev على الـ host ومش موجودة جوه أي container. يعني أي runner بيشتغل جوه container كان هيقع بنفس الطريقة.
+
+القرار: لو `/dev/block/MAJ:MIN` مش موجود، الـ runner بياخد اسم الجهاز من `DEVNAME` في `/sys/dev/block/MAJ:MIN/uevent` (اسم النواة نفسها للجهاز ده)، وبيدوّر عليه تحت `/dev`. الاسم لازم يبقى مسار محلي (مفيش `..` ولا مسار مطلق)، والجهاز لازم يبقى موجود. لو أي حاجة من دول فشلت بيفضل fail closed بنفس `ErrIODevice`.
+
+- **الاختبار:** `TestIOLimitFollowsAPartitionToItsWholeDisk` بقى فيه قرص من غير `/dev/block`، واسم بيحاول يطلع بره `/dev`، واسم مالوش جهاز.

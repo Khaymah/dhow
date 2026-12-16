@@ -115,7 +115,7 @@ export interface paths {
         put?: never;
         /**
          * Tell the server whether the live stream of an organization reached the browser on time
-         * @description The browser sends one report per page load after it opens the organization stream: `Reached` when the first event the server writes at once (`ready`) arrived within a few seconds of the connection opening, `Delayed` when it did not. The server keeps only the last verdict and its time, in memory, and the instance owner sees it as the `liveStream` check of `GET /system/doctor`: a `Delayed` verdict younger than 24 hours is a `warn` that names the proxy setting to change, never a `fail`. Any signed-in user may report; a user is limited to a few reports a minute (`429 RATE_LIMITED`). Nothing but the verdict is stored.
+         * @description The browser sends one report per page load after it opens the organization stream: `Reached` when the first event the server writes at once (`ready`) arrived within a few seconds of the connection opening, `Delayed` when it did not. The server keeps only the last verdict and its time, in memory, and the instance owner sees it as the `liveStream` check of `GET /system/doctor`: a `Delayed` verdict younger than 24 hours is a `warn` that names the proxy setting to change, never a `fail`. Any signed-in user may report. The server keeps only a few reports a minute from one user and drops the rest with the same `200`, so a page that reloads often never sees an error and one user cannot flip the verdict back and forth. Nothing but the verdict is stored.
          */
         post: operations["reportLiveStream"];
         delete?: never;
@@ -7383,7 +7383,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The verdict was recorded. */
+            /** @description The verdict was accepted. A report over the limit of its user is dropped. */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -14,16 +14,29 @@ import (
 )
 
 type fakeSys struct {
-	sys string
-	dev string
+	sys   string
+	dev   string
+	nodes string
+}
+
+func (f fakeSys) paths() blockPaths {
+	return blockPaths{sys: f.sys, devBlock: f.dev, dev: f.nodes}
 }
 
 func newFakeSys(t *testing.T) fakeSys {
 	t.Helper()
 	root := t.TempDir()
-	f := fakeSys{sys: filepath.Join(root, "sys-dev-block"), dev: filepath.Join(root, "dev-block")}
+	f := fakeSys{sys: filepath.Join(root, "sys-dev-block"), dev: filepath.Join(root, "dev-block"), nodes: filepath.Join(root, "dev")}
 	require.NoError(t, os.MkdirAll(f.sys, 0o755))
 	require.NoError(t, os.MkdirAll(f.dev, 0o755))
+	require.NoError(t, os.MkdirAll(f.nodes, 0o755))
+	for majMin, uevent := range map[string]string{"252:0": "MAJOR=252\nMINOR=0\nDEVNAME=vda\nDEVTYPE=disk\n", "252:16": "DEVNAME=../etc/passwd\n", "252:32": "DEVNAME=vdc\n"} {
+		dir := filepath.Join(root, "devices", "virtio-"+majMin)
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "uevent"), []byte(uevent), 0o644))
+		require.NoError(t, os.Symlink(dir, filepath.Join(f.sys, majMin)))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(f.nodes, "vda"), nil, 0o644))
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "devices", "sda", "sda1"), 0o755))
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "devices", "dm-0"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "devices", "sda", "dev"), []byte("8:0\n"), 0o644))
@@ -52,13 +65,18 @@ func TestIOLimitFollowsAPartitionToItsWholeDisk(t *testing.T) {
 		{"a partition", unix.Mkdev(8, 1), "8:0", "sda.node", false},
 		{"a device mapper volume", unix.Mkdev(253, 0), "253:0", "dm-0.node", false},
 		{"an anonymous device such as btrfs", unix.Mkdev(0, 42), "", "", true},
+		{"a disk with no /dev/block entry, as inside a container", unix.Mkdev(252, 0), "252:0", "vda", false},
+		{"a kernel name that leaves /dev", unix.Mkdev(252, 16), "", "", true},
+		{"a kernel name with no node under /dev", unix.Mkdev(252, 32), "", "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ioLimitFor(f.sys, f.dev, tt.rdev, cfg)
+			got, err := ioLimitFor(f.paths(), tt.rdev, cfg)
 			if tt.err {
 				require.ErrorIs(t, err, ErrIODevice)
-				assert.Contains(t, err.Error(), config.EnvIODevice)
+				if unix.Major(tt.rdev) == 0 {
+					assert.Contains(t, err.Error(), config.EnvIODevice)
+				}
 				return
 			}
 			require.NoError(t, err)

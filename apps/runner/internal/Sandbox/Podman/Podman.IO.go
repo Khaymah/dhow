@@ -17,6 +17,7 @@ import (
 const (
 	sysDevBlock = "/sys/dev/block"
 	devBlockDir = "/dev/block"
+	devDir      = "/dev"
 )
 
 var ErrIODevice = errors.New("the runner cannot find the disk behind its state directory to put an I/O limit on")
@@ -35,7 +36,7 @@ func resolveIO(stateDir string, cfg config.IO) (sandbox.IOLimit, error) {
 	if inMemory {
 		return sandbox.IOLimit{}, nil
 	}
-	return ioLimitFor(sysDevBlock, devBlockDir, rdev, cfg)
+	return ioLimitFor(blockPaths{sys: sysDevBlock, devBlock: devBlockDir, dev: devDir}, rdev, cfg)
 }
 
 func backingDevice(stateDir, override string) (uint64, bool, error) {
@@ -62,20 +63,63 @@ func backingDevice(stateDir, override string) (uint64, bool, error) {
 	return st.Dev, false, nil
 }
 
-func ioLimitFor(sysRoot, devRoot string, rdev uint64, cfg config.IO) (sandbox.IOLimit, error) {
-	major, minor, err := wholeDisk(sysRoot, unix.Major(rdev), unix.Minor(rdev))
+type blockPaths struct {
+	sys      string
+	devBlock string
+	dev      string
+}
+
+func ioLimitFor(paths blockPaths, rdev uint64, cfg config.IO) (sandbox.IOLimit, error) {
+	major, minor, err := wholeDisk(paths.sys, unix.Major(rdev), unix.Minor(rdev))
 	if err != nil {
 		return sandbox.IOLimit{}, err
 	}
 	majMin := fmt.Sprintf("%d:%d", major, minor)
-	path, err := filepath.EvalSymlinks(filepath.Join(devRoot, majMin))
+	path, err := deviceNode(paths, majMin)
 	if err != nil {
-		return sandbox.IOLimit{}, fmt.Errorf("%w: no device node for %s: %w", ErrIODevice, majMin, err)
+		return sandbox.IOLimit{}, err
 	}
 	if !filepath.IsAbs(path) || strings.Contains(path, ":") {
 		return sandbox.IOLimit{}, fmt.Errorf("%w: the device node %q cannot be passed to Podman", ErrIODevice, path)
 	}
 	return sandbox.IOLimit{Device: path, MajMin: majMin, Bps: cfg.Bps, Iops: cfg.Iops}, nil
+}
+
+func deviceNode(paths blockPaths, majMin string) (string, error) {
+	path, err := filepath.EvalSymlinks(filepath.Join(paths.devBlock, majMin))
+	if err == nil {
+		return path, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("%w: no device node for %s: %w", ErrIODevice, majMin, err)
+	}
+	name, uerr := ueventDevName(filepath.Join(paths.sys, majMin))
+	if uerr != nil {
+		return "", fmt.Errorf("%w: no device node for %s: %w", ErrIODevice, majMin, errors.Join(err, uerr))
+	}
+	path = filepath.Join(paths.dev, name)
+	if _, serr := os.Stat(path); serr != nil {
+		return "", fmt.Errorf("%w: no device node for %s: %w", ErrIODevice, majMin, serr)
+	}
+	return path, nil
+}
+
+func ueventDevName(dir string) (string, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, "uevent")) //nolint:gosec // The directory is the kernel entry under /sys/dev/block for this device.
+	if err != nil {
+		return "", err
+	}
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		name, ok := strings.CutPrefix(strings.TrimSpace(line), "DEVNAME=")
+		if !ok {
+			continue
+		}
+		if name == "" || !filepath.IsLocal(name) {
+			return "", fmt.Errorf("the kernel names the device %q, which is not a path under /dev", name)
+		}
+		return name, nil
+	}
+	return "", fmt.Errorf("%s has no DEVNAME", filepath.Join(dir, "uevent"))
 }
 
 func wholeDisk(sysRoot string, major, minor uint32) (uint32, uint32, error) {
